@@ -4,7 +4,7 @@ const path = require('path');
   const [,, scale = '1', out = 'preview.png', pdf] = process.argv;
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 3000, height: 1000 }, deviceScaleFactor: Number(scale) });
-  await page.goto('file://' + path.resolve('billboard.html'));
+  await page.goto('file://' + path.resolve('billboard.html') + (process.env.ARROW ? '#' + process.env.ARROW : ''));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   // report text box geometry for layout checks

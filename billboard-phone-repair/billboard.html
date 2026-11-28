@@ -61,7 +61,7 @@
                   filter: drop-shadow(0 0 26px rgba(255,255,255,0.10)); }
   .headline .w2 { background: var(--gloss-text);
                   -webkit-background-clip: text; background-clip: text; color: transparent;
-                  filter: drop-shadow(0 0 22px rgba(255,120,0,0.65)) drop-shadow(0 0 60px rgba(255,100,0,0.35)); }
+                  filter: drop-shadow(0 0 18px rgba(255,120,0,0.55)) drop-shadow(0 0 48px rgba(255,100,0,0.25)); }
 
   .sub { position: absolute; top: 456px; right: 0; display: flex; align-items: center; gap: 28px;
          font-weight: 700; font-size: 76px; line-height: 1.1; color: var(--soft); white-space: nowrap; }
@@ -98,6 +98,21 @@
   .call .ring { width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #2a2a2e, #0e0e10 70%);
                 display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.08), 0 4px 14px rgba(0,0,0,0.35); }
   .call .ring svg { width: 52px; height: 52px; }
+  /* entrance button (on the orange field) */
+  .cta { position: absolute; left: 620px; top: 818px; transform: translateX(-50%);
+         display: flex; align-items: center; gap: 30px; height: 130px; padding: 0 50px 0 14px; border-radius: 65px;
+         background: linear-gradient(180deg, #2c2c31 0%, #17171a 50%, #0c0c0e 100%);
+         box-shadow: inset 0 0 0 2px rgba(255,255,255,0.10), inset 0 2px 0 rgba(255,255,255,0.12),
+                     0 22px 44px rgba(90,25,0,0.55), 0 6px 14px rgba(60,15,0,0.45); }
+  .cta::before { content: ""; position: absolute; left: 30px; right: 30px; top: 6px; height: 46%; border-radius: 50px;
+                 background: linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0)); pointer-events: none; }
+  .cta .go { width: 102px; height: 102px; border-radius: 50%; display: grid; place-items: center; flex: none;
+             box-shadow: inset 0 0 0 2px rgba(255,225,190,0.55), 0 0 30px rgba(255,120,0,0.55); }
+  .cta .go svg { width: 66px; height: 66px; }
+  .cta .txt { position: relative; font-weight: 900; font-size: 76px; line-height: 1; color: #ffffff; white-space: nowrap; padding-bottom: 10px; }
+  .cta.right { flex-direction: row-reverse; padding: 0 14px 0 50px; }
+  .cta.right .go svg { transform: scaleX(-1); }
+
   .call .num { font-weight: 900; font-size: 112px; line-height: 1; color: var(--ink); letter-spacing: 3px; padding-bottom: 8px; }
 </style>
 </head>
@@ -114,7 +129,7 @@
         <stop offset="0.7" stop-color="#ff6a00"/>
         <stop offset="1" stop-color="#d94a00"/>
       </linearGradient>
-      <radialGradient id="hotCore" cx="660" cy="500" r="460" gradientUnits="userSpaceOnUse">
+      <radialGradient id="hotCore" cx="620" cy="430" r="460" gradientUnits="userSpaceOnUse">
         <stop offset="0" stop-color="#fff1d6" stop-opacity="0.95"/>
         <stop offset="0.3" stop-color="#ffc47a" stop-opacity="0.7"/>
         <stop offset="1" stop-color="#ff9a30" stop-opacity="0"/>
@@ -207,32 +222,16 @@
     <rect x="0" y="0" width="1400" height="1000" fill="url(#topSheen)"/>
     <rect x="0" y="0" width="1400" height="1000" fill="url(#fieldVignette)"/>
 
-    <!-- dot grid -->
-    <rect x="0" y="0" width="1300" height="1000" fill="url(#dots)" mask="url(#dotMask)"/>
-
     <!-- precision rings (white on orange) -->
-    <g fill="none" transform="translate(650 510)">
+    <g fill="none" transform="translate(620 430)">
       <circle r="372" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2.5"/>
-      <circle r="440" stroke="#ffffff" stroke-opacity="0.35" stroke-width="12" stroke-dasharray="2 16"/>
-      <circle r="520" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2"/>
+      <circle r="440" stroke="#ffffff" stroke-opacity="0.26" stroke-width="10" stroke-dasharray="2 16"/>
+      <circle r="520" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2"/>
       <path d="M -520 0 A 520 520 0 0 1 -150 -498" stroke="url(#arcGrad)" stroke-width="4" stroke-linecap="round"/>
       <path d="M 372 0 A 372 372 0 0 1 120 352" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
       <circle cx="372" cy="0" r="8" fill="#ffffff"/>
       <circle cx="372" cy="0" r="20" fill="#ffffff" opacity="0.6" filter="url(#soft8)"/>
       <circle cx="-520" cy="0" r="6" fill="#ffffff"/>
-    </g>
-
-    <!-- circuit traces -->
-    <g fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.6">
-      <path d="M 268 440 H 200 L 160 400 V 300"/>
-      <path d="M 1010 470 H 1050 L 1080 440 V 300"/>
-    </g>
-    <g fill="#ffffff"><circle cx="160" cy="300" r="7"/><circle cx="1080" cy="300" r="7"/></g>
-
-    <!-- left corner brackets (charcoal on orange) -->
-    <g fill="none" stroke="#1a0c04" stroke-opacity="0.85" stroke-width="4" stroke-linecap="round">
-      <path d="M 44 112 V 44 H 112"/>
-      <path d="M 44 880 V 948 H 112"/>
     </g>
 
     <!-- ===== charcoal glass panel ===== -->
@@ -256,12 +255,6 @@
     <g clip-path="url(#panelClip)">
       <rect x="1000" y="968" width="2000" height="24" fill="url(#baseLine)" opacity="0.6" filter="url(#soft14)"/>
       <rect x="1000" y="986" width="2000" height="4" fill="url(#baseLine)"/>
-    </g>
-
-    <!-- right corner brackets -->
-    <g fill="none" stroke="#ff8a1a" stroke-width="4" stroke-linecap="round">
-      <path d="M 2888 44 H 2956 V 112"/>
-      <path d="M 2888 948 H 2956 V 880"/>
     </g>
 
     <!-- fine grain -->
@@ -339,14 +332,14 @@
         <stop offset="1" stop-color="#ffd2a0" stop-opacity="0"/>
       </linearGradient>
       <!-- orbit light ring -->
-      <linearGradient id="orbitFront" gradientUnits="userSpaceOnUse" x1="170" y1="0" x2="1130" y2="0">
+      <linearGradient id="orbitFront" gradientUnits="userSpaceOnUse" x1="180" y1="0" x2="1060" y2="0">
         <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
         <stop offset="0.2" stop-color="#ffe7c8" stop-opacity="1"/>
         <stop offset="0.5" stop-color="#ffffff" stop-opacity="1"/>
         <stop offset="0.8" stop-color="#ffe7c8" stop-opacity="1"/>
         <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
       </linearGradient>
-      <linearGradient id="orbitBack" gradientUnits="userSpaceOnUse" x1="170" y1="0" x2="1130" y2="0">
+      <linearGradient id="orbitBack" gradientUnits="userSpaceOnUse" x1="180" y1="0" x2="1060" y2="0">
         <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
         <stop offset="0.25" stop-color="#ffffff" stop-opacity="0.7"/>
         <stop offset="0.75" stop-color="#ffffff" stop-opacity="0.7"/>
@@ -361,17 +354,17 @@
     </defs>
 
     <!-- floor glow under devices -->
-    <ellipse cx="670" cy="915" rx="400" ry="30" fill="#5a1a00" fill-opacity="0.55" filter="url(#b12)"/>
-    <ellipse cx="660" cy="902" rx="260" ry="5" fill="#fff4e6" fill-opacity="0.85" filter="url(#b6)"/>
+    <ellipse cx="635" cy="800" rx="360" ry="26" fill="#5a1a00" fill-opacity="0.55" filter="url(#b12)"/>
+    <ellipse cx="622" cy="790" rx="230" ry="5" fill="#fff4e6" fill-opacity="0.85" filter="url(#b6)"/>
 
     <!-- orbit ring : back half (behind phones) -->
-    <g transform="rotate(-8 650 650)" fill="none" stroke-linecap="round">
-      <path d="M 180 650 A 470 104 0 0 1 1120 650" stroke="url(#orbitBack)" stroke-width="16" opacity="0.35" filter="url(#b12)"/>
-      <path d="M 180 650 A 470 104 0 0 1 1120 650" stroke="url(#orbitBack)" stroke-width="3"/>
+    <g transform="rotate(-8 620 600)" fill="none" stroke-linecap="round">
+      <path d="M 180 600 A 440 96 0 0 1 1060 600" stroke="url(#orbitBack)" stroke-width="16" opacity="0.35" filter="url(#b12)"/>
+      <path d="M 180 600 A 440 96 0 0 1 1060 600" stroke="url(#orbitBack)" stroke-width="3"/>
     </g>
 
     <!-- ===== Phone B : rear view (behind) ===== -->
-    <g transform="translate(-16 -30) scale(1.1) translate(300 152) rotate(-13 150 310)">
+    <g transform="translate(64 -31) scale(0.95) translate(300 152) rotate(-13 150 310)">
       <rect x="10" y="30" width="300" height="620" rx="54" fill="#000" fill-opacity="0.65" filter="url(#shadow)"/>
       <rect x="0" y="0" width="300" height="620" rx="54" fill="none" stroke="#fff3e2" stroke-width="8" opacity="0.45" filter="url(#rimGlow)"/>
       <rect x="297" y="160" width="6" height="92" rx="3" fill="#3a3a40"/>
@@ -405,7 +398,7 @@
     </g>
 
     <!-- ===== Phone A : front view (in front) ===== -->
-    <g transform="translate(-16 -30) scale(1.1) translate(592 206) rotate(8 150 310)">
+    <g transform="translate(64 -31) scale(0.95) translate(592 206) rotate(8 150 310)">
       <rect x="-14" y="36" width="300" height="620" rx="54" fill="#000" fill-opacity="0.75" filter="url(#shadow)"/>
       <rect x="0" y="0" width="300" height="620" rx="54" fill="none" stroke="#fff3e2" stroke-width="8" opacity="0.5" filter="url(#rimGlow)"/>
       <rect x="-3" y="140" width="6" height="40" rx="3" fill="#3a3a40"/>
@@ -436,12 +429,12 @@
     </g>
 
     <!-- orbit ring : front half (in front of phones) -->
-    <g transform="rotate(-8 650 650)" fill="none" stroke-linecap="round">
-      <path d="M 1120 650 A 470 104 0 0 1 180 650" stroke="url(#orbitFront)" stroke-width="22" opacity="0.5" filter="url(#b12)"/>
-      <path d="M 1120 650 A 470 104 0 0 1 180 650" stroke="url(#orbitFront)" stroke-width="5"/>
-      <path d="M 1120 650 A 470 104 0 0 1 180 650" stroke="#fff4e6" stroke-width="1.6" opacity="0.8"/>
-      <circle cx="650" cy="754" r="7" fill="#fff4e6"/>
-      <circle cx="650" cy="754" r="26" fill="#ffffff" opacity="0.75" filter="url(#b6)"/>
+    <g transform="rotate(-8 620 600)" fill="none" stroke-linecap="round">
+      <path d="M 1060 600 A 440 96 0 0 1 180 600" stroke="url(#orbitFront)" stroke-width="22" opacity="0.5" filter="url(#b12)"/>
+      <path d="M 1060 600 A 440 96 0 0 1 180 600" stroke="url(#orbitFront)" stroke-width="5"/>
+      <path d="M 1060 600 A 440 96 0 0 1 180 600" stroke="#fff4e6" stroke-width="1.6" opacity="0.8"/>
+      <circle cx="620" cy="696" r="7" fill="#fff4e6"/>
+      <circle cx="620" cy="696" r="26" fill="#ffffff" opacity="0.75" filter="url(#b6)"/>
     </g>
   </svg>
 
@@ -534,6 +527,19 @@
     </div>
   </div>
 
+  <div class="cta" id="cta">
+    <span class="txt">ادخل لجوا</span>
+    <span class="go glossy">
+      <svg viewBox="0 0 48 48" fill="none" stroke="#141416" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M40 24 H10"/>
+        <path d="M22 11 L9 24 L22 37"/>
+      </svg>
+    </span>
+  </div>
+
 </div>
+<script>
+  if (location.hash === '#right') document.getElementById('cta').classList.add('right');
+</script>
 </body>
 </html>
