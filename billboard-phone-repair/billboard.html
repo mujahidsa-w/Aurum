@@ -30,15 +30,7 @@
   body { font-family: "Cairo", sans-serif; color: var(--white); overflow: hidden;
          -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-  .board {
-    position: relative; width: 3000px; height: 1000px; overflow: hidden;
-    background:
-      radial-gradient(470px 470px at 650px 520px, rgba(255,112,0,0.62), rgba(255,92,0,0.22) 48%, rgba(0,0,0,0) 78%),
-      radial-gradient(1150px 820px at 650px 520px, rgba(255,96,0,0.24), rgba(0,0,0,0) 70%),
-      radial-gradient(1500px 900px at 2550px -260px, rgba(255,128,30,0.16), rgba(0,0,0,0) 60%),
-      radial-gradient(1500px 420px at 1900px 1120px, rgba(255,104,0,0.20), rgba(0,0,0,0) 70%),
-      linear-gradient(100deg, #0f0f12 0%, #111114 40%, #0b0b0d 100%);
-  }
+  .board { position: relative; width: 3000px; height: 1000px; overflow: hidden; background: #0c0c0e; }
   svg.layer { position: absolute; inset: 0; width: 3000px; height: 1000px; }
 
   /* gloss highlight overlay for orange solids */
@@ -112,88 +104,163 @@
 <body>
 <div class="board">
 
-  <!-- ===================== Background geometry ===================== -->
+  <!-- ===================== Background ===================== -->
   <svg class="layer" viewBox="0 0 3000 1000" aria-hidden="true">
     <defs>
+      <!-- glossy orange field -->
+      <linearGradient id="orangeBase" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#ffb24f"/>
+        <stop offset="0.35" stop-color="#ff8a12"/>
+        <stop offset="0.7" stop-color="#ff6a00"/>
+        <stop offset="1" stop-color="#d94a00"/>
+      </linearGradient>
+      <radialGradient id="hotCore" cx="660" cy="500" r="460" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#fff1d6" stop-opacity="0.95"/>
+        <stop offset="0.3" stop-color="#ffc47a" stop-opacity="0.7"/>
+        <stop offset="1" stop-color="#ff9a30" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="topSheen" cx="260" cy="40" r="620" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ffffff" stop-opacity="0.40"/>
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="fieldVignette" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0.55" stop-color="#7a2500" stop-opacity="0"/>
+        <stop offset="1" stop-color="#7a2500" stop-opacity="0.55"/>
+      </linearGradient>
       <pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="2" r="1.6" fill="#ffd2a8" fill-opacity="0.16"/>
+        <circle cx="2" cy="2" r="1.7" fill="#fff6ea" fill-opacity="0.28"/>
       </pattern>
       <radialGradient id="dotFade" cx="650" cy="520" r="640" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#fff" stop-opacity="1"/>
-        <stop offset="0.7" stop-color="#fff" stop-opacity="0.35"/>
+        <stop offset="0" stop-color="#fff" stop-opacity="0.15"/>
+        <stop offset="0.55" stop-color="#fff" stop-opacity="0.7"/>
         <stop offset="1" stop-color="#fff" stop-opacity="0"/>
       </radialGradient>
       <mask id="dotMask"><rect width="3000" height="1000" fill="url(#dotFade)"/></mask>
-
-      <linearGradient id="divider" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
-        <stop offset="0.5" stop-color="#ffa040" stop-opacity="1"/>
-        <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
-      </linearGradient>
       <linearGradient id="arcGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#ffa040" stop-opacity="1"/>
-        <stop offset="1" stop-color="#ff8a2a" stop-opacity="0"/>
+        <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </linearGradient>
+
+      <!-- charcoal glass panel -->
+      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="0.4">
+        <stop offset="0" stop-color="#18181c"/>
+        <stop offset="0.5" stop-color="#111114"/>
+        <stop offset="1" stop-color="#0b0b0d"/>
+      </linearGradient>
+      <linearGradient id="panelGloss" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff" stop-opacity="0.07"/>
+        <stop offset="0.42" stop-color="#ffffff" stop-opacity="0.015"/>
+        <stop offset="0.43" stop-color="#ffffff" stop-opacity="0"/>
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="spill" cx="1120" cy="520" r="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ff7a00" stop-opacity="0.36"/>
+        <stop offset="0.45" stop-color="#ff6a00" stop-opacity="0.10"/>
+        <stop offset="1" stop-color="#ff6a00" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="cornerWarm" cx="2700" cy="-120" r="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ff8a1a" stop-opacity="0.22"/>
+        <stop offset="1" stop-color="#ff8a1a" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="bottomWarm" cx="2000" cy="1120" r="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ff7000" stop-opacity="0.30"/>
+        <stop offset="1" stop-color="#ff7000" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="edgeGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffe2bc"/>
+        <stop offset="0.5" stop-color="#ffffff"/>
+        <stop offset="1" stop-color="#ffd09a"/>
       </linearGradient>
       <linearGradient id="baseLine" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
-        <stop offset="0.22" stop-color="#ff8a1a" stop-opacity="1"/>
-        <stop offset="0.5" stop-color="#ffc58a" stop-opacity="1"/>
-        <stop offset="0.78" stop-color="#ff8a1a" stop-opacity="1"/>
+        <stop offset="0.3" stop-color="#ff8a1a" stop-opacity="1"/>
+        <stop offset="0.65" stop-color="#ffc58a" stop-opacity="1"/>
         <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
       </linearGradient>
-      <linearGradient id="topLine" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
-        <stop offset="0.5" stop-color="#ff9a35" stop-opacity="0.9"/>
-        <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
-      </linearGradient>
+      <clipPath id="panelClip"><polygon points="1180,0 3000,0 3000,1000 1040,1000"/></clipPath>
+
       <filter id="grain" x="0" y="0" width="100%" height="100%">
         <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" result="n"/>
         <feColorMatrix in="n" type="saturate" values="0"/>
       </filter>
-      <filter id="soft14" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="14"/></filter>
+      <filter id="blur50" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="50"/></filter>
+      <filter id="blur22" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"/></filter>
+      <filter id="blur3" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.5"/></filter>
       <filter id="soft8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
-      <filter id="soft30" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="30"/></filter>
+      <filter id="soft14" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="14"/></filter>
+      <filter id="panelShadow" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="-26" dy="0" stdDeviation="26" flood-color="#3a1000" flood-opacity="0.75"/>
+      </filter>
     </defs>
 
-    <!-- dot grid behind the devices -->
-    <rect x="0" y="0" width="1200" height="1000" fill="url(#dots)" mask="url(#dotMask)"/>
+    <!-- ===== glossy orange field ===== -->
+    <rect x="0" y="0" width="1400" height="1000" fill="url(#orangeBase)"/>
+    <!-- satin folds -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M -120 980 C 260 760, 520 980, 900 700 S 1300 420, 1500 380" stroke="#a83600" stroke-width="170" stroke-opacity="0.45" filter="url(#blur50)"/>
+      <path d="M -120 900 C 240 690, 520 900, 880 630 S 1280 360, 1500 300" stroke="#ffd6a0" stroke-width="44" stroke-opacity="0.75" filter="url(#blur22)"/>
+      <path d="M -120 905 C 240 695, 520 905, 880 635 S 1280 365, 1500 305" stroke="#fff6ea" stroke-width="4" stroke-opacity="0.7" filter="url(#blur3)"/>
+      <path d="M -160 220 C 120 120, 260 300, 560 120 S 900 -60, 1100 -80" stroke="#b33c00" stroke-width="140" stroke-opacity="0.35" filter="url(#blur50)"/>
+      <path d="M -160 290 C 120 190, 280 360, 580 190 S 920 10, 1120 -20" stroke="#ffe2bc" stroke-width="34" stroke-opacity="0.6" filter="url(#blur22)"/>
+    </g>
+    <rect x="0" y="0" width="1400" height="1000" fill="url(#hotCore)"/>
+    <rect x="0" y="0" width="1400" height="1000" fill="url(#topSheen)"/>
+    <rect x="0" y="0" width="1400" height="1000" fill="url(#fieldVignette)"/>
 
-    <!-- precision rings -->
+    <!-- dot grid -->
+    <rect x="0" y="0" width="1300" height="1000" fill="url(#dots)" mask="url(#dotMask)"/>
+
+    <!-- precision rings (white on orange) -->
     <g fill="none" transform="translate(650 510)">
-      <circle r="372" stroke="#ff8a1a" stroke-opacity="0.45" stroke-width="2.5"/>
-      <circle r="440" stroke="#ffb066" stroke-opacity="0.22" stroke-width="12" stroke-dasharray="2 16"/>
-      <circle r="520" stroke="#ff8a1a" stroke-opacity="0.16" stroke-width="2"/>
+      <circle r="372" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2.5"/>
+      <circle r="440" stroke="#ffffff" stroke-opacity="0.35" stroke-width="12" stroke-dasharray="2 16"/>
+      <circle r="520" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2"/>
       <path d="M -520 0 A 520 520 0 0 1 -150 -498" stroke="url(#arcGrad)" stroke-width="4" stroke-linecap="round"/>
-      <path d="M 372 0 A 372 372 0 0 1 120 352" stroke="#ffa040" stroke-width="4" stroke-linecap="round"/>
-      <path d="M 372 0 A 372 372 0 0 1 120 352" stroke="#ff7a00" stroke-width="14" stroke-linecap="round" opacity="0.55" filter="url(#soft8)"/>
-      <circle cx="372" cy="0" r="7" fill="#ffd9ad"/>
-      <circle cx="372" cy="0" r="18" fill="#ff8a1a" opacity="0.7" filter="url(#soft8)"/>
-      <circle cx="-520" cy="0" r="6" fill="#ffb066"/>
+      <path d="M 372 0 A 372 372 0 0 1 120 352" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="372" cy="0" r="8" fill="#ffffff"/>
+      <circle cx="372" cy="0" r="20" fill="#ffffff" opacity="0.6" filter="url(#soft8)"/>
+      <circle cx="-520" cy="0" r="6" fill="#ffffff"/>
     </g>
 
     <!-- circuit traces -->
-    <g fill="none" stroke="#ff8a1a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.55">
-      <path d="M 1022 470 H 1070 L 1110 430 V 280"/>
+    <g fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.6">
       <path d="M 268 440 H 200 L 160 400 V 300"/>
+      <path d="M 1010 470 H 1050 L 1080 440 V 300"/>
     </g>
-    <g fill="#ffb066">
-      <circle cx="1110" cy="280" r="7"/><circle cx="160" cy="300" r="7"/>
-    </g>
+    <g fill="#ffffff"><circle cx="160" cy="300" r="7"/><circle cx="1080" cy="300" r="7"/></g>
 
-    <!-- divider between visual and copy -->
-    <rect x="1192" y="150" width="10" height="700" fill="url(#divider)" opacity="0.6" filter="url(#soft8)"/>
-    <rect x="1196" y="150" width="2.5" height="700" fill="url(#divider)"/>
-
-    <!-- neon base line + top hairline -->
-    <rect x="0" y="968" width="3000" height="24" fill="url(#baseLine)" opacity="0.55" filter="url(#soft14)"/>
-    <rect x="0" y="986" width="3000" height="4" fill="url(#baseLine)"/>
-    <rect x="600" y="0" width="2400" height="3" fill="url(#topLine)"/>
-
-    <!-- corner brackets -->
-    <g fill="none" stroke="#ff8a1a" stroke-width="4" stroke-linecap="round">
+    <!-- left corner brackets (charcoal on orange) -->
+    <g fill="none" stroke="#1a0c04" stroke-opacity="0.85" stroke-width="4" stroke-linecap="round">
       <path d="M 44 112 V 44 H 112"/>
-      <path d="M 2888 44 H 2956 V 112"/>
       <path d="M 44 880 V 948 H 112"/>
+    </g>
+
+    <!-- ===== charcoal glass panel ===== -->
+    <polygon points="1180,0 3000,0 3000,1000 1040,1000" fill="url(#panel)" filter="url(#panelShadow)"/>
+    <g clip-path="url(#panelClip)">
+      <rect x="1000" y="0" width="2000" height="1000" fill="url(#spill)"/>
+      <rect x="1000" y="0" width="2000" height="1000" fill="url(#cornerWarm)"/>
+      <rect x="1000" y="0" width="2000" height="1000" fill="url(#bottomWarm)"/>
+      <rect x="1000" y="0" width="2000" height="1000" fill="url(#panelGloss)"/>
+      <!-- diagonal glass reflection -->
+      <polygon points="1700,0 1900,0 1500,1000 1300,1000" fill="#ffffff" fill-opacity="0.025"/>
+      <polygon points="1950,0 1990,0 1590,1000 1550,1000" fill="#ffffff" fill-opacity="0.03"/>
+    </g>
+
+    <!-- glossy bevel edge -->
+    <line x1="1180" y1="0" x2="1040" y2="1000" stroke="#ff8a1a" stroke-width="16" stroke-opacity="0.8" filter="url(#soft8)"/>
+    <line x1="1180" y1="0" x2="1040" y2="1000" stroke="#ff9a30" stroke-width="6"/>
+    <line x1="1180" y1="0" x2="1040" y2="1000" stroke="url(#edgeGrad)" stroke-width="2.2"/>
+
+    <!-- neon base line + top hairline on the panel -->
+    <g clip-path="url(#panelClip)">
+      <rect x="1000" y="968" width="2000" height="24" fill="url(#baseLine)" opacity="0.6" filter="url(#soft14)"/>
+      <rect x="1000" y="986" width="2000" height="4" fill="url(#baseLine)"/>
+    </g>
+
+    <!-- right corner brackets -->
+    <g fill="none" stroke="#ff8a1a" stroke-width="4" stroke-linecap="round">
+      <path d="M 2888 44 H 2956 V 112"/>
       <path d="M 2888 948 H 2956 V 880"/>
     </g>
 
@@ -214,10 +281,10 @@
       <linearGradient id="rimR" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
         <stop offset="0.6" stop-color="#ff7a00" stop-opacity="0"/>
-        <stop offset="1" stop-color="#ffc07a" stop-opacity="1"/>
+        <stop offset="1" stop-color="#fff2e2" stop-opacity="1"/>
       </linearGradient>
       <linearGradient id="rimL" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#ffc07a" stop-opacity="1"/>
+        <stop offset="0" stop-color="#fff2e2" stop-opacity="1"/>
         <stop offset="0.4" stop-color="#ff7a00" stop-opacity="0"/>
         <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
       </linearGradient>
@@ -274,15 +341,15 @@
       <!-- orbit light ring -->
       <linearGradient id="orbitFront" gradientUnits="userSpaceOnUse" x1="170" y1="0" x2="1130" y2="0">
         <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
-        <stop offset="0.2" stop-color="#ff8a1a" stop-opacity="1"/>
-        <stop offset="0.5" stop-color="#ffd7a8" stop-opacity="1"/>
-        <stop offset="0.8" stop-color="#ff8a1a" stop-opacity="1"/>
+        <stop offset="0.2" stop-color="#ffe7c8" stop-opacity="1"/>
+        <stop offset="0.5" stop-color="#ffffff" stop-opacity="1"/>
+        <stop offset="0.8" stop-color="#ffe7c8" stop-opacity="1"/>
         <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
       </linearGradient>
       <linearGradient id="orbitBack" gradientUnits="userSpaceOnUse" x1="170" y1="0" x2="1130" y2="0">
         <stop offset="0" stop-color="#ff7a00" stop-opacity="0"/>
-        <stop offset="0.25" stop-color="#ff8a1a" stop-opacity="0.75"/>
-        <stop offset="0.75" stop-color="#ff8a1a" stop-opacity="0.75"/>
+        <stop offset="0.25" stop-color="#ffffff" stop-opacity="0.7"/>
+        <stop offset="0.75" stop-color="#ffffff" stop-opacity="0.7"/>
         <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
       </linearGradient>
       <clipPath id="screenClip"><rect x="15" y="15" width="270" height="590" rx="41"/></clipPath>
@@ -294,19 +361,19 @@
     </defs>
 
     <!-- floor glow under devices -->
-    <ellipse cx="660" cy="905" rx="420" ry="26" fill="#ff6a00" fill-opacity="0.75" filter="url(#b12)"/>
-    <ellipse cx="660" cy="905" rx="240" ry="6" fill="#ffc58a" fill-opacity="0.8" filter="url(#b6)"/>
+    <ellipse cx="670" cy="915" rx="400" ry="30" fill="#5a1a00" fill-opacity="0.55" filter="url(#b12)"/>
+    <ellipse cx="660" cy="902" rx="260" ry="5" fill="#fff4e6" fill-opacity="0.85" filter="url(#b6)"/>
 
     <!-- orbit ring : back half (behind phones) -->
     <g transform="rotate(-8 650 650)" fill="none" stroke-linecap="round">
-      <path d="M 180 650 A 470 104 0 0 1 1120 650" stroke="url(#orbitBack)" stroke-width="16" opacity="0.45" filter="url(#b12)"/>
+      <path d="M 180 650 A 470 104 0 0 1 1120 650" stroke="url(#orbitBack)" stroke-width="16" opacity="0.35" filter="url(#b12)"/>
       <path d="M 180 650 A 470 104 0 0 1 1120 650" stroke="url(#orbitBack)" stroke-width="3"/>
     </g>
 
     <!-- ===== Phone B : rear view (behind) ===== -->
     <g transform="translate(-16 -30) scale(1.1) translate(300 152) rotate(-13 150 310)">
       <rect x="10" y="30" width="300" height="620" rx="54" fill="#000" fill-opacity="0.65" filter="url(#shadow)"/>
-      <rect x="0" y="0" width="300" height="620" rx="54" fill="none" stroke="#ff7a00" stroke-width="10" opacity="0.55" filter="url(#rimGlow)"/>
+      <rect x="0" y="0" width="300" height="620" rx="54" fill="none" stroke="#fff3e2" stroke-width="8" opacity="0.45" filter="url(#rimGlow)"/>
       <rect x="297" y="160" width="6" height="92" rx="3" fill="#3a3a40"/>
       <rect x="-3" y="140" width="6" height="40" rx="3" fill="#3a3a40"/>
       <rect x="-3" y="196" width="6" height="66" rx="3" fill="#3a3a40"/>
@@ -340,7 +407,7 @@
     <!-- ===== Phone A : front view (in front) ===== -->
     <g transform="translate(-16 -30) scale(1.1) translate(592 206) rotate(8 150 310)">
       <rect x="-14" y="36" width="300" height="620" rx="54" fill="#000" fill-opacity="0.75" filter="url(#shadow)"/>
-      <rect x="0" y="0" width="300" height="620" rx="54" fill="none" stroke="#ff7a00" stroke-width="10" opacity="0.6" filter="url(#rimGlow)"/>
+      <rect x="0" y="0" width="300" height="620" rx="54" fill="none" stroke="#fff3e2" stroke-width="8" opacity="0.5" filter="url(#rimGlow)"/>
       <rect x="-3" y="140" width="6" height="40" rx="3" fill="#3a3a40"/>
       <rect x="-3" y="196" width="6" height="66" rx="3" fill="#3a3a40"/>
       <rect x="297" y="176" width="6" height="92" rx="3" fill="#3a3a40"/>
@@ -370,11 +437,11 @@
 
     <!-- orbit ring : front half (in front of phones) -->
     <g transform="rotate(-8 650 650)" fill="none" stroke-linecap="round">
-      <path d="M 1120 650 A 470 104 0 0 1 180 650" stroke="#ff7a00" stroke-width="22" opacity="0.55" filter="url(#b12)"/>
+      <path d="M 1120 650 A 470 104 0 0 1 180 650" stroke="url(#orbitFront)" stroke-width="22" opacity="0.5" filter="url(#b12)"/>
       <path d="M 1120 650 A 470 104 0 0 1 180 650" stroke="url(#orbitFront)" stroke-width="5"/>
       <path d="M 1120 650 A 470 104 0 0 1 180 650" stroke="#fff4e6" stroke-width="1.6" opacity="0.8"/>
       <circle cx="650" cy="754" r="7" fill="#fff4e6"/>
-      <circle cx="650" cy="754" r="26" fill="#ff9a35" opacity="0.8" filter="url(#b6)"/>
+      <circle cx="650" cy="754" r="26" fill="#ffffff" opacity="0.75" filter="url(#b6)"/>
     </g>
   </svg>
 
