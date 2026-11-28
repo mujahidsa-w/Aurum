@@ -1,0 +1,3 @@
+# Billboard exports are stored as regular git blobs (not LFS)
+*.png -filter -diff -merge binary
+*.jpg -filter -diff -merge binary
