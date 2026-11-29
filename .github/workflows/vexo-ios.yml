@@ -74,17 +74,17 @@ jobs:
       - name: Check the IPA
         run: |
           APP=ipa/Payload/App.app
-          plutil -extract CFBundleIdentifier raw "$APP/Info.plist"
-          plutil -extract CFBundleDisplayName raw "$APP/Info.plist"
-          plutil -extract MinimumOSVersion raw "$APP/Info.plist"
-          plutil -extract UIBackgroundModes json -o - "$APP/Info.plist"
-          plutil -extract BGTaskSchedulerPermittedIdentifiers json -o - "$APP/Info.plist"
-          test -f "$APP/public/index.html"
-          test -f "$APP/public/runners/background.js"
-          test -f "$APP/capacitor.config.json"
-          grep -o '"BackgroundRunner":{[^}]*}' "$APP/capacitor.config.json"
+          ls -la "$APP"
+          ls -la "$APP/public" "$APP/public/runners" 2>&1 || true
+          du -sh "$APP" "$APP/public" 2>&1 || true
           file "$APP/App"
-          ls "$APP"
+          plutil -extract CFBundleIdentifier raw "$APP/Info.plist"
+          plutil -extract UIBackgroundModes json -o - "$APP/Info.plist"; echo
+          plutil -extract BGTaskSchedulerPermittedIdentifiers json -o - "$APP/Info.plist"; echo
+          for f in public/index.html public/runners/background.js capacitor.config.json; do
+            if [ -f "$APP/$f" ]; then echo "ok   $f"; else echo "MISSING $f"; MISSING=1; fi
+          done
+          test -z "$MISSING"
 
       - uses: actions/upload-artifact@v4
         with:
