@@ -1,0 +1,424 @@
+import { AtSign, ChevronDown, Hash, Megaphone, Plus, Settings, UserPlus, Users, X } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
+import { useEffect, useMemo, useState } from 'react';
+import { Avatar, GroupAvatar } from '../components/Avatar';
+import { confirmDialog, copyText, openMenu, Tip, toastError, type MenuItem } from '../components/ui';
+import { deleteChannel, forgetServer, leaveServer, markRead, markServerRead, reorderChannels, updateServer } from '../data/api';
+import {
+  isUnread,
+  permsFor,
+  useChannels,
+  useDms,
+  useInbox,
+  useMember,
+  useReadStates,
+  useRelationships,
+  useServer,
+  useUser,
+  useUsers,
+} from '../data/hooks';
+import { myUid, useMe } from '../data/session';
+import type { Channel, DmChannel } from '../data/types';
+import { db } from '../firebase';
+import { t as tr, useT } from '../lib/i18n';
+import { navigate } from '../lib/router';
+import { lastChannel, openOverlay, rememberChannel } from './state';
+
+// ---------- Home ----------
+export function HomeSidebar({ activeDm }: { activeDm?: string }) {
+  const t = useT();
+  const dms = useDms();
+  const rels = useRelationships() ?? [];
+  const inbox = useInbox() ?? [];
+  const reads = useReadStates();
+  const pending = rels.filter((r) => r.type === 'incoming').length;
+  const [hidden, setHidden] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('vexo:closedDms') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const hide = (id: string) => {
+    const next = { ...hidden, [id]: Date.now() };
+    setHidden(next);
+    try {
+      localStorage.setItem('vexo:closedDms', JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+    if (activeDm === id) navigate('/channels/@me');
+  };
+  const visible = (dms ?? []).filter((d) => d.id === activeDm || !hidden[d.id] || d.lastMessageAt > hidden[d.id]);
+  const unreadMentions = inbox.filter((i) => i.at > (reads?.[i.serverId ? `${i.serverId}:${i.channelId}` : `dm:${i.channelId}`] ?? 0)).length;
+  return (
+    <div className="side-home">
+      <div className="side-header">
+        <button type="button" className="side-search" onClick={() => openOverlay({ kind: 'switcher' })}>
+          {t('nav.findConversation')}
+        </button>
+      </div>
+      <div className="side-body">
+        <a
+          href="/channels/@me"
+          className={['side-link', !activeDm && 'is-active'].filter(Boolean).join(' ')}
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/channels/@me');
+          }}
+        >
+          <Users size={20} aria-hidden />
+          <span className="side-link-label">{t('nav.friends')}</span>
+          {pending ? <span className="badge">{pending}</span> : null}
+        </a>
+        <a
+          href="/channels/@me/mentions"
+          className={['side-link', activeDm === 'mentions' && 'is-active'].filter(Boolean).join(' ')}
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/channels/@me/mentions');
+          }}
+        >
+          <AtSign size={20} aria-hidden />
+          <span className="side-link-label">{t('nav.inbox')}</span>
+          {unreadMentions ? <span className="badge">{unreadMentions}</span> : null}
+        </a>
+        <div className="side-section">
+          <span>{t('nav.dms')}</span>
+          <Tip label={t('nav.newDm')}>
+            <button type="button" className="icon-btn icon-btn-sm" aria-label={t('nav.newDm')} onClick={() => openOverlay({ kind: 'newDm' })}>
+              <Plus size={16} />
+            </button>
+          </Tip>
+        </div>
+        {dms === undefined ? (
+          <div className="side-skel">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="skel-row" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <p className="side-empty">{t('nav.noDms')}</p>
+        ) : (
+          <ul className="dm-list">
+            {visible.map((d) => (
+              <DmRow key={d.id} dm={d} active={d.id === activeDm} unread={!!d.lastMessageBy && d.lastMessageBy !== myUid() && d.lastMessageAt > (reads?.[`dm:${d.id}`] ?? 0) + 500} onHide={() => hide(d.id)} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function useDmTitle(dm: DmChannel | null | undefined) {
+  const me = useMe();
+  const others = (dm?.members ?? []).filter((m) => m !== me?.id);
+  const users = useUsers(dm?.type === 'group' ? others.slice(0, 6) : []);
+  const other = useUser(dm?.type === 'dm' ? others[0] : null);
+  if (!dm) return { name: '…', other: null, others };
+  if (dm.type === 'dm') return { name: other?.displayName ?? '…', other, others };
+  const names = others
+    .slice(0, 6)
+    .map((id) => users[`users/${id}`]?.displayName)
+    .filter(Boolean)
+    .join(', ');
+  return { name: dm.name || names || tr('dm.members', { n: dm.members.length }), other: null, others };
+}
+
+function DmRow({ dm, active, unread, onHide }: { dm: DmChannel; active: boolean; unread: boolean; onHide: () => void }) {
+  const t = useT();
+  const { name, other } = useDmTitle(dm);
+  return (
+    <li className={['dm-row', active && 'is-active', unread && 'is-unread'].filter(Boolean).join(' ')}>
+      <a
+        href={`/channels/@me/${dm.id}`}
+        className="dm-link"
+        onClick={(e) => {
+          e.preventDefault();
+          navigate(`/channels/@me/${dm.id}`);
+        }}
+      >
+        {dm.type === 'dm' ? <Avatar user={other} size={32} status /> : <GroupAvatar ids={dm.members} icon={dm.icon} name={name} size={32} />}
+        <span className="dm-text">
+          <span className="dm-name">{name}</span>
+          {dm.type === 'group' ? (
+            <span className="dm-sub">{t('dm.members', { n: dm.members.length })}</span>
+          ) : other?.customStatus ? (
+            <span className="dm-sub">{other.customStatus}</span>
+          ) : null}
+        </span>
+      </a>
+      <button type="button" className="dm-close icon-btn icon-btn-sm" aria-label={t('dm.close')} onClick={onHide}>
+        <X size={14} />
+      </button>
+    </li>
+  );
+}
+
+// ---------- Server ----------
+export function ServerSidebar({ serverId, channelId }: { serverId: string; channelId?: string }) {
+  const t = useT();
+  const server = useServer(serverId);
+  const me = myUid();
+  const member = useMember(serverId, me);
+  const channels = useChannels(member ? serverId : null);
+  const reads = useReadStates();
+  const inbox = useInbox() ?? [];
+  const perms = permsFor(server, member);
+  const canManage = perms.has('manageChannels');
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`vexo:collapsed:${serverId}`) || '{}');
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(`vexo:collapsed:${serverId}`, JSON.stringify(collapsed));
+    } catch {
+      /* ignore */
+    }
+  }, [collapsed, serverId]);
+
+  // Not a member any more (kicked or server deleted): drop it from the rail,
+  // after confirming with the server (a fresh join can be refused once).
+  useEffect(() => {
+    if (server !== null && member !== null) return;
+    const id = setTimeout(async () => {
+      const [s, m] = await Promise.all([
+        getDoc(doc(db, 'servers', serverId)).catch(() => null),
+        getDoc(doc(db, 'servers', serverId, 'members', myUid())).catch(() => null),
+      ]);
+      if (!s?.exists() || !m?.exists()) forgetServer(serverId);
+    }, 2500);
+    return () => clearTimeout(id);
+  }, [server, member, serverId]);
+
+  // Choose a channel when none is in the URL.
+  useEffect(() => {
+    if (!channels || channels.length === 0) return;
+    if (!channelId || !channels.some((c) => c.id === channelId)) {
+      const remembered = lastChannel(serverId);
+      const ordered = orderChannels(channels, server?.categories ?? []);
+      const pick = channels.find((c) => c.id === remembered) ?? ordered.find((c) => c.type === 'text') ?? ordered[0];
+      if (pick) navigate(`/channels/${serverId}/${pick.id}`, { replace: true });
+    } else rememberChannel(serverId, channelId);
+  }, [channels, channelId, serverId, server?.categories]);
+
+  const groups = useMemo(() => {
+    const cats = server?.categories ?? [];
+    const list = channels ?? [];
+    const known = new Set(cats.map((c) => c.id));
+    const loose = list.filter((c) => !c.categoryId || !known.has(c.categoryId));
+    return [{ id: null as string | null, name: '', channels: loose }, ...cats.map((c) => ({ id: c.id as string | null, name: c.name, channels: list.filter((ch) => ch.categoryId === c.id) }))];
+  }, [server?.categories, channels]);
+
+  if (server === undefined || member === undefined) {
+    return (
+      <div className="side-server">
+        <div className="side-header">
+          <span className="skel-line" style={{ width: '60%' }} />
+        </div>
+        <div className="side-skel">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span key={i} className="skel-row" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (!server || !member) return null;
+
+  const isOwner = server.ownerId === me;
+  const headerMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const items: MenuItem[] = [{ label: t('sv.invite'), icon: <UserPlus size={16} />, onSelect: () => openOverlay({ kind: 'invite', serverId }) }];
+    if (perms.has('manageServer') || perms.has('manageRoles') || perms.has('kick') || perms.has('ban') || isOwner)
+      items.push({ label: t('sv.settings'), icon: <Settings size={16} />, onSelect: () => openOverlay({ kind: 'serverSettings', serverId }) });
+    if (canManage) {
+      items.push({ label: t('sv.createChannel'), icon: <Plus size={16} />, onSelect: () => openOverlay({ kind: 'channel', serverId, categoryId: null }) });
+      items.push({ label: t('sv.createCategory'), icon: <Plus size={16} />, onSelect: () => openOverlay({ kind: 'category', serverId }) });
+    }
+    items.push({ separator: true });
+    items.push({ label: t('sv.nickname'), onSelect: () => openOverlay({ kind: 'nickname', serverId }) });
+    items.push({ label: t('ch.markRead'), onSelect: () => markServerRead(serverId, (channels ?? []).map((c) => c.id)) });
+    if (!isOwner) {
+      items.push({ separator: true });
+      items.push({
+        label: t('sv.leave'),
+        danger: true,
+        onSelect: async () => {
+          if (await confirmDialog({ title: t('sv.leave'), body: t('sv.leaveConfirm', { name: server.name }), danger: true, confirmLabel: t('sv.leave') })) {
+            try {
+              await leaveServer(serverId);
+              navigate('/channels/@me');
+            } catch (err) {
+              toastError(err);
+            }
+          }
+        },
+      });
+    }
+    openMenu(e.currentTarget.getBoundingClientRect(), items, 'start');
+  };
+
+  const move = async (ch: Channel, dir: -1 | 1) => {
+    const known = new Set(server.categories.map((c) => c.id));
+    const groupOf = (c: Channel) => (c.categoryId && known.has(c.categoryId) ? c.categoryId : null);
+    const ordered = orderChannels(channels ?? [], server.categories);
+    const i = ordered.findIndex((c) => c.id === ch.id);
+    let j = i + dir;
+    while (j >= 0 && j < ordered.length && groupOf(ordered[j]) !== groupOf(ch)) j += dir;
+    if (i < 0 || j < 0 || j >= ordered.length) return;
+    [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+    try {
+      await reorderChannels(serverId, ordered.map((c) => ({ id: c.id, categoryId: groupOf(c) })));
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const channelMenu = (e: React.MouseEvent, ch: Channel) => {
+    const items: MenuItem[] = [
+      { label: t('ch.markRead'), onSelect: () => markRead({ serverId, channelId: ch.id }) },
+      { label: t('ch.copyLink'), onSelect: () => copyText(`${location.origin}/channels/${serverId}/${ch.id}`) },
+    ];
+    if (canManage) {
+      items.push({ separator: true });
+      items.push({ label: t('ch.edit'), onSelect: () => openOverlay({ kind: 'channel', serverId, channelId: ch.id }) });
+      items.push({ label: t('ch.moveUp'), onSelect: () => move(ch, -1) });
+      items.push({ label: t('ch.moveDown'), onSelect: () => move(ch, 1) });
+      items.push({
+        label: t('ch.delete'),
+        danger: true,
+        onSelect: async () => {
+          if (await confirmDialog({ title: t('ch.delete'), body: t('ch.deleteConfirm', { name: ch.name }), danger: true, confirmLabel: t('c.delete') })) {
+            try {
+              await deleteChannel(serverId, ch.id);
+            } catch (err) {
+              toastError(err);
+            }
+          }
+        },
+      });
+    }
+    openMenu(e, items);
+  };
+
+  const categoryMenu = (e: React.MouseEvent, catId: string, name: string) => {
+    if (!canManage) return;
+    openMenu(e, [
+      { label: t('ch.editCategory'), onSelect: () => openOverlay({ kind: 'category', serverId, categoryId: catId }) },
+      { label: t('sv.createChannel'), onSelect: () => openOverlay({ kind: 'channel', serverId, categoryId: catId }) },
+      {
+        label: t('ch.deleteCategory'),
+        danger: true,
+        onSelect: async () => {
+          if (await confirmDialog({ title: t('ch.deleteCategory'), body: t('ch.deleteCategoryConfirm', { name }), danger: true, confirmLabel: t('c.delete') })) {
+            try {
+              const inCat = (channels ?? []).filter((c) => c.categoryId === catId);
+              await updateServer(serverId, { categories: server.categories.filter((c) => c.id !== catId) });
+              if (inCat.length) await reorderChannels(serverId, orderChannels(channels ?? [], server.categories).map((c) => ({ id: c.id, categoryId: c.categoryId === catId ? null : c.categoryId })));
+            } catch (err) {
+              toastError(err);
+            }
+          }
+        },
+      },
+    ]);
+  };
+
+  return (
+    <div className="side-server">
+      <div className="side-header">
+        <button type="button" className="server-header-btn" onClick={headerMenu} aria-haspopup="menu">
+          <span className="server-header-name">{server.name}</span>
+          <ChevronDown size={18} aria-hidden />
+        </button>
+      </div>
+      <div className="side-body channels">
+        {channels === undefined ? (
+          <div className="side-skel">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="skel-row" />
+            ))}
+          </div>
+        ) : (
+          groups.map((g) => {
+            const isCollapsed = g.id ? collapsed[g.id] : false;
+            const shown = isCollapsed ? g.channels.filter((c) => c.id === channelId || isUnread(c, serverId, reads, me)) : g.channels;
+            if (!g.id && g.channels.length === 0) return null;
+            return (
+              <section key={g.id ?? 'loose'} className="channel-group">
+                {g.id ? (
+                  <div className="category" onContextMenu={(e) => categoryMenu(e, g.id!, g.name)}>
+                    <button type="button" className="category-btn" aria-expanded={!isCollapsed} onClick={() => setCollapsed((c) => ({ ...c, [g.id!]: !c[g.id!] }))}>
+                      <ChevronDown size={12} className="category-chev" aria-hidden />
+                      <span>{g.name}</span>
+                    </button>
+                    {canManage ? (
+                      <Tip label={t('sv.createChannel')}>
+                        <button type="button" className="icon-btn icon-btn-sm category-add" aria-label={t('sv.createChannel')} onClick={() => openOverlay({ kind: 'channel', serverId, categoryId: g.id })}>
+                          <Plus size={16} />
+                        </button>
+                      </Tip>
+                    ) : null}
+                  </div>
+                ) : null}
+                <ul className="channel-list">
+                  {shown.map((c) => {
+                    const unread = isUnread(c, serverId, reads, me);
+                    const mentions = inbox.filter((i) => i.serverId === serverId && i.channelId === c.id && i.at > (reads?.[`${serverId}:${c.id}`] ?? 0)).length;
+                    const Icon = c.type === 'announcement' ? Megaphone : Hash;
+                    return (
+                      <li key={c.id} className={['channel', c.id === channelId && 'is-active', unread && 'is-unread'].filter(Boolean).join(' ')} onContextMenu={(e) => channelMenu(e, c)}>
+                        <a
+                          href={`/channels/${serverId}/${c.id}`}
+                          className="channel-link"
+                          aria-current={c.id === channelId ? 'page' : undefined}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigate(`/channels/${serverId}/${c.id}`);
+                          }}
+                        >
+                          <Icon size={18} className="channel-icon" aria-hidden />
+                          <span className="channel-name">{c.name}</span>
+                        </a>
+                        {mentions ? <span className="badge">{mentions}</span> : null}
+                        <span className="channel-tools">
+                          <Tip label={t('sv.invite')}>
+                            <button type="button" className="icon-btn icon-btn-sm" aria-label={t('sv.invite')} onClick={() => openOverlay({ kind: 'invite', serverId })}>
+                              <UserPlus size={15} />
+                            </button>
+                          </Tip>
+                          {canManage ? (
+                            <Tip label={t('ch.edit')}>
+                              <button type="button" className="icon-btn icon-btn-sm" aria-label={t('ch.edit')} onClick={() => openOverlay({ kind: 'channel', serverId, channelId: c.id })}>
+                                <Settings size={15} />
+                              </button>
+                            </Tip>
+                          ) : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })
+        )}
+        {channels && channels.length === 0 ? <p className="side-empty">{t('sv.noChannels')}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+export function orderChannels(channels: Channel[], categories: { id: string }[]) {
+  const catIndex = new Map(categories.map((c, i) => [c.id, i]));
+  return [...channels].sort((a, b) => {
+    const ca = a.categoryId && catIndex.has(a.categoryId) ? catIndex.get(a.categoryId)! : -1;
+    const cb = b.categoryId && catIndex.has(b.categoryId) ? catIndex.get(b.categoryId)! : -1;
+    return ca - cb || a.position - b.position || a.name.localeCompare(b.name);
+  });
+}

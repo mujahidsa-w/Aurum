@@ -1,0 +1,269 @@
+rules_version = '2';
+
+// Vexo security rules. Deploy with: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function onlyChanged(keys) { return changed().hasOnly(keys); }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optImage(v, max) { return v == null || (v is string && v.size() <= max && v.matches('^data:image/[a-z+]+;base64,.*')); }
+
+    function serverPath(sid) { return /databases/$(database)/documents/servers/$(sid); }
+    function memberPath(sid, uid) { return /databases/$(database)/documents/servers/$(sid)/members/$(uid); }
+    function relPath(owner, other) { return /databases/$(database)/documents/users/$(owner)/relationships/$(other); }
+
+    function isMember(sid) { return signedIn() && exists(memberPath(sid, me())); }
+    function isOwner(sid) { return get(serverPath(sid)).data.ownerId == me(); }
+    function isAdmin(sid) {
+      let s = get(serverPath(sid)).data;
+      return s.ownerId == me() || get(memberPath(sid, me())).data.roles.hasAny(s.permRoles.get('admin', []));
+    }
+    function can(sid, perm) {
+      let s = get(serverPath(sid)).data;
+      let roles = get(memberPath(sid, me())).data.roles;
+      return s.ownerId == me()
+        || roles.hasAny(s.permRoles.get('admin', []))
+        || roles.hasAny(s.permRoles.get(perm, []));
+    }
+
+    function validNewMessage() {
+      let d = request.resource.data;
+      return d.authorId == me()
+        && str(d.content, 4000)
+        && d.createdAt == request.time
+        && d.editedAt == 0
+        && d.attachments is list && d.attachments.size() <= 10
+        && (d.content.size() > 0 || d.attachments.size() > 0 || d.kind == 'join')
+        && d.reactions is map && d.reactions.size() == 0
+        && d.pinned == false
+        && d.mentions is list && d.mentions.size() <= 50
+        && d.kind in ['default', 'join'];
+    }
+    function authorEdit() {
+      return resource.data.authorId == me()
+        && onlyChanged(['content', 'editedAt', 'mentions', 'mentionsEveryone'])
+        && str(request.resource.data.content, 4000);
+    }
+
+    // ---------- users ----------
+    function validUser(d) {
+      return d.username is string && d.username.matches('^[a-z0-9_.]{2,32}$')
+        && str(d.displayName, 32) && d.displayName.size() > 0
+        && optImage(d.avatar, 300000)
+        && optImage(d.banner, 400000)
+        && str(d.bannerColor, 16)
+        && str(d.about, 400)
+        && str(d.pronouns, 40)
+        && str(d.customStatus, 128)
+        && d.status in ['online', 'idle', 'dnd', 'invisible'];
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && me() == userId && validUser(request.resource.data)
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
+      allow update: if signedIn() && me() == userId && validUser(request.resource.data)
+        && (request.resource.data.username == resource.data.username
+            || getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId);
+      allow delete: if signedIn() && me() == userId;
+
+      // Mirror of the servers this user belongs to (drives the server rail).
+      match /servers/{sid} {
+        allow read, write: if signedIn() && me() == userId;
+      }
+
+      // Friend graph. Each side keeps its own list; the other side may only make
+      // the transitions a friend request needs.
+      match /relationships/{other} {
+        allow read: if signedIn() && me() == userId;
+        allow write: if signedIn() && me() == userId && other != userId
+          && (request.resource == null || request.resource.data.type in ['friend', 'incoming', 'outgoing', 'blocked']);
+        // I send a request: it appears as "incoming" in their list.
+        allow create: if signedIn() && me() == other && other != userId
+          && request.resource.data.type == 'incoming';
+        // I accept their request: their "outgoing" becomes "friend".
+        allow update: if signedIn() && me() == other
+          && resource.data.type == 'outgoing' && request.resource.data.type == 'friend';
+        // Unfriend, decline or cancel. A block cannot be removed by the blocked user.
+        allow delete: if signedIn() && me() == other && resource.data.type != 'blocked';
+      }
+
+      match /inbox/{itemId} {
+        allow read, delete: if signedIn() && me() == userId;
+        allow create: if signedIn() && me() != userId
+          && request.resource.data.authorId == me()
+          && str(request.resource.data.snippet, 200);
+      }
+    }
+
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me() && name.matches('^[a-z0-9_.]{2,32}$');
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    match /userSettings/{userId} {
+      allow read, write: if signedIn() && me() == userId;
+    }
+
+    match /readStates/{userId} {
+      allow read, write: if signedIn() && me() == userId;
+    }
+
+    // Uploaded files, stored inline (base64) so the project works without Cloud Storage.
+    match /files/{fileId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.owner == me()
+        && request.resource.data.data is string && request.resource.data.data.size() <= 1000000;
+      allow delete: if signedIn() && resource.data.owner == me();
+    }
+
+    // ---------- servers ----------
+    function validServer(d) {
+      return str(d.name, 100) && d.name.size() > 0
+        && optImage(d.icon, 300000)
+        && str(d.description, 300)
+        && d.public is bool
+        && d.roles is map && d.permRoles is map
+        && d.categories is list && d.categories.size() <= 50
+        && d.memberCount is int;
+    }
+
+    match /servers/{sid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerId == me()
+        && validServer(request.resource.data) && request.resource.data.memberCount == 1;
+      allow update: if signedIn() && validServer(request.resource.data) && (
+        // join / leave keeps the public member count roughly right
+        ((exists(memberPath(sid, me())) || existsAfter(memberPath(sid, me())))
+          && onlyChanged(['memberCount'])
+          && request.resource.data.memberCount - resource.data.memberCount <= 1
+          && request.resource.data.memberCount - resource.data.memberCount >= -1)
+        || (resource.data.ownerId == me())
+        || (isMember(sid) && can(sid, 'manageServer') && onlyChanged(['name', 'icon', 'description', 'public', 'categories']))
+        || (isMember(sid) && can(sid, 'manageChannels') && onlyChanged(['categories']))
+        || (isMember(sid) && isAdmin(sid) && onlyChanged(['name', 'icon', 'description', 'public', 'categories', 'roles', 'permRoles']))
+      );
+      allow delete: if signedIn() && resource.data.ownerId == me();
+
+      match /members/{memberId} {
+        allow read: if isMember(sid);
+        allow create: if signedIn() && memberId == me()
+          && request.resource.data.uid == me()
+          && request.resource.data.joinedAt == request.time
+          && !exists(/databases/$(database)/documents/servers/$(sid)/bans/$(me()))
+          && (
+            getAfter(serverPath(sid)).data.ownerId == me()
+            || (request.resource.data.roles.size() == 0 && get(serverPath(sid)).data.public == true)
+            || (request.resource.data.roles.size() == 0
+                && get(/databases/$(database)/documents/invites/$(request.resource.data.via)).data.serverId == sid)
+          );
+        allow update: if isMember(sid) && (
+          (memberId == me() && onlyChanged(['nick']) && str(request.resource.data.nick, 32))
+          || (can(sid, 'manageRoles') && onlyChanged(['roles']) && request.resource.data.roles.size() <= 30)
+        );
+        allow delete: if signedIn() && (
+          (memberId == me() && !existsAfter(serverPath(sid)))
+          || (memberId == me() && get(serverPath(sid)).data.ownerId != me())
+          || (isMember(sid) && memberId != get(serverPath(sid)).data.ownerId && (can(sid, 'kick') || can(sid, 'ban')))
+          || (isMember(sid) && isOwner(sid))
+        );
+      }
+
+      match /bans/{banId} {
+        allow read: if isMember(sid) && can(sid, 'ban');
+        allow create: if isMember(sid) && can(sid, 'ban') && banId != get(serverPath(sid)).data.ownerId;
+        allow delete: if isMember(sid) && can(sid, 'ban');
+      }
+
+      match /channels/{cid} {
+        allow read: if isMember(sid);
+        allow create: if signedIn()
+          && str(request.resource.data.name, 100) && request.resource.data.type in ['text', 'announcement']
+          && (
+            // the owner, including the first channels written in the batch that creates the server
+            getAfter(serverPath(sid)).data.ownerId == me()
+            || (isMember(sid) && can(sid, 'manageChannels'))
+          );
+        allow update: if isMember(sid) && (
+          (onlyChanged(['lastMessageAt', 'lastMessageBy']) && request.resource.data.lastMessageBy == me())
+          || can(sid, 'manageChannels')
+        );
+        allow delete: if isMember(sid) && can(sid, 'manageChannels');
+
+        match /messages/{mid} {
+          allow read: if isMember(sid);
+          allow create: if isMember(sid) && validNewMessage()
+            && (get(/databases/$(database)/documents/servers/$(sid)/channels/$(cid)).data.type != 'announcement'
+                || can(sid, 'manageMessages'));
+          allow update: if isMember(sid) && (
+            authorEdit()
+            || onlyChanged(['reactions'])
+            || (onlyChanged(['pinned']) && can(sid, 'manageMessages'))
+          );
+          allow delete: if isMember(sid) && (resource.data.authorId == me() || can(sid, 'manageMessages'));
+        }
+
+        match /typing/{tid} {
+          allow read: if isMember(sid);
+          allow write: if isMember(sid) && tid == me();
+        }
+      }
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.createdBy == me();
+      allow create: if signedIn() && request.resource.data.createdBy == me()
+        && isMember(request.resource.data.serverId) && code.size() >= 6 && code.size() <= 16;
+      allow delete: if signedIn() && (resource.data.createdBy == me() || can(resource.data.serverId, 'manageServer'));
+    }
+
+    // ---------- direct messages ----------
+    function dmPath(id) { return /databases/$(database)/documents/dms/$(id); }
+    function inDm(id) { return signedIn() && me() in get(dmPath(id)).data.members; }
+    function notBlockedIn(id) {
+      let d = get(dmPath(id)).data;
+      let other = d.members[0] == me() ? d.members[1] : d.members[0];
+      return d.type == 'group' || !(exists(relPath(other, me())) && get(relPath(other, me())).data.type == 'blocked');
+    }
+
+    match /dms/{dmId} {
+      allow get: if signedIn() && (resource == null || me() in resource.data.members);
+      allow list: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn() && me() in request.resource.data.members
+        && request.resource.data.ownerId == me()
+        && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 10
+        && (request.resource.data.type == 'group'
+            || (request.resource.data.type == 'dm' && request.resource.data.members.size() == 2
+                && dmId == request.resource.data.members[0] + '_' + request.resource.data.members[1]));
+      allow update: if signedIn() && me() in resource.data.members && (
+        (onlyChanged(['lastMessageAt', 'lastMessageBy']) && request.resource.data.lastMessageBy == me())
+        || (resource.data.type == 'group' && onlyChanged(['name', 'icon']) && str(request.resource.data.name, 100))
+        || (resource.data.type == 'group' && onlyChanged(['members'])
+            && request.resource.data.members.size() <= 10
+            && (request.resource.data.members.toSet().hasAll(resource.data.members)
+                || request.resource.data.members.toSet() == resource.data.members.toSet().difference([me()].toSet())))
+        || (resource.data.type == 'group' && resource.data.ownerId == me() && onlyChanged(['members', 'ownerId', 'name', 'icon']))
+      );
+      allow delete: if false;
+
+      match /messages/{mid} {
+        allow read: if inDm(dmId);
+        allow create: if inDm(dmId) && notBlockedIn(dmId) && validNewMessage();
+        allow update: if inDm(dmId) && (authorEdit() || onlyChanged(['reactions']) || onlyChanged(['pinned']));
+        allow delete: if inDm(dmId) && resource.data.authorId == me();
+      }
+
+      match /typing/{tid} {
+        allow read: if inDm(dmId);
+        allow write: if inDm(dmId) && tid == me();
+      }
+    }
+  }
+}
+

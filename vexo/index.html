@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#11161b" />
+    <meta name="description" content="Vexo — a home for your communities. Servers, channels, friends and messages in real time, in Arabic and English." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Vexo</title>
+    <script>
+      try {
+        var s = JSON.parse(localStorage.getItem('vexo:prefs') || '{}');
+        var l = s.locale || ((navigator.language || '').toLowerCase().indexOf('ar') === 0 ? 'ar' : 'en');
+        document.documentElement.lang = l;
+        document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+        document.documentElement.dataset.theme = s.theme || 'dark';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

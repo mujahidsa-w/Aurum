@@ -1,0 +1,245 @@
+import { Compass, Plus, Settings } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
+import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
+import { openMenu, Tip } from '../components/ui';
+import { setStatus } from '../data/api';
+import { channelKey, isUnread, useAllChannels, useDms, useInbox, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
+import { useMe, usePresence } from '../data/session';
+import type { DmChannel, Status } from '../data/types';
+import { useT } from '../lib/i18n';
+import { navigate, type Route } from '../lib/router';
+import { ChannelView, DmView } from './Chat';
+import { Discover } from './Discover';
+import { FriendsPage } from './Friends';
+import { MentionsPage } from './Inbox';
+import { Overlays } from './Overlays';
+import { HomeSidebar, ServerSidebar } from './Sidebars';
+import { mobile$, openOverlay, overlay$ } from './state';
+import { Notifier } from './Notifier';
+
+export function Shell({ route }: { route: Route }) {
+  const mobile = mobile$.use();
+  const lastRoute = useRef('');
+
+  // On phones, navigating to a conversation shows it.
+  const key = JSON.stringify(route);
+  useEffect(() => {
+    if (lastRoute.current && lastRoute.current !== key) mobile$.set('main');
+    lastRoute.current = key;
+  }, [key]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        overlay$.set(overlay$.get()?.kind === 'switcher' ? null : { kind: 'switcher' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  let sidebar: React.ReactNode = null;
+  let main: React.ReactNode = null;
+  if (route.name === 'home') {
+    sidebar = <HomeSidebar activeDm={route.dmId} />;
+    main = route.dmId === 'mentions' ? <MentionsPage /> : route.dmId ? <DmView dmId={route.dmId} key={route.dmId} /> : <FriendsPage />;
+  } else if (route.name === 'server') {
+    sidebar = <ServerSidebar serverId={route.serverId} channelId={route.channelId} />;
+    main = <ChannelView serverId={route.serverId} channelId={route.channelId} key={route.serverId} />;
+  } else if (route.name === 'discover') {
+    sidebar = <HomeSidebar />;
+    main = <Discover />;
+  }
+
+  return (
+    <div className="shell" data-pane={mobile}>
+      <ServerRail route={route} />
+      <aside className="sidebar">
+        <div className="sidebar-scroll">{sidebar}</div>
+        <UserPanel />
+      </aside>
+      <div className="main">{main}</div>
+      <button type="button" className="pane-scrim" aria-hidden tabIndex={-1} onClick={() => mobile$.set('main')} />
+      <Overlays />
+      <Notifier />
+    </div>
+  );
+}
+
+function RailItem({
+  label,
+  active,
+  unread,
+  badge,
+  onClick,
+  children,
+  onContextMenu,
+  variant,
+}: {
+  label: string;
+  active?: boolean;
+  unread?: boolean;
+  badge?: number;
+  onClick: () => void;
+  children: React.ReactNode;
+  onContextMenu?: (e: React.MouseEvent) => void;
+  variant?: 'action';
+}) {
+  return (
+    <div className={['rail-item', active && 'is-active', unread && 'is-unread', variant === 'action' && 'is-action'].filter(Boolean).join(' ')}>
+      <Tip label={label} side="right">
+        <button type="button" className="rail-btn" onClick={onClick} onContextMenu={onContextMenu} aria-label={label} aria-current={active ? 'page' : undefined}>
+          {children}
+        </button>
+      </Tip>
+      {badge ? <span className="badge rail-badge">{badge > 99 ? '99+' : badge}</span> : unread ? <span className="rail-dot" aria-hidden /> : null}
+    </div>
+  );
+}
+
+function RailServer({ sid, active, unread, mentions }: { sid: string; active: boolean; unread: boolean; mentions: number }) {
+  const server = useServer(sid);
+  const t = useT();
+  if (server === undefined) return <div className="rail-item"><span className="rail-skel" /></div>;
+  if (server === null) return null;
+  return (
+    <RailItem
+      label={server.name}
+      active={active}
+      unread={unread}
+      badge={mentions}
+      onClick={() => navigate(`/channels/${sid}`)}
+      onContextMenu={(e) =>
+        openMenu(e, [
+          { label: t('sv.invite'), onSelect: () => openOverlay({ kind: 'invite', serverId: sid }) },
+          { label: t('sv.settings'), onSelect: () => openOverlay({ kind: 'serverSettings', serverId: sid }) },
+        ])
+      }
+    >
+      <ServerIcon name={server.name} icon={server.icon} id={sid} size={48} />
+    </RailItem>
+  );
+}
+
+function RailDm({ dm, count }: { dm: DmChannel; count: number }) {
+  const me = useMe();
+  const otherId = dm.members.find((m) => m !== me?.id) ?? '';
+  const other = useUser(dm.type === 'dm' ? otherId : null);
+  const name = dm.type === 'group' ? dm.name || 'Group' : other?.displayName ?? '…';
+  return (
+    <RailItem label={name} badge={count} unread onClick={() => navigate(`/channels/@me/${dm.id}`)}>
+      {dm.type === 'dm' ? <Avatar user={other} size={48} /> : <ServerIcon name={name} icon={dm.icon} id={dm.id} size={48} />}
+    </RailItem>
+  );
+}
+
+function ServerRail({ route }: { route: Route }) {
+  const t = useT();
+  const me = useMe();
+  const ids = useMyServerIds() ?? [];
+  const channels = useAllChannels(ids);
+  const reads = useReadStates();
+  const inbox = useInbox() ?? [];
+  const dms = useDms() ?? [];
+  const rels = useRelationships() ?? [];
+  const pending = rels.filter((r) => r.type === 'incoming').length;
+
+  const unreadDms = useMemo(
+    () => dms.filter((d) => d.lastMessageBy && d.lastMessageBy !== me?.id && d.lastMessageAt > (reads?.[`dm:${d.id}`] ?? 0) + 500),
+    [dms, reads, me?.id],
+  );
+
+  const serverState = useMemo(() => {
+    const out: Record<string, { unread: boolean; mentions: number }> = {};
+    for (const sid of ids) {
+      const list = channels[`channels:${sid}`] ?? [];
+      const unread = list.some((c) => isUnread(c, sid, reads, me?.id ?? ''));
+      const mentions = inbox.filter((i) => i.serverId === sid && i.at > (reads?.[channelKey({ serverId: sid, channelId: i.channelId })] ?? 0)).length;
+      out[sid] = { unread, mentions };
+    }
+    return out;
+  }, [ids, channels, reads, inbox, me?.id]);
+
+  const totalUnread = unreadDms.length + pending + Object.values(serverState).reduce((n, s) => n + s.mentions, 0);
+  useEffect(() => {
+    document.title = totalUnread ? `(${totalUnread}) Vexo` : 'Vexo';
+  }, [totalUnread]);
+
+  const homeActive = route.name === 'home';
+  return (
+    <nav className="rail" aria-label="Servers">
+      <div className="rail-scroll">
+        <RailItem label={t('nav.home')} active={homeActive} badge={pending || undefined} onClick={() => navigate('/channels/@me')}>
+          <span className="rail-home">
+            <Logo size={28} />
+          </span>
+        </RailItem>
+        {unreadDms.slice(0, 5).map((d) => (
+          <RailDm key={d.id} dm={d} count={1} />
+        ))}
+        <div className="rail-sep" role="separator" />
+        {ids.map((sid) => (
+          <RailServer key={sid} sid={sid} active={route.name === 'server' && route.serverId === sid} unread={serverState[sid]?.unread ?? false} mentions={serverState[sid]?.mentions ?? 0} />
+        ))}
+        <RailItem label={t('nav.addServer')} variant="action" onClick={() => openOverlay({ kind: 'createServer' })}>
+          <span className="rail-action">
+            <Plus size={22} />
+          </span>
+        </RailItem>
+        <RailItem label={t('nav.discover')} variant="action" active={route.name === 'discover'} onClick={() => navigate('/discover')}>
+          <span className="rail-action">
+            <Compass size={22} />
+          </span>
+        </RailItem>
+      </div>
+    </nav>
+  );
+}
+
+function UserPanel() {
+  const t = useT();
+  const me = useMe();
+  const presence = usePresence(me);
+  const anchor = useRef<HTMLButtonElement>(null);
+  if (!me) return null;
+  const statuses: { s: Status; p: 'online' | 'idle' | 'dnd' | 'offline'; sub?: string }[] = [
+    { s: 'online', p: 'online' },
+    { s: 'idle', p: 'idle' },
+    { s: 'dnd', p: 'dnd', sub: t('status.dndSub') },
+    { s: 'invisible', p: 'offline', sub: t('status.invisibleSub') },
+  ];
+  const openStatus = () => {
+    const r = anchor.current!.getBoundingClientRect();
+    openMenu(
+      new DOMRect(r.left, r.top - 8, r.width, 0),
+      [
+        ...statuses.map((x) => ({
+          label: t(`status.${x.s}` as const),
+          hint: x.sub,
+          icon: <StatusDot presence={x.p} size={10} />,
+          checked: undefined,
+          onSelect: () => setStatus(x.s).catch(() => {}),
+        })),
+        { separator: true },
+        { label: me.customStatus ? `“${me.customStatus}”` : t('status.custom'), onSelect: () => openOverlay({ kind: 'customStatus' }) },
+      ],
+    );
+  };
+  return (
+    <div className="user-panel">
+      <button ref={anchor} type="button" className="user-panel-me" onClick={openStatus} aria-label={t(`status.${presence === 'offline' ? 'invisible' : presence}` as never)}>
+        <Avatar user={me} size={34} status />
+        <span className="user-panel-text">
+          <span className="user-panel-name">{me.displayName}</span>
+          <span className="user-panel-sub">{me.customStatus || `@${me.username}`}</span>
+        </span>
+      </button>
+      <Tip label={t('nav.settings')}>
+        <button type="button" className="icon-btn" aria-label={t('nav.settings')} onClick={() => openOverlay({ kind: 'userSettings' })}>
+          <Settings size={18} />
+        </button>
+      </Tip>
+    </div>
+  );
+}

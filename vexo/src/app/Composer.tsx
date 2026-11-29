@@ -1,0 +1,386 @@
+import { FileText, Hash, PlusCircle, SendHorizontal, Smile, X } from 'lucide-react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { Avatar } from '../components/Avatar';
+import { closePopover, openPopover, toast, toastError, useAutoResize } from '../components/ui';
+import { MAX_FILE, sendMessage, sendTyping, uploadFile } from '../data/api';
+import type { Attachment, ChatTarget, Message, UserProfile } from '../data/types';
+import { replaceShortcodes, searchEmoji } from '../lib/emoji';
+import { formatBytes } from '../lib/image';
+import { useT } from '../lib/i18n';
+import { plainText } from '../lib/markdown';
+import { EmojiPicker } from './EmojiPicker';
+import { composerInsert$ } from './state';
+
+export interface ComposerHandle {
+  addFiles: (files: File[]) => void;
+  focus: () => void;
+}
+
+interface Suggest {
+  kind: 'user' | 'channel' | 'emoji' | 'everyone';
+  id: string;
+  label: string;
+  sub?: string;
+  insert: string;
+  user?: UserProfile | null;
+}
+
+interface Props {
+  target: ChatTarget;
+  placeholder: string;
+  disabledReason?: string | null;
+  people: { uid: string; user: UserProfile | null | undefined; name: string }[];
+  channels: { id: string; name: string }[];
+  canMentionEveryone: boolean;
+  replyTo: Message | null;
+  onCancelReply: () => void;
+  onEditLast: () => void;
+  nameOf: (uid: string) => string;
+  resolveOutgoing: (text: string) => { content: string; mentions: string[]; everyone: boolean };
+}
+
+interface Pending {
+  key: string;
+  file: File;
+  preview: string | null;
+}
+
+const draftKey = (t: ChatTarget) => `vexo:draft:${t.basePath}`;
+
+export const Composer = forwardRef<ComposerHandle, Props>(function Composer(props, ref) {
+  const t = useT();
+  const { target } = props;
+  const [value, setValue] = useState(() => {
+    try {
+      return localStorage.getItem(draftKey(target)) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [files, setFiles] = useState<Pending[]>([]);
+  const [sending, setSending] = useState(false);
+  const [suggest, setSuggest] = useState<{ items: Suggest[]; start: number; end: number; index: number } | null>(null);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  useAutoResize(ta, value, 300);
+  // Put the caret where an insertion ended, in the same frame as the new value.
+  useLayoutEffect(() => {
+    if (caret.current === null || !ta.current) return;
+    ta.current.focus();
+    ta.current.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [value]);
+
+  useImperativeHandle(ref, () => ({
+    addFiles: (list) => addFiles(list),
+    focus: () => ta.current?.focus(),
+  }));
+
+  // Save draft per conversation.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        if (value) localStorage.setItem(draftKey(target), value);
+        else localStorage.removeItem(draftKey(target));
+      } catch {
+        /* ignore */
+      }
+    }, 300);
+    return () => clearTimeout(id);
+  }, [value, target]);
+
+  useEffect(() => {
+    if (props.replyTo) ta.current?.focus();
+  }, [props.replyTo]);
+
+  // "Mention" actions elsewhere insert text here.
+  const insert = composerInsert$.use();
+  useEffect(() => {
+    if (!insert) return;
+    setValue((v) => (v && !v.endsWith(' ') ? v + ' ' : v) + insert.text);
+    requestAnimationFrame(() => ta.current?.focus());
+  }, [insert]);
+
+  // Close suggestions when clicking elsewhere.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!suggest) return;
+    const onDown = (e: PointerEvent) => {
+      if (root.current && e.target instanceof Node && !root.current.contains(e.target)) setSuggest(null);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [suggest]);
+
+  // Typing anywhere focuses the composer.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+      const el = document.activeElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable)) return;
+      if (document.querySelector('.modal-backdrop,.popover,.menu')) return;
+      ta.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  function addFiles(list: File[]) {
+    const next: Pending[] = [];
+    for (const f of list.slice(0, 10)) {
+      const isImg = /^image\/(png|jpe?g|webp|bmp|avif)$/.test(f.type);
+      if (!isImg && f.size > MAX_FILE) {
+        toast(t('msg.tooBig', { name: f.name }), 'error');
+        continue;
+      }
+      next.push({ key: Math.random().toString(36).slice(2), file: f, preview: f.type.startsWith('image/') ? URL.createObjectURL(f) : null });
+    }
+    setFiles((cur) => [...cur, ...next].slice(0, 10));
+    ta.current?.focus();
+  }
+
+  const computeSuggest = (text: string, caret: number) => {
+    const before = text.slice(0, caret);
+    const m = before.match(/(^|\s)([@#:])([\p{L}\p{N}_.-]*)$/u);
+    if (!m) return setSuggest(null);
+    const trigger = m[2];
+    const q = m[3].toLowerCase();
+    const start = caret - m[3].length - 1;
+    let items: Suggest[] = [];
+    if (trigger === '@') {
+      items = props.people
+        .filter((p) => p.user && (p.user.username.includes(q) || p.name.toLowerCase().includes(q)))
+        .slice(0, 8)
+        .map((p) => ({ kind: 'user', id: p.uid, label: p.name, sub: p.user!.username, insert: `@${p.user!.username} `, user: p.user }));
+      if (props.canMentionEveryone && 'everyone'.startsWith(q)) items.push({ kind: 'everyone', id: 'everyone', label: '@everyone', insert: '@everyone ' });
+    } else if (trigger === '#') {
+      items = props.channels
+        .filter((c) => c.name.toLowerCase().includes(q))
+        .slice(0, 8)
+        .map((c) => ({ kind: 'channel', id: c.id, label: c.name, insert: `#${c.name} ` }));
+    } else if (trigger === ':' && q.length >= 2) {
+      items = searchEmoji(q, 8).map((e) => ({ kind: 'emoji', id: e.e, label: e.e, sub: `:${e.n}:`, insert: e.e + ' ' }));
+    }
+    setSuggest(items.length ? { items, start, end: caret, index: 0 } : null);
+  };
+
+  const applySuggest = (s: Suggest) => {
+    if (!suggest) return;
+    const next = value.slice(0, suggest.start) + s.insert + value.slice(suggest.end);
+    caret.current = suggest.start + s.insert.length;
+    setValue(next);
+    setSuggest(null);
+  };
+
+  const send = async () => {
+    if (sending) return;
+    const raw = replaceShortcodes(value.trim());
+    if (!raw && files.length === 0) return;
+    if (raw.length > 4000) {
+      toast(t('msg.tooLong'), 'error');
+      return;
+    }
+    const out = props.resolveOutgoing(raw);
+    const pending = files;
+    const reply = props.replyTo;
+    setValue('');
+    setFiles([]);
+    setSuggest(null);
+    props.onCancelReply();
+    setSending(pending.length > 0);
+    try {
+      let attachments: Attachment[] = [];
+      if (pending.length) {
+        attachments = [];
+        for (const p of pending) {
+          try {
+            attachments.push(await uploadFile(p.file));
+          } catch (e) {
+            if ((e as Error).message === 'too-big') toast(t('msg.tooBig', { name: p.file.name }), 'error');
+            else toastError(e);
+          }
+        }
+        if (!attachments.length && !out.content) return;
+      }
+      await sendMessage(target, {
+        content: out.content,
+        mentions: out.mentions,
+        mentionsEveryone: out.everyone,
+        attachments,
+        replyTo: reply ? { id: reply.id, authorId: reply.authorId, snippet: plainText(reply.content, props.nameOf).slice(0, 140) || (reply.attachments.length ? '📎' : '') } : null,
+        inboxSnippet: plainText(out.content, props.nameOf),
+      });
+    } catch (e) {
+      toastError(e);
+      setValue(raw);
+    } finally {
+      setSending(false);
+      pending.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
+    }
+  };
+
+  if (props.disabledReason) {
+    return (
+      <div className="composer is-disabled">
+        <div className="composer-box">
+          <p className="composer-disabled">{props.disabledReason}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const left = 4000 - value.length;
+  return (
+    <div className="composer" ref={root}>
+      {suggest ? (
+        <div className="suggest" role="listbox">
+          {suggest.items.map((s, i) => (
+            <button
+              key={s.kind + s.id}
+              type="button"
+              role="option"
+              aria-selected={i === suggest.index}
+              className={i === suggest.index ? 'suggest-item is-active' : 'suggest-item'}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applySuggest(s);
+              }}
+              onMouseEnter={() => setSuggest({ ...suggest, index: i })}
+            >
+              {s.kind === 'user' ? <Avatar user={s.user} size={24} status /> : s.kind === 'channel' ? <Hash size={18} /> : s.kind === 'emoji' ? <span className="suggest-emoji">{s.label}</span> : null}
+              {s.kind !== 'emoji' ? <span className="suggest-label">{s.label}</span> : null}
+              {s.sub ? <span className="suggest-sub">{s.sub}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {props.replyTo ? (
+        <div className="composer-reply">
+          <span>
+            {t('msg.replyingTo', { name: '' })}
+            <strong>{props.nameOf(props.replyTo.authorId)}</strong>
+          </span>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label={t('c.cancel')} onClick={props.onCancelReply}>
+            <X size={16} />
+          </button>
+        </div>
+      ) : null}
+      {files.length ? (
+        <div className="composer-files">
+          {files.map((p) => (
+            <figure key={p.key} className="composer-file">
+              {p.preview ? <img src={p.preview} alt="" /> : <FileText size={36} aria-hidden />}
+              <figcaption>
+                <span className="composer-file-name">{p.file.name}</span>
+                <span className="composer-file-size">{formatBytes(p.file.size)}</span>
+              </figcaption>
+              <button type="button" className="composer-file-x" aria-label={t('c.remove')} onClick={() => setFiles((l) => l.filter((x) => x.key !== p.key))}>
+                <X size={14} />
+              </button>
+            </figure>
+          ))}
+        </div>
+      ) : null}
+      <div className={['composer-box', (props.replyTo || files.length) && 'is-attached'].filter(Boolean).join(' ')}>
+        <button type="button" className="composer-btn" aria-label={t('msg.attach')} title={t('msg.attach')} onClick={() => fileInput.current?.click()}>
+          <PlusCircle size={22} />
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            addFiles(Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
+        <textarea
+          ref={ta}
+          className="composer-input"
+          rows={1}
+          dir="auto"
+          value={value}
+          placeholder={props.placeholder}
+          aria-label={props.placeholder}
+          maxLength={4200}
+          onChange={(e) => {
+            setValue(e.target.value);
+            computeSuggest(e.target.value, e.target.selectionStart);
+            if (e.target.value.trim()) sendTyping(target);
+          }}
+          onSelect={(e) => {
+            const el = e.currentTarget;
+            if (suggest) computeSuggest(el.value, el.selectionStart);
+          }}
+          onPaste={(e) => {
+            const list = Array.from(e.clipboardData.files);
+            if (list.length) {
+              e.preventDefault();
+              addFiles(list);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (suggest) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const n = suggest.items.length;
+                setSuggest({ ...suggest, index: (suggest.index + (e.key === 'ArrowDown' ? 1 : n - 1)) % n });
+                return;
+              }
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                applySuggest(suggest.items[suggest.index]);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setSuggest(null);
+                return;
+              }
+            }
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            } else if (e.key === 'Escape' && props.replyTo) {
+              e.preventDefault();
+              props.onCancelReply();
+            } else if (e.key === 'ArrowUp' && !value) {
+              e.preventDefault();
+              props.onEditLast();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="composer-btn"
+          aria-label={t('msg.emoji')}
+          title={t('msg.emoji')}
+          onClick={(e) =>
+            openPopover(
+              e.currentTarget,
+              <EmojiPicker
+                onPick={(emo) => {
+                  closePopover();
+                  const pos = ta.current?.selectionStart ?? value.length;
+                  caret.current = pos + emo.length;
+                  setValue(value.slice(0, pos) + emo + value.slice(pos));
+                }}
+              />,
+              'top',
+              'end',
+            )
+          }
+        >
+          <Smile size={22} />
+        </button>
+        <button type="button" className="composer-send" aria-label={t('msg.send')} disabled={(!value.trim() && !files.length) || sending} onClick={send}>
+          <SendHorizontal size={20} className="flip-rtl" />
+        </button>
+      </div>
+      {left < 300 ? <p className={left < 0 ? 'composer-limit is-over' : 'composer-limit'}>{t('msg.limit', { n: left })}</p> : null}
+      {sending ? <p className="composer-status">{t('msg.uploading')}</p> : null}
+    </div>
+  );
+});

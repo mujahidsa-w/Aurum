@@ -1,0 +1,151 @@
+export type Status = 'online' | 'idle' | 'dnd' | 'invisible';
+export type Presence = 'online' | 'idle' | 'dnd' | 'offline';
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string | null;
+  bannerColor: string;
+  banner: string | null;
+  about: string;
+  pronouns: string;
+  status: Status;
+  customStatus: string;
+  lastActive: number;
+  afk: boolean;
+  createdAt: number;
+}
+
+export type Perm = 'admin' | 'manageServer' | 'manageChannels' | 'manageRoles' | 'kick' | 'ban' | 'manageMessages';
+export const PERMS: Perm[] = ['admin', 'manageServer', 'manageChannels', 'manageRoles', 'kick', 'ban', 'manageMessages'];
+
+export interface Role {
+  name: string;
+  color: string;
+  position: number;
+  hoist: boolean;
+  perms: Perm[];
+}
+
+export interface Category {
+  id: string;
+  name: string;
+}
+
+export interface Server {
+  id: string;
+  name: string;
+  icon: string | null;
+  ownerId: string;
+  description: string;
+  public: boolean;
+  createdAt: number;
+  roles: Record<string, Role>;
+  permRoles: Partial<Record<Perm, string[]>>;
+  categories: Category[];
+  memberCount: number;
+}
+
+export interface Member {
+  id: string; // uid
+  uid: string;
+  roles: string[];
+  nick: string;
+  joinedAt: number;
+}
+
+export type ChannelType = 'text' | 'announcement';
+
+export interface Channel {
+  id: string;
+  name: string;
+  type: ChannelType;
+  topic: string;
+  categoryId: string | null;
+  position: number;
+  lastMessageAt: number;
+  lastMessageBy: string;
+}
+
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  w?: number;
+  h?: number;
+}
+
+export interface ReplyRef {
+  id: string;
+  authorId: string;
+  snippet: string;
+}
+
+export interface Message {
+  id: string;
+  authorId: string;
+  content: string;
+  createdAt: number;
+  editedAt: number;
+  replyTo: ReplyRef | null;
+  attachments: Attachment[];
+  reactions: Record<string, string[]>;
+  mentions: string[];
+  mentionsEveryone: boolean;
+  pinned: boolean;
+  kind: 'default' | 'join';
+  pending?: boolean;
+}
+
+export interface DmChannel {
+  id: string;
+  type: 'dm' | 'group';
+  members: string[];
+  name: string;
+  icon: string | null;
+  ownerId: string;
+  createdAt: number;
+  lastMessageAt: number;
+  lastMessageBy: string;
+}
+
+export type RelationType = 'friend' | 'incoming' | 'outgoing' | 'blocked';
+export interface Relationship {
+  id: string; // other uid
+  type: RelationType;
+  since: number;
+}
+
+export interface InboxItem {
+  id: string;
+  authorId: string;
+  serverId: string | null;
+  channelId: string;
+  messageId: string;
+  snippet: string;
+  at: number;
+}
+
+export interface Ban {
+  id: string;
+  by: string;
+  reason: string;
+  at: number;
+}
+
+/** Where a conversation's messages live. */
+export interface ChatTarget {
+  kind: 'channel' | 'dm';
+  serverId: string | null;
+  channelId: string; // channel id or dm id
+  basePath: string; // collection path that holds `messages` and `typing`
+}
+
+export function channelTarget(serverId: string, channelId: string): ChatTarget {
+  return { kind: 'channel', serverId, channelId, basePath: `servers/${serverId}/channels/${channelId}` };
+}
+export function dmTarget(dmId: string): ChatTarget {
+  return { kind: 'dm', serverId: null, channelId: dmId, basePath: `dms/${dmId}` };
+}

@@ -1,0 +1,659 @@
+import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  deleteUser,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updatePassword,
+} from 'firebase/auth';
+import {
+  FieldPath,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { auth, db } from '../firebase';
+import { dmIdFor, normalizeUsername, randomId, USERNAME_RE } from '../lib/ids';
+import { compressImage, readAsDataUrl } from '../lib/image';
+import { evict } from './live';
+import { toChannel, toDm, toServer } from './models';
+import { myUid, profileGate, session } from './session';
+import type { Attachment, Category, ChannelType, ChatTarget, Perm, ReplyRef, Role, Server, Status, UserProfile } from './types';
+
+const BANNER_COLORS = ['#3b4a5a', '#4a3b5a', '#5a3b44', '#3b5a4e', '#5a4c3b', '#2f4f6b', '#6b3f2f'];
+
+// ---------- auth ----------
+export async function registerEmail(email: string, password: string, displayName: string, username: string) {
+  const name = normalizeUsername(username);
+  if (!USERNAME_RE.test(name)) throw new Error('username-format');
+  profileGate.pending = true;
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    try {
+      await createProfile(cred.user.uid, displayName, name);
+    } catch (e) {
+      // Username was taken between the check and the write: let them pick another.
+      session.set((s) => ({ ...s, phase: 'needsProfile' }));
+      throw e;
+    }
+  } finally {
+    profileGate.pending = false;
+  }
+}
+
+export const loginEmail = (email: string, password: string) => signInWithEmailAndPassword(auth, email.trim(), password);
+
+export async function loginGoogle() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return signInWithPopup(auth, provider);
+}
+
+export const sendReset = (email: string) => sendPasswordResetEmail(auth, email.trim());
+export const logout = () => signOut(auth);
+
+export async function isUsernameFree(name: string) {
+  const s = await getDoc(doc(db, 'usernames', name));
+  return !s.exists();
+}
+
+export function suggestUsername(seed: string) {
+  const base = normalizeUsername(seed)
+    .replace(/[^a-z0-9_.]/g, '')
+    .slice(0, 24);
+  return base.length >= 2 ? base : 'user' + Math.floor(Math.random() * 9000 + 1000);
+}
+
+export async function createProfile(uid: string, displayName: string, username: string) {
+  const name = normalizeUsername(username);
+  if (!USERNAME_RE.test(name)) throw new Error('username-format');
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'usernames', name), { uid });
+  batch.set(doc(db, 'users', uid), {
+    username: name,
+    displayName: displayName.trim().slice(0, 32) || name,
+    avatar: null,
+    banner: null,
+    bannerColor: BANNER_COLORS[Math.floor(Math.random() * BANNER_COLORS.length)],
+    about: '',
+    pronouns: '',
+    status: 'online',
+    customStatus: '',
+    afk: false,
+    lastActive: serverTimestamp(),
+    createdAt: serverTimestamp(),
+  });
+  try {
+    await batch.commit();
+  } catch (e) {
+    if (!(await isUsernameFree(name).catch(() => false))) throw new Error('username-taken');
+    throw e;
+  }
+}
+
+export async function updateProfile(patch: Partial<Pick<UserProfile, 'displayName' | 'avatar' | 'banner' | 'bannerColor' | 'about' | 'pronouns' | 'customStatus'>>) {
+  await updateDoc(doc(db, 'users', myUid()), patch);
+}
+
+export async function setStatus(status: Status) {
+  await updateDoc(doc(db, 'users', myUid()), { status });
+}
+
+export async function changeUsername(next: string) {
+  const name = normalizeUsername(next);
+  if (!USERNAME_RE.test(name)) throw new Error('username-format');
+  const me = session.get().profile!;
+  if (name === me.username) return;
+  if (!(await isUsernameFree(name))) throw new Error('username-taken');
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'usernames', me.username));
+  batch.set(doc(db, 'usernames', name), { uid: me.id });
+  batch.update(doc(db, 'users', me.id), { username: name });
+  await batch.commit();
+}
+
+export async function changePassword(current: string, next: string) {
+  const u = auth.currentUser!;
+  await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, current));
+  await updatePassword(u, next);
+}
+
+export async function deleteAccount(password?: string) {
+  const u = auth.currentUser!;
+  const me = session.get().profile;
+  if (password && u.email) await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
+  const owned = await getDocs(query(collection(db, 'servers'), where('ownerId', '==', u.uid), limit(1)));
+  if (!owned.empty) throw new Error('owns-servers');
+  const mine = await getDocs(collection(db, 'users', u.uid, 'servers'));
+  for (const s of mine.docs) await leaveServer(s.id).catch(() => {});
+  const rels = await getDocs(collection(db, 'users', u.uid, 'relationships'));
+  for (const r of rels.docs) await removeRelationship(r.id).catch(() => {});
+  const batch = writeBatch(db);
+  if (me) batch.delete(doc(db, 'usernames', me.username));
+  batch.delete(doc(db, 'users', u.uid));
+  batch.delete(doc(db, 'userSettings', u.uid));
+  batch.delete(doc(db, 'readStates', u.uid));
+  await batch.commit();
+  await deleteUser(u);
+}
+
+// ---------- images & files ----------
+export async function avatarFromFile(file: File) {
+  const r = await compressImage(file, { max: 256, maxBytes: 120000, square: true, quality: 0.9 });
+  return r.dataUrl;
+}
+export async function bannerFromFile(file: File) {
+  const r = await compressImage(file, { max: 960, maxBytes: 250000, quality: 0.86 });
+  return r.dataUrl;
+}
+
+export const MAX_FILE = 700 * 1024;
+
+export async function uploadFile(file: File): Promise<Attachment> {
+  const id = randomId(20);
+  let data: string;
+  let mime = file.type || 'application/octet-stream';
+  let size = file.size;
+  let w: number | undefined;
+  let h: number | undefined;
+  const isImage = /^image\/(png|jpe?g|webp|bmp|avif)$/.test(mime);
+  if (isImage) {
+    const r = await compressImage(file, { max: 1600, maxBytes: 680000, quality: 0.86 });
+    data = r.dataUrl;
+    mime = 'image/webp';
+    size = r.bytes;
+    w = r.width;
+    h = r.height;
+  } else {
+    if (file.size > MAX_FILE) throw new Error('too-big');
+    data = await readAsDataUrl(file);
+    if (mime === 'image/gif') {
+      const dims = await imageSize(data).catch(() => null);
+      if (dims) {
+        w = dims.w;
+        h = dims.h;
+      }
+    }
+  }
+  await setDoc(doc(db, 'files', id), { owner: myUid(), data, mime, name: file.name.slice(0, 120), size, createdAt: serverTimestamp() });
+  return { id, name: file.name.slice(0, 120), mime, size, ...(w ? { w, h } : {}) };
+}
+
+function imageSize(src: string) {
+  return new Promise<{ w: number; h: number }>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+const fileCache = new Map<string, Promise<string | null>>();
+export function loadFile(id: string) {
+  let p = fileCache.get(id);
+  if (!p) {
+    p = getDoc(doc(db, 'files', id))
+      .then((s) => (s.exists() ? (s.data().data as string) : null))
+      .catch(() => null);
+    fileCache.set(id, p);
+  }
+  return p;
+}
+
+// ---------- servers ----------
+type Template = 'gaming' | 'friends' | 'study' | 'club' | 'blank';
+
+const TEMPLATES: Record<Template, { categories: { name: string; channels: [string, ChannelType][] }[] }> = {
+  blank: { categories: [{ name: 'Text channels', channels: [['general', 'text']] }] },
+  friends: {
+    categories: [
+      { name: 'Info', channels: [['welcome', 'announcement']] },
+      { name: 'Hangout', channels: [['general', 'text'], ['memes', 'text'], ['plans', 'text']] },
+    ],
+  },
+  gaming: {
+    categories: [
+      { name: 'Info', channels: [['welcome-and-rules', 'announcement'], ['announcements', 'announcement']] },
+      { name: 'Text channels', channels: [['general', 'text'], ['clips-and-highlights', 'text'], ['looking-for-group', 'text']] },
+    ],
+  },
+  study: {
+    categories: [
+      { name: 'Info', channels: [['welcome', 'announcement'], ['notes-and-resources', 'text']] },
+      { name: 'Study', channels: [['general', 'text'], ['homework-help', 'text'], ['session-planning', 'text']] },
+    ],
+  },
+  club: {
+    categories: [
+      { name: 'Info', channels: [['welcome-and-rules', 'announcement'], ['announcements', 'announcement'], ['resources', 'text']] },
+      { name: 'Community', channels: [['general', 'text'], ['meeting-plans', 'text'], ['off-topic', 'text']] },
+    ],
+  },
+};
+
+export async function createServer(name: string, icon: string | null, template: Template = 'blank') {
+  const uid = myUid();
+  const sref = doc(collection(db, 'servers'));
+  const sid = sref.id;
+  const tpl = TEMPLATES[template];
+  const categories: Category[] = tpl.categories.map((c) => ({ id: randomId(8), name: c.name }));
+  const batch = writeBatch(db);
+  batch.set(sref, {
+    name: name.trim().slice(0, 100),
+    icon,
+    ownerId: uid,
+    description: '',
+    public: false,
+    createdAt: serverTimestamp(),
+    roles: {},
+    permRoles: {},
+    categories,
+    memberCount: 1,
+  });
+  batch.set(doc(db, 'servers', sid, 'members', uid), { uid, roles: [], nick: '', joinedAt: serverTimestamp(), via: 'owner' });
+  let pos = 0;
+  let firstChannel = '';
+  tpl.categories.forEach((c, ci) => {
+    for (const [cname, type] of c.channels) {
+      const cref = doc(collection(db, 'servers', sid, 'channels'));
+      if (!firstChannel && type === 'text') firstChannel = cref.id;
+      batch.set(cref, { name: cname, type, topic: '', categoryId: categories[ci].id, position: pos++, lastMessageAt: 0, lastMessageBy: '', createdAt: serverTimestamp() });
+    }
+  });
+  batch.set(doc(db, 'users', uid, 'servers', sid), { joinedAt: serverTimestamp(), position: Date.now() });
+  await batch.commit();
+  return { sid, firstChannel };
+}
+
+export async function resolveInvite(code: string) {
+  const inv = await getDoc(doc(db, 'invites', code));
+  if (!inv.exists()) return null;
+  const serverId = inv.data().serverId as string;
+  const s = await getDoc(doc(db, 'servers', serverId));
+  if (!s.exists()) return null;
+  return { code, server: toServer(s.id, s.data()) };
+}
+
+export async function joinServer(sid: string, via: string) {
+  const uid = myUid();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'servers', sid, 'members', uid), { uid, roles: [], nick: '', joinedAt: serverTimestamp(), via });
+  batch.set(doc(db, 'users', uid, 'servers', sid), { joinedAt: serverTimestamp(), position: Date.now() });
+  batch.update(doc(db, 'servers', sid), { memberCount: increment(1) });
+  await batch.commit();
+  // Announce the join in the first text channel.
+  try {
+    const chans = await getDocs(collection(db, 'servers', sid, 'channels'));
+    const first = chans.docs
+      .map((d) => toChannel(d.id, d.data()))
+      .filter((c) => c.type === 'text')
+      .sort((a, b) => a.position - b.position)[0];
+    if (first) await sendMessage({ kind: 'channel', serverId: sid, channelId: first.id, basePath: `servers/${sid}/channels/${first.id}` }, { content: '', kind: 'join' });
+  } catch {
+    /* non-essential */
+  }
+}
+
+export async function getOrCreateInvite(sid: string) {
+  const uid = myUid();
+  const existing = await getDocs(query(collection(db, 'invites'), where('createdBy', '==', uid), where('serverId', '==', sid), limit(1)));
+  if (!existing.empty) return existing.docs[0].id;
+  const code = randomId(8);
+  await setDoc(doc(db, 'invites', code), { serverId: sid, createdBy: uid, createdAt: serverTimestamp() });
+  return code;
+}
+
+export async function leaveServer(sid: string) {
+  const uid = myUid();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'servers', sid, 'members', uid));
+  batch.delete(doc(db, 'users', uid, 'servers', sid));
+  batch.update(doc(db, 'servers', sid), { memberCount: increment(-1) });
+  await batch.commit();
+  evict(`q:channels:${sid}`);
+  evict(`q:members:${sid}`);
+}
+
+/** Remove a stale rail entry (after being kicked or the server being deleted). */
+export async function forgetServer(sid: string) {
+  await deleteDoc(doc(db, 'users', myUid(), 'servers', sid)).catch(() => {});
+}
+
+export async function deleteServer(sid: string) {
+  const uid = myUid();
+  const [chans, members] = await Promise.all([getDocs(collection(db, 'servers', sid, 'channels')), getDocs(collection(db, 'servers', sid, 'members'))]);
+  for (const c of chans.docs) await deleteChannel(sid, c.id).catch(() => {});
+  const ops: (() => void)[] = [];
+  let batch = writeBatch(db);
+  let n = 0;
+  const flush = async () => {
+    if (n) await batch.commit();
+    batch = writeBatch(db);
+    n = 0;
+  };
+  for (const m of members.docs) {
+    if (m.id === uid) continue;
+    batch.delete(m.ref);
+    if (++n >= 400) await flush();
+  }
+  await flush();
+  void ops;
+  const last = writeBatch(db);
+  last.delete(doc(db, 'servers', sid, 'members', uid));
+  last.delete(doc(db, 'servers', sid));
+  last.delete(doc(db, 'users', uid, 'servers', sid));
+  await last.commit();
+}
+
+export async function updateServer(sid: string, patch: Partial<Pick<Server, 'name' | 'icon' | 'description' | 'public' | 'categories'>>) {
+  await updateDoc(doc(db, 'servers', sid), patch);
+}
+
+export function permRolesFrom(roles: Record<string, Role>) {
+  const out: Partial<Record<Perm, string[]>> = {};
+  for (const [id, r] of Object.entries(roles)) for (const p of r.perms) (out[p] ??= []).push(id);
+  return out;
+}
+
+export async function saveRoles(sid: string, roles: Record<string, Role>) {
+  await updateDoc(doc(db, 'servers', sid), { roles, permRoles: permRolesFrom(roles) });
+}
+
+export async function setMemberRoles(sid: string, uid: string, roles: string[]) {
+  await updateDoc(doc(db, 'servers', sid, 'members', uid), { roles });
+}
+
+export async function setNick(sid: string, nick: string) {
+  await updateDoc(doc(db, 'servers', sid, 'members', myUid()), { nick: nick.trim().slice(0, 32) });
+}
+
+export async function kickMember(sid: string, uid: string) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'servers', sid, 'members', uid));
+  batch.update(doc(db, 'servers', sid), { memberCount: increment(-1) });
+  await batch.commit();
+}
+
+export async function banMember(sid: string, uid: string, reason: string) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'servers', sid, 'bans', uid), { by: myUid(), reason: reason.slice(0, 200), at: serverTimestamp() });
+  batch.delete(doc(db, 'servers', sid, 'members', uid));
+  batch.update(doc(db, 'servers', sid), { memberCount: increment(-1) });
+  await batch.commit();
+}
+
+export const unbanMember = (sid: string, uid: string) => deleteDoc(doc(db, 'servers', sid, 'bans', uid));
+
+export const transferOwnership = (sid: string, uid: string) => updateDoc(doc(db, 'servers', sid), { ownerId: uid });
+
+// ---------- channels ----------
+export function slugChannel(name: string) {
+  return (
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_]+/g, '-')
+      .replace(/[^\p{L}\p{N}-]/gu, '')
+      .replace(/-+/g, '-')
+      .slice(0, 100) || 'channel'
+  );
+}
+
+export async function createChannel(sid: string, data: { name: string; type: ChannelType; topic?: string; categoryId: string | null; position: number }) {
+  const ref = doc(collection(db, 'servers', sid, 'channels'));
+  await setDoc(ref, { name: slugChannel(data.name), type: data.type, topic: data.topic ?? '', categoryId: data.categoryId, position: data.position, lastMessageAt: 0, lastMessageBy: '', createdAt: serverTimestamp() });
+  return ref.id;
+}
+
+export async function updateChannel(sid: string, cid: string, patch: { name?: string; topic?: string; type?: ChannelType; categoryId?: string | null; position?: number }) {
+  const p = { ...patch };
+  if (p.name !== undefined) p.name = slugChannel(p.name);
+  await updateDoc(doc(db, 'servers', sid, 'channels', cid), p);
+}
+
+export async function deleteChannel(sid: string, cid: string) {
+  // Delete recent history in chunks, then the channel.
+  for (let i = 0; i < 10; i++) {
+    const msgs = await getDocs(query(collection(db, 'servers', sid, 'channels', cid, 'messages'), limit(400)));
+    if (msgs.empty) break;
+    const b = writeBatch(db);
+    msgs.docs.forEach((d) => b.delete(d.ref));
+    await b.commit();
+  }
+  await deleteDoc(doc(db, 'servers', sid, 'channels', cid));
+}
+
+export async function reorderChannels(sid: string, ordered: { id: string; categoryId: string | null }[]) {
+  const batch = writeBatch(db);
+  ordered.forEach((c, i) => batch.update(doc(db, 'servers', sid, 'channels', c.id), { position: i, categoryId: c.categoryId }));
+  await batch.commit();
+}
+
+// ---------- messages ----------
+export interface OutgoingMessage {
+  content: string;
+  replyTo?: ReplyRef | null;
+  attachments?: Attachment[];
+  mentions?: string[];
+  mentionsEveryone?: boolean;
+  kind?: 'default' | 'join';
+  inboxSnippet?: string;
+}
+
+export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
+  const uid = myUid();
+  const ref = doc(collection(db, target.basePath, 'messages'));
+  const batch = writeBatch(db);
+  batch.set(ref, {
+    authorId: uid,
+    content: m.content.slice(0, 4000),
+    createdAt: serverTimestamp(),
+    editedAt: 0,
+    replyTo: m.replyTo ?? null,
+    attachments: m.attachments ?? [],
+    reactions: {},
+    mentions: m.mentions ?? [],
+    mentionsEveryone: !!m.mentionsEveryone,
+    pinned: false,
+    kind: m.kind ?? 'default',
+  });
+  const parent = target.kind === 'channel' ? doc(db, 'servers', target.serverId!, 'channels', target.channelId) : doc(db, 'dms', target.channelId);
+  batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
+  const notify = new Set(m.mentions ?? []);
+  if (m.replyTo && m.replyTo.authorId !== uid) notify.add(m.replyTo.authorId);
+  notify.delete(uid);
+  if (target.kind === 'channel') {
+    for (const to of [...notify].slice(0, 20)) {
+      batch.set(doc(db, 'users', to, 'inbox', ref.id), {
+        authorId: uid,
+        serverId: target.serverId,
+        channelId: target.channelId,
+        messageId: ref.id,
+        snippet: (m.inboxSnippet ?? m.content).slice(0, 200),
+        at: serverTimestamp(),
+      });
+    }
+  }
+  await batch.commit();
+  markRead(target, Date.now() + 1000);
+  clearTyping(target);
+  return ref.id;
+}
+
+export async function editMessage(target: ChatTarget, mid: string, content: string, mentions: string[], mentionsEveryone: boolean) {
+  await updateDoc(doc(db, target.basePath, 'messages', mid), { content: content.slice(0, 4000), editedAt: serverTimestamp(), mentions, mentionsEveryone });
+}
+
+export async function deleteMessage(target: ChatTarget, mid: string, attachments: Attachment[], authorId: string) {
+  await deleteDoc(doc(db, target.basePath, 'messages', mid));
+  if (authorId === myUid()) for (const a of attachments) deleteDoc(doc(db, 'files', a.id)).catch(() => {});
+}
+
+export async function toggleReaction(target: ChatTarget, mid: string, emoji: string, on: boolean) {
+  const uid = myUid();
+  await updateDoc(doc(db, target.basePath, 'messages', mid), new FieldPath('reactions', emoji), on ? arrayUnion(uid) : arrayRemove(uid));
+}
+
+export const setPinned = (target: ChatTarget, mid: string, pinned: boolean) => updateDoc(doc(db, target.basePath, 'messages', mid), { pinned });
+
+let lastTyping = 0;
+export function sendTyping(target: ChatTarget) {
+  const now = Date.now();
+  if (now - lastTyping < 3500) return;
+  lastTyping = now;
+  setDoc(doc(db, target.basePath, 'typing', myUid()), { at: now }).catch(() => {});
+}
+export function clearTyping(target: ChatTarget) {
+  lastTyping = 0;
+  deleteDoc(doc(db, target.basePath, 'typing', myUid())).catch(() => {});
+}
+
+// ---------- read state ----------
+const readCache = new Map<string, number>();
+let readTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingReads: Record<string, number> = {};
+
+export function markRead(target: { serverId: string | null; channelId: string }, at = Date.now()) {
+  const key = target.serverId ? `${target.serverId}:${target.channelId}` : `dm:${target.channelId}`;
+  if ((readCache.get(key) ?? 0) >= at) return;
+  readCache.set(key, at);
+  pendingReads[key] = at;
+  if (readTimer) return;
+  readTimer = setTimeout(() => {
+    readTimer = null;
+    const data = { ...pendingReads };
+    for (const k of Object.keys(pendingReads)) delete pendingReads[k];
+    const uid = myUid();
+    if (uid) setDoc(doc(db, 'readStates', uid), data, { merge: true }).catch(() => {});
+  }, 600);
+}
+
+export async function markServerRead(sid: string, channelIds: string[]) {
+  const now = Date.now();
+  channelIds.forEach((cid) => markRead({ serverId: sid, channelId: cid }, now));
+}
+
+// ---------- inbox ----------
+export const deleteInboxItem = (id: string) => deleteDoc(doc(db, 'users', myUid(), 'inbox', id));
+export async function clearInbox() {
+  const items = await getDocs(collection(db, 'users', myUid(), 'inbox'));
+  const b = writeBatch(db);
+  items.docs.forEach((d) => b.delete(d.ref));
+  await b.commit();
+}
+
+// ---------- DMs ----------
+export async function openDm(other: string) {
+  const uid = myUid();
+  const id = dmIdFor(uid, other);
+  const ref = doc(db, 'dms', id);
+  const s = await getDoc(ref);
+  if (!s.exists()) {
+    const members = [uid, other].sort();
+    await setDoc(ref, { type: 'dm', members, name: '', icon: null, ownerId: uid, createdAt: serverTimestamp(), lastMessageAt: serverTimestamp(), lastMessageBy: '' });
+  }
+  return id;
+}
+
+export async function createGroupDm(uids: string[]) {
+  const uid = myUid();
+  const members = [...new Set([uid, ...uids])].slice(0, 10);
+  if (members.length === 2) return openDm(members.find((m) => m !== uid)!);
+  const ref = doc(collection(db, 'dms'));
+  await setDoc(ref, { type: 'group', members, name: '', icon: null, ownerId: uid, createdAt: serverTimestamp(), lastMessageAt: serverTimestamp(), lastMessageBy: '' });
+  return ref.id;
+}
+
+export const renameGroup = (id: string, name: string) => updateDoc(doc(db, 'dms', id), { name: name.trim().slice(0, 100) });
+
+export async function leaveGroup(id: string) {
+  const uid = myUid();
+  const s = await getDoc(doc(db, 'dms', id));
+  if (!s.exists()) return;
+  const dm = toDm(s.id, s.data());
+  const members = dm.members.filter((m) => m !== uid);
+  if (dm.ownerId === uid && members.length) await updateDoc(doc(db, 'dms', id), { members, ownerId: members[0] });
+  else await updateDoc(doc(db, 'dms', id), { members });
+}
+
+export async function addToGroup(id: string, uids: string[]) {
+  await updateDoc(doc(db, 'dms', id), { members: arrayUnion(...uids) });
+}
+
+// ---------- friends ----------
+export type FriendResult = 'sent' | 'accepted' | 'notFound' | 'self' | 'already' | 'alreadySent' | 'blocked' | 'cannot';
+
+export async function sendFriendRequest(usernameInput: string): Promise<{ result: FriendResult; uid?: string }> {
+  const uid = myUid();
+  const name = normalizeUsername(usernameInput.replace(/^@/, ''));
+  if (!USERNAME_RE.test(name)) return { result: 'notFound' };
+  const u = await getDoc(doc(db, 'usernames', name));
+  if (!u.exists()) return { result: 'notFound' };
+  const other = u.data().uid as string;
+  return { ...(await requestFriend(other)), uid: other };
+  void uid;
+}
+
+export async function requestFriend(other: string): Promise<{ result: FriendResult }> {
+  const uid = myUid();
+  if (other === uid) return { result: 'self' };
+  const mine = await getDoc(doc(db, 'users', uid, 'relationships', other));
+  const type = mine.exists() ? (mine.data().type as string) : null;
+  if (type === 'friend') return { result: 'already' };
+  if (type === 'outgoing') return { result: 'alreadySent' };
+  if (type === 'blocked') return { result: 'blocked' };
+  if (type === 'incoming') {
+    await acceptFriend(other);
+    return { result: 'accepted' };
+  }
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid, 'relationships', other), { type: 'outgoing', since: serverTimestamp() });
+  batch.set(doc(db, 'users', other, 'relationships', uid), { type: 'incoming', since: serverTimestamp() });
+  try {
+    await batch.commit();
+  } catch {
+    return { result: 'cannot' };
+  }
+  return { result: 'sent' };
+}
+
+export async function acceptFriend(other: string) {
+  const uid = myUid();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid, 'relationships', other), { type: 'friend', since: serverTimestamp() });
+  batch.update(doc(db, 'users', other, 'relationships', uid), { type: 'friend', since: serverTimestamp() });
+  await batch.commit();
+}
+
+export async function removeRelationship(other: string) {
+  const uid = myUid();
+  await deleteDoc(doc(db, 'users', uid, 'relationships', other));
+  await deleteDoc(doc(db, 'users', other, 'relationships', uid)).catch(() => {});
+}
+
+export async function blockUser(other: string) {
+  const uid = myUid();
+  await setDoc(doc(db, 'users', uid, 'relationships', other), { type: 'blocked', since: serverTimestamp() });
+  await deleteDoc(doc(db, 'users', other, 'relationships', uid)).catch(() => {});
+}
+
+export const unblockUser = (other: string) => deleteDoc(doc(db, 'users', myUid(), 'relationships', other));
+
+export { deleteField };

@@ -1,0 +1,175 @@
+import { collection, limit, limitToLast, orderBy, query, where } from 'firebase/firestore';
+import { useMemo } from 'react';
+import { db } from '../firebase';
+import { useLiveDoc, useLiveDocs, useLiveQueries, useLiveQuery } from './live';
+import { toBan, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toServer, toUser } from './models';
+import { myUid, session } from './session';
+import type { Channel, ChatTarget, Member, Perm, Server, UserProfile } from './types';
+
+export const useUser = (uid: string | null | undefined) => useLiveDoc(uid ? `users/${uid}` : null, toUser);
+export const useUsers = (uids: string[]) => useLiveDocs(uids.map((u) => `users/${u}`), toUser);
+export const useServer = (sid: string | null | undefined) => useLiveDoc(sid ? `servers/${sid}` : null, toServer);
+
+export function useMyServerIds() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  const list = useLiveQuery(
+    uid ? `myServers:${uid}` : null,
+    () => query(collection(db, 'users', uid!, 'servers')),
+    (id, d) => ({ id, position: typeof d.position === 'number' ? d.position : 0, joinedAt: d.joinedAt?.toMillis?.() ?? 0 }),
+  );
+  return useMemo(
+    () => (list ? [...list].sort((a, b) => a.position - b.position || a.joinedAt - b.joinedAt).map((x) => x.id) : undefined),
+    [list],
+  );
+}
+
+export function useChannels(sid: string | null | undefined) {
+  const list = useLiveQuery(sid ? `channels:${sid}` : null, () => query(collection(db, 'servers', sid!, 'channels')), toChannel);
+  return useMemo(() => (list ? [...list].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name)) : undefined), [list]);
+}
+
+/** Channels for every server in the rail, for unread dots. */
+export function useAllChannels(sids: string[]) {
+  return useLiveQueries(
+    sids.map((sid) => ({ key: `channels:${sid}`, makeQuery: () => query(collection(db, 'servers', sid, 'channels')) })),
+    toChannel,
+  );
+}
+
+export function useMembers(sid: string | null | undefined) {
+  return useLiveQuery(sid ? `members:${sid}` : null, () => query(collection(db, 'servers', sid!, 'members')), toMember);
+}
+
+export function useMember(sid: string | null | undefined, uid: string | null | undefined) {
+  return useLiveDoc(sid && uid ? `servers/${sid}/members/${uid}` : null, toMember);
+}
+
+export function useBans(sid: string | null, enabled: boolean) {
+  return useLiveQuery(enabled && sid ? `bans:${sid}` : null, () => query(collection(db, 'servers', sid!, 'bans')), toBan);
+}
+
+export function useMessages(target: ChatTarget | null, count: number) {
+  const key = target ? `msgs:${target.basePath}:${count}` : null;
+  return useLiveQuery(
+    key,
+    () => query(collection(db, target!.basePath, 'messages'), orderBy('createdAt', 'asc'), limitToLast(count)),
+    toMessage,
+  );
+}
+
+export function usePinned(target: ChatTarget | null, enabled: boolean) {
+  return useLiveQuery(
+    enabled && target ? `pins:${target.basePath}` : null,
+    () => query(collection(db, target!.basePath, 'messages'), where('pinned', '==', true), limit(50)),
+    toMessage,
+  );
+}
+
+export function useTyping(target: ChatTarget | null) {
+  return useLiveQuery(
+    target ? `typing:${target.basePath}` : null,
+    () => query(collection(db, target!.basePath, 'typing')),
+    (id, d) => ({ id, at: typeof d.at === 'number' ? d.at : 0 }),
+  );
+}
+
+export function useDms() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  const list = useLiveQuery(
+    uid ? `dms:${uid}` : null,
+    () => query(collection(db, 'dms'), where('members', 'array-contains', uid!)),
+    toDm,
+  );
+  return useMemo(() => (list ? [...list].sort((a, b) => b.lastMessageAt - a.lastMessageAt) : undefined), [list]);
+}
+
+export const useDm = (id: string | null | undefined) => useLiveDoc(id ? `dms/${id}` : null, toDm);
+
+export function useRelationships() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  return useLiveQuery(
+    uid ? `rels:${uid}` : null,
+    () => query(collection(db, 'users', uid!, 'relationships')),
+    toRelationship,
+  );
+}
+
+export function useRelationshipMap() {
+  const rels = useRelationships();
+  return useMemo(() => new Map((rels ?? []).map((r) => [r.id, r.type])), [rels]);
+}
+
+export function useInbox() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  const list = useLiveQuery(
+    uid ? `inbox:${uid}` : null,
+    () => query(collection(db, 'users', uid!, 'inbox'), orderBy('at', 'desc'), limit(100)),
+    toInbox,
+  );
+  return list;
+}
+
+export function useReadStates() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  return useLiveDoc(uid ? `readStates/${uid}` : null, (_id, d) => d as Record<string, number>);
+}
+
+export function useDiscover() {
+  return useLiveQuery(
+    'discover',
+    () => query(collection(db, 'servers'), where('public', '==', true), limit(60)),
+    toServer,
+  );
+}
+
+// ---------- derived helpers ----------
+export function permsFor(server: Server | null | undefined, member: Member | null | undefined, uid = myUid()) {
+  const all = new Set<Perm>();
+  if (!server) return all;
+  if (server.ownerId === uid) {
+    (['admin', 'manageServer', 'manageChannels', 'manageRoles', 'kick', 'ban', 'manageMessages'] as Perm[]).forEach((p) => all.add(p));
+    return all;
+  }
+  if (!member) return all;
+  for (const rid of member.roles) {
+    const r = server.roles[rid];
+    if (r) r.perms.forEach((p) => all.add(p));
+  }
+  if (all.has('admin')) (['manageServer', 'manageChannels', 'manageRoles', 'kick', 'ban', 'manageMessages'] as Perm[]).forEach((p) => all.add(p));
+  return all;
+}
+
+export function topRole(server: Server | null | undefined, member: Member | null | undefined, onlyHoist = false) {
+  if (!server || !member) return null;
+  let best: { id: string; name: string; color: string; position: number } | null = null;
+  for (const rid of member.roles) {
+    const r = server.roles[rid];
+    if (!r || (onlyHoist && !r.hoist)) continue;
+    if (!best || r.position > best.position) best = { id: rid, name: r.name, color: r.color, position: r.position };
+  }
+  return best;
+}
+
+export function roleColor(server: Server | null | undefined, member: Member | null | undefined) {
+  if (!server || !member) return undefined;
+  let best: { color: string; position: number } | null = null;
+  for (const rid of member.roles) {
+    const r = server.roles[rid];
+    if (r && r.color && (!best || r.position > best.position)) best = { color: r.color, position: r.position };
+  }
+  return best?.color;
+}
+
+export function displayNameIn(user: UserProfile | null | undefined, member?: Member | null) {
+  return member?.nick || user?.displayName || user?.username || '…';
+}
+
+export function channelKey(c: { serverId: string | null; channelId: string }) {
+  return c.serverId ? `${c.serverId}:${c.channelId}` : `dm:${c.channelId}`;
+}
+
+export function isUnread(ch: Channel, serverId: string, reads: Record<string, number> | null | undefined, uid: string) {
+  if (!ch.lastMessageAt || ch.lastMessageBy === uid) return false;
+  const r = reads?.[`${serverId}:${ch.id}`] ?? 0;
+  return ch.lastMessageAt > r + 500;
+}

@@ -1,0 +1,128 @@
+.auth {
+  position: relative;
+  min-height: 100%;
+  height: 100%;
+  overflow-y: auto;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  padding: 20px 16px;
+  background: var(--bg-rail);
+  isolation: isolate;
+}
+.auth-art {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.auth-art svg {
+  width: 100%;
+  height: 100%;
+}
+.auth-art-a {
+  fill: var(--accent);
+  opacity: 0.09;
+}
+.auth-art-b {
+  fill: var(--accent);
+  opacity: 0.045;
+}
+.auth-top {
+  width: min(100%, 1120px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.auth-brand:hover {
+  text-decoration: none;
+}
+.auth-card {
+  align-self: center;
+  width: min(100%, 440px);
+  margin: 24px 0;
+  padding: 32px;
+  border-radius: var(--r-xl);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-modal);
+  animation: modal-in var(--t-slow) var(--ease);
+}
+.auth-title {
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  text-align: center;
+  text-wrap: balance;
+}
+.auth-sub {
+  margin-top: 6px;
+  text-align: center;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+.auth-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+.auth-link {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.auth-forgot {
+  justify-self: start;
+  margin-top: -8px;
+  font-size: var(--fs-sm);
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.auth-or::before,
+.auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}
+.auth-switch {
+  margin-top: 20px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.auth-foot {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.invite-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.invite-card .auth-sub {
+  margin-top: 8px;
+}
+.invite-count {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.invite-desc {
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+.invite-card .btn {
+  margin-top: 12px;
+}
+@media (max-width: 520px) {
+  .auth-card {
+    padding: 24px 20px;
+    box-shadow: none;
+  }
+}
