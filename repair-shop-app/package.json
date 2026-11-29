@@ -1,0 +1,31 @@
+{
+  "name": "siyana-pro",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "صيانة برو - نظام إدارة محلات الموبايل والصيانة",
+  "scripts": {
+    "dev": "vite",
+    "icons": "node scripts/icons.mjs",
+    "build": "node scripts/icons.mjs && vite build",
+    "build:single": "node scripts/icons.mjs && vite build --mode single",
+    "preview": "vite preview",
+    "android:prepare": "npm run build:single && npx cap add android && node scripts/patch-android.mjs && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/share": "8.0.3",
+    "preact": "10.29.8",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "@preact/preset-vite": "2.10.6",
+    "sharp": "^0.35.5",
+    "vite": "7.3.7",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

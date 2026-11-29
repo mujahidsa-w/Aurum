@@ -1,0 +1,8 @@
+{
+  "appId": "com.siyanapro.app",
+  "appName": "صيانة برو",
+  "webDir": "dist-single",
+  "android": {
+    "allowMixedContent": false
+  }
+}

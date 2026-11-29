@@ -1,0 +1,63 @@
+name: Siyana Pro Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'repair-shop-app/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: repair-shop-app
+
+    steps:
+      # The Unreal project in this repo lives in Git LFS; the app does not need it.
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: repair-shop-app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app and Android project
+        run: npm run android:prepare
+
+      - name: Build APK
+        working-directory: repair-shop-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          mkdir -p ../out
+          cp app/build/outputs/apk/debug/app-debug.apk ../out/siyana-pro.apk
+
+      - name: Add single-file web version
+        run: cp dist-single/index.html out/siyana-pro.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siyana-pro-android
+          path: |
+            repair-shop-app/out/siyana-pro.apk
+            repair-shop-app/out/siyana-pro.html
+          retention-days: 30
