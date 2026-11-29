@@ -71,6 +71,21 @@ jobs:
           cd ipa && zip -qry ../Vexo-unsigned.ipa Payload
           cd .. && ls -lh Vexo-unsigned.ipa
 
+      - name: Check the IPA
+        run: |
+          APP=ipa/Payload/App.app
+          plutil -extract CFBundleIdentifier raw "$APP/Info.plist"
+          plutil -extract CFBundleDisplayName raw "$APP/Info.plist"
+          plutil -extract MinimumOSVersion raw "$APP/Info.plist"
+          plutil -extract UIBackgroundModes json -o - "$APP/Info.plist"
+          plutil -extract BGTaskSchedulerPermittedIdentifiers json -o - "$APP/Info.plist"
+          test -f "$APP/public/index.html"
+          test -f "$APP/public/runners/background.js"
+          test -f "$APP/capacitor.config.json"
+          grep -o '"BackgroundRunner":{[^}]*}' "$APP/capacitor.config.json"
+          file "$APP/App"
+          ls "$APP"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Vexo-unsigned-ipa
