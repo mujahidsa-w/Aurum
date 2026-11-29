@@ -1,6 +1,7 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { syncBackgroundAuth } from '../lib/native';
 import { applyPrefs, prefs, type Prefs } from '../lib/prefs';
 import { createStore } from '../lib/store';
 import { toUser } from './models';
@@ -60,10 +61,12 @@ onAuthStateChanged(auth, (user) => {
   stopHeartbeat();
   if (!user) {
     session.set({ phase: 'signedOut', user: null, profile: null });
+    syncBackgroundAuth(null);
     return;
   }
   session.set({ phase: 'loading', user, profile: null });
   watchProfile(user);
+  syncBackgroundAuth({ uid: user.uid, refreshToken: user.refreshToken });
 });
 
 // ---------- presence ----------

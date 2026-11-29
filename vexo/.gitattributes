@@ -1,0 +1,3 @@
+# Keep the iPhone app images as plain git files (not LFS) so CI builds get real images.
+*.png !filter !diff !merge
+*.jpg !filter !diff !merge

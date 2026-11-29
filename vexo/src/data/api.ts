@@ -475,7 +475,10 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     kind: m.kind ?? 'default',
   });
   const parent = target.kind === 'channel' ? doc(db, 'servers', target.serverId!, 'channels', target.channelId) : doc(db, 'dms', target.channelId);
-  batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
+  if (target.kind === 'dm') {
+    const preview = (m.inboxSnippet ?? m.content).trim() || (m.attachments?.length ? '📎' : '');
+    batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, lastSnippet: preview.slice(0, 140) });
+  } else batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
   const notify = new Set(m.mentions ?? []);
   if (m.replyTo && m.replyTo.authorId !== uid) notify.add(m.replyTo.authorId);
   notify.delete(uid);

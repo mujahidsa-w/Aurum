@@ -1,7 +1,10 @@
+import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useRef } from 'react';
 import { useDms, useInbox } from '../data/hooks';
 import { myUid, session } from '../data/session';
+import { db } from '../firebase';
 import { t } from '../lib/i18n';
+import { isAppActive, isNative, nativeNotify } from '../lib/native';
 import { prefs } from '../lib/prefs';
 import { location$, navigate } from '../lib/router';
 
@@ -27,10 +30,32 @@ export function ping() {
   }
 }
 
+const names = new Map<string, Promise<string>>();
+function nameOf(uid: string) {
+  let p = names.get(uid);
+  if (!p) {
+    p = getDoc(doc(db, 'users', uid))
+      .then((s) => (s.data()?.displayName as string) || (s.data()?.username as string) || 'Vexo')
+      .catch(() => 'Vexo');
+    names.set(uid, p);
+  }
+  return p;
+}
+
+function viewing(url: string) {
+  const visible = isNative ? isAppActive() : document.visibilityState === 'visible';
+  return visible && location$.get().startsWith(url);
+}
+
 function notify(title: string, body: string, url: string) {
   const p = prefs.get();
   const me = session.get().profile;
   if (me?.status === 'dnd') return;
+  if (isNative) {
+    // A real iPhone notification: banner, sound, and a tap opens the conversation.
+    nativeNotify(title, body, url);
+    return;
+  }
   if (p.notifySound) ping();
   if (p.notifyDesktop && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
     const n = new Notification(title, { body, icon: '/favicon.svg', tag: url });
@@ -42,7 +67,7 @@ function notify(title: string, body: string, url: string) {
   }
 }
 
-/** Plays a sound and shows desktop notifications for new mentions and DMs. */
+/** Notifications for new mentions and direct messages. */
 export function Notifier() {
   const inbox = useInbox();
   const dms = useDms();
@@ -59,8 +84,8 @@ export function Notifier() {
       if (seenInbox.current.has(i.id)) continue;
       seenInbox.current.add(i.id);
       const url = `/channels/${i.serverId}/${i.channelId}`;
-      const viewing = location$.get().startsWith(url) && document.visibilityState === 'visible';
-      if (!viewing) notify(t('nav.inbox'), i.snippet, url);
+      if (viewing(url)) continue;
+      nameOf(i.authorId).then((who) => notify(who, i.snippet || t('nav.inbox'), url));
     }
   }, [inbox]);
 
@@ -76,8 +101,9 @@ export function Notifier() {
       seenDm.current.set(d.id, d.lastMessageAt);
       if (d.lastMessageAt > prev + 50 && d.lastMessageBy && d.lastMessageBy !== me && prev !== 0) {
         const url = `/channels/@me/${d.id}`;
-        const viewing = location$.get().startsWith(url) && document.visibilityState === 'visible';
-        if (!viewing) notify(t('nav.dms'), t('nav.newDm'), url);
+        if (viewing(url)) continue;
+        const text = d.lastSnippet || t('nav.newDm');
+        nameOf(d.lastMessageBy).then((who) => notify(d.type === 'group' ? d.name || who : who, d.type === 'group' ? `${who}: ${text}` : text, url));
       }
     }
   }, [dms]);

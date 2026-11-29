@@ -6,6 +6,7 @@ import { useSession } from '../data/session';
 import { normalizeUsername, USERNAME_RE } from '../lib/ids';
 import { useT, type Key } from '../lib/i18n';
 import { setPref, prefs } from '../lib/prefs';
+import { isNative } from '../lib/native';
 import { navigate } from '../lib/router';
 
 function authError(e: unknown): Key {
@@ -135,8 +136,12 @@ export function LoginPage() {
           {t('auth.login')}
         </Button>
       </form>
-      <div className="auth-or"><span>{t('c.or')}</span></div>
-      <GoogleButton onError={setErr} />
+      {isNative ? null : (
+        <>
+          <div className="auth-or"><span>{t('c.or')}</span></div>
+          <GoogleButton onError={setErr} />
+        </>
+      )}
       <p className="auth-switch">
         {t('auth.needAccount')}{' '}
         <a href={`/register${nextQuery()}`} className="auth-link" onClick={(e) => { e.preventDefault(); navigate(`/register${nextQuery()}`); }}>
@@ -218,8 +223,12 @@ export function RegisterPage() {
           {t('auth.register')}
         </Button>
       </form>
-      <div className="auth-or"><span>{t('c.or')}</span></div>
-      <GoogleButton onError={setErr} />
+      {isNative ? null : (
+        <>
+          <div className="auth-or"><span>{t('c.or')}</span></div>
+          <GoogleButton onError={setErr} />
+        </>
+      )}
       <p className="auth-switch">
         {t('auth.haveAccount')}{' '}
         <a href={`/login${nextQuery()}`} className="auth-link" onClick={(e) => { e.preventDefault(); navigate(`/login${nextQuery()}`); }}>

@@ -242,7 +242,8 @@ service cloud.firestore {
             || (request.resource.data.type == 'dm' && request.resource.data.members.size() == 2
                 && dmId == request.resource.data.members[0] + '_' + request.resource.data.members[1]));
       allow update: if signedIn() && me() in resource.data.members && (
-        (onlyChanged(['lastMessageAt', 'lastMessageBy']) && request.resource.data.lastMessageBy == me())
+        (onlyChanged(['lastMessageAt', 'lastMessageBy', 'lastSnippet']) && request.resource.data.lastMessageBy == me()
+          && (!('lastSnippet' in request.resource.data) || str(request.resource.data.lastSnippet, 200)))
         || (resource.data.type == 'group' && onlyChanged(['name', 'icon']) && str(request.resource.data.name, 100))
         || (resource.data.type == 'group' && onlyChanged(['members'])
             && request.resource.data.members.size() <= 10
@@ -266,4 +267,3 @@ service cloud.firestore {
     }
   }
 }
-

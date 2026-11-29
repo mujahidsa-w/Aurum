@@ -99,6 +99,7 @@ export function toDm(id: string, d: DocumentData): DmChannel {
     createdAt: toMillis(d.createdAt),
     lastMessageAt: toMillis(d.lastMessageAt) || toMillis(d.createdAt),
     lastMessageBy: s(d.lastMessageBy),
+    lastSnippet: s(d.lastSnippet),
   };
 }
 

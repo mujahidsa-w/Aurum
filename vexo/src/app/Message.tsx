@@ -6,6 +6,7 @@ import { deleteMessage, editMessage, loadFile, setPinned, toggleReaction } from 
 import type { Attachment, ChatTarget, Member, Message, UserProfile } from '../data/types';
 import { isEmojiOnly, QUICK_REACTIONS, replaceShortcodes } from '../lib/emoji';
 import { formatBytes } from '../lib/image';
+import { publicOrigin } from '../lib/native';
 import { t, useT } from '../lib/i18n';
 import { extractImageUrls, renderMarkdown, type MdContext } from '../lib/markdown';
 import { formatFull, formatStamp, formatTime } from '../lib/time';
@@ -237,7 +238,7 @@ function MessageImpl({
     if (msg.content) items.push({ label: tt('msg.copyText'), onSelect: () => copyText(msg.content.replace(/<@([A-Za-z0-9]+)>/g, (_, u) => '@' + env.nameOf(u))) });
     items.push({
       label: tt('msg.copyLink'),
-      onSelect: () => copyText(`${location.origin}${env.serverId ? `/channels/${env.serverId}/${env.target.channelId}` : `/channels/@me/${env.target.channelId}`}?m=${msg.id}`),
+      onSelect: () => copyText(`${publicOrigin()}${env.serverId ? `/channels/${env.serverId}/${env.target.channelId}` : `/channels/@me/${env.target.channelId}`}?m=${msg.id}`),
     });
     items.push({ label: tt('msg.copyId'), onSelect: () => copyText(msg.id) });
     if (isMe || env.canManage) {

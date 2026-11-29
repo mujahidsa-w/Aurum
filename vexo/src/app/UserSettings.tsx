@@ -7,6 +7,7 @@ import { session, useMe } from '../data/session';
 import { auth } from '../firebase';
 import { useT, type Key } from '../lib/i18n';
 import { prefs, setPref, type Theme } from '../lib/prefs';
+import { isNative, notificationPermission, requestNotificationPermission } from '../lib/native';
 import { navigate } from '../lib/router';
 import { closeOverlay } from './state';
 
@@ -445,11 +446,39 @@ function LanguageTab() {
   );
 }
 
+function PhoneNotifications() {
+  const t = useT();
+  const [state, setState] = useState<'granted' | 'denied' | 'prompt' | null>(null);
+  useEffect(() => {
+    notificationPermission().then(setState);
+  }, []);
+  return (
+    <div className="phone-notify">
+      <div className="switch-text">
+        <p className="switch-label">{t('us.phone')}</p>
+        <p className="switch-sub">{state === 'granted' ? t('us.phoneOn') : state === 'denied' ? t('us.phoneDenied') : ''}</p>
+        <p className="switch-sub">{t('us.phoneClosed')}</p>
+      </div>
+      {state === 'prompt' ? (
+        <Button onClick={async () => setState((await requestNotificationPermission()) ? 'granted' : await notificationPermission())}>{t('us.phoneAllow')}</Button>
+      ) : null}
+    </div>
+  );
+}
+
 function NotificationsTab() {
   const t = useT();
   const p = prefs.use();
   const supported = typeof Notification !== 'undefined';
   const denied = supported && Notification.permission === 'denied';
+  if (isNative) {
+    return (
+      <section>
+        <h2 className="settings-title">{t('us.notifications')}</h2>
+        <PhoneNotifications />
+      </section>
+    );
+  }
   return (
     <section>
       <h2 className="settings-title">{t('us.notifications')}</h2>

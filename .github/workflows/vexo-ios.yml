@@ -1,0 +1,78 @@
+name: Vexo iPhone app (unsigned IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/kind-thompson-8px446]
+    paths:
+      - 'vexo/**'
+      - '.github/workflows/vexo-ios.yml'
+
+concurrency:
+  group: vexo-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: vexo
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: vexo
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vexo/package-lock.json
+
+      - name: Select the newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
+          xcodebuild -version
+
+      - name: Install and build the web app
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+
+      - name: Build the iPhone app without signing
+        run: |
+          xcodebuild -list -project ios/App/App.xcodeproj
+          if ! xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1; then
+            grep -n "error:" build.log | head -60
+            tail -80 build.log
+            exit 1
+          fi
+          tail -5 build.log
+          test -d build/Build/Products/Release-iphoneos/App.app
+
+      - name: Package Vexo.ipa
+        run: |
+          mkdir -p ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app ipa/Payload/
+          cd ipa && zip -qry ../Vexo-unsigned.ipa Payload
+          cd .. && ls -lh Vexo-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vexo-unsigned-ipa
+          path: vexo/Vexo-unsigned.ipa
+          retention-days: 30

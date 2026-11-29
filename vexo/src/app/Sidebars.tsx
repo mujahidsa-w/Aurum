@@ -21,6 +21,7 @@ import { myUid, useMe } from '../data/session';
 import type { Channel, DmChannel } from '../data/types';
 import { db } from '../firebase';
 import { t as tr, useT } from '../lib/i18n';
+import { publicOrigin } from '../lib/native';
 import { navigate } from '../lib/router';
 import { lastChannel, openOverlay, rememberChannel } from './state';
 
@@ -282,7 +283,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
   const channelMenu = (e: React.MouseEvent, ch: Channel) => {
     const items: MenuItem[] = [
       { label: t('ch.markRead'), onSelect: () => markRead({ serverId, channelId: ch.id }) },
-      { label: t('ch.copyLink'), onSelect: () => copyText(`${location.origin}/channels/${serverId}/${ch.id}`) },
+      { label: t('ch.copyLink'), onSelect: () => copyText(`${publicOrigin()}/channels/${serverId}/${ch.id}`) },
     ];
     if (canManage) {
       items.push({ separator: true });

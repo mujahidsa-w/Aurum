@@ -1,0 +1,32 @@
+import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'com.mujahid.vexo',
+  appName: 'Vexo',
+  webDir: 'dist',
+  backgroundColor: '#0c1014',
+  ios: {
+    contentInset: 'never',
+    backgroundColor: '#0c1014',
+  },
+  plugins: {
+    Keyboard: {
+      resize: 'native',
+      resizeOnFullScreen: true,
+    },
+    LocalNotifications: {
+      sound: 'default',
+    },
+    // iOS wakes the app now and then to look for new mentions and DMs while it is closed.
+    BackgroundRunner: {
+      label: 'com.mujahid.vexo.check',
+      src: 'runners/background.js',
+      event: 'checkVexo',
+      repeat: true,
+      interval: 15,
+      autoStart: true,
+    },
+  },
+};
+
+export default config;

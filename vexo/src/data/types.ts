@@ -109,6 +109,7 @@ export interface DmChannel {
   createdAt: number;
   lastMessageAt: number;
   lastMessageBy: string;
+  lastSnippet: string;
 }
 
 export type RelationType = 'friend' | 'incoming' | 'outgoing' | 'blocked';

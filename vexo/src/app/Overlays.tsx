@@ -28,6 +28,7 @@ import { myUid, useMe } from '../data/session';
 import { dmTarget, type ChannelType } from '../data/types';
 import { db } from '../firebase';
 import { randomId } from '../lib/ids';
+import { publicOrigin } from '../lib/native';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
 import { ProfileModal, BanHost } from './Profile';
@@ -196,7 +197,7 @@ function InviteModal({ serverId }: { serverId: string }) {
   useEffect(() => {
     getOrCreateInvite(serverId).then(setCode).catch(toastError);
   }, [serverId]);
-  const link = code ? `${location.origin}/invite/${code}` : '';
+  const link = code ? `${publicOrigin()}/invite/${code}` : '';
   const list = friends.map((id) => users[`users/${id}`]).filter((u) => u && (!q || u.displayName.toLowerCase().includes(q.toLowerCase()) || u.username.includes(q.toLowerCase())));
   return (
     <Modal open onClose={closeOverlay} title={t('sv.inviteTitle', { name: server?.name ?? '' })} size="sm">

@@ -2587,3 +2587,52 @@
 :root[data-density='compact'] .msg-side-time {
   opacity: 1;
 }
+
+/* ---------- iPhone app (Capacitor) ---------- */
+.phone-notify {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 14px 0;
+}
+html.is-native {
+  background: var(--bg-rail);
+}
+html.is-native .shell {
+  padding-top: env(safe-area-inset-top);
+  background: var(--bg-rail);
+}
+html.is-native .auth {
+  padding-top: calc(20px + env(safe-area-inset-top));
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+html.is-native .splash {
+  padding-top: env(safe-area-inset-top);
+}
+html.is-native .modal-backdrop {
+  padding-top: calc(16px + env(safe-area-inset-top));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+html.is-native .modal-backdrop:has(.modal-full) {
+  padding: env(safe-area-inset-top) 0 0;
+}
+html.is-native .toasts {
+  bottom: calc(24px + env(safe-area-inset-bottom));
+}
+@media (max-width: 768px) {
+  html.is-native .rail,
+  html.is-native .sidebar,
+  html.is-native .chat-side.is-mobile-open {
+    top: env(safe-area-inset-top);
+  }
+  html.is-native .sidebar,
+  html.is-native .rail-scroll {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  html.is-native .settings-close {
+    top: calc(8px + env(safe-area-inset-top));
+  }
+}
+html.is-native .user-panel {
+  padding-bottom: 0;
+}

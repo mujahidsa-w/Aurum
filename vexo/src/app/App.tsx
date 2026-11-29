@@ -3,6 +3,7 @@ import { Logo } from '../components/Avatar';
 import { Button, Layers, Spinner } from '../components/ui';
 import { useSession } from '../data/session';
 import { useT } from '../lib/i18n';
+import { initNative, isNative } from '../lib/native';
 import { navigate, parseRoute, usePath } from '../lib/router';
 import { FinishProfilePage, LoginPage, RegisterPage, ResetPage } from '../pages/Auth';
 import { InvitePage } from '../pages/Invite';
@@ -33,6 +34,15 @@ export function App() {
   const path = usePath();
   const route = parseRoute(path);
   const s = useSession();
+
+  useEffect(() => {
+    initNative((to) => navigate(to));
+  }, []);
+
+  // The app opens straight into Vexo; the landing page is for the website.
+  useEffect(() => {
+    if (isNative && route.name === 'landing') navigate('/channels/@me', { replace: true });
+  }, [route.name]);
 
   const needsAuth = route.name === 'home' || route.name === 'server' || route.name === 'discover';
   useEffect(() => {
