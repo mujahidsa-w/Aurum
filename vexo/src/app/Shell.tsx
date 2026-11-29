@@ -1,10 +1,10 @@
 import { Compass, Plus, Settings } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
-import { openMenu, Tip } from '../components/ui';
-import { setStatus } from '../data/api';
+import { openMenu, Tip, toast, toastError } from '../components/ui';
+import { refreshVerified, resendVerification, setStatus } from '../data/api';
 import { channelKey, isUnread, useAllChannels, useDms, useInbox, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
-import { useMe, usePresence } from '../data/session';
+import { useMe, usePresence, useSession } from '../data/session';
 import type { DmChannel, Status } from '../data/types';
 import { useT } from '../lib/i18n';
 import { navigate, type Route } from '../lib/router';
@@ -59,7 +59,10 @@ export function Shell({ route }: { route: Route }) {
         <div className="sidebar-scroll">{sidebar}</div>
         <UserPanel />
       </aside>
-      <div className="main">{main}</div>
+      <div className="main">
+        <VerifyBanner />
+        {main}
+      </div>
       <button type="button" className="pane-scrim" aria-hidden tabIndex={-1} onClick={() => mobile$.set('main')} />
       <Overlays />
       <Notifier />
@@ -240,6 +243,72 @@ function UserPanel() {
           <Settings size={18} />
         </button>
       </Tip>
+    </div>
+  );
+}
+
+/** Reminds email sign-ups to confirm their address. */
+function VerifyBanner() {
+  const t = useT();
+  const { user } = useSession();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return sessionStorage.getItem('vexo:verifyHidden') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [busy, setBusy] = useState(false);
+  const isPassword = !!user?.providerData.some((p) => p.providerId === 'password');
+  if (!user || !isPassword || user.emailVerified || hidden) return null;
+  return (
+    <div className="verify-bar" role="status">
+      <span className="verify-text">{t('verify.text', { email: user.email ?? '' })}</span>
+      <span className="verify-actions">
+        <button
+          type="button"
+          className="verify-btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await resendVerification();
+              toast(t('verify.sent'), 'success');
+            } catch (e) {
+              toastError(e);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {t('verify.resend')}
+        </button>
+        <button
+          type="button"
+          className="verify-btn is-strong"
+          onClick={async () => {
+            const ok = await refreshVerified().catch(() => false);
+            toast(ok ? t('verify.ok') : t('verify.notYet'), ok ? 'success' : 'info');
+          }}
+        >
+          {t('verify.check')}
+        </button>
+        <button
+          type="button"
+          className="verify-x"
+          aria-label={t('c.close')}
+          onClick={() => {
+            setHidden(true);
+            try {
+              sessionStorage.setItem('vexo:verifyHidden', '1');
+            } catch {
+              /* ignore */
+            }
+          }}
+        >
+          ×
+        </button>
+      </span>
     </div>
   );
 }

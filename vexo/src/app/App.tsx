@@ -7,6 +7,7 @@ import { initNative, isNative } from '../lib/native';
 import { navigate, parseRoute, usePath } from '../lib/router';
 import { FinishProfilePage, LoginPage, RegisterPage, ResetPage } from '../pages/Auth';
 import { InvitePage } from '../pages/Invite';
+import { NativeAuthPage } from '../pages/NativeAuth';
 import { Landing } from '../pages/Landing';
 import { Shell } from './Shell';
 
@@ -50,7 +51,8 @@ export function App() {
   }, [needsAuth, s.phase, path]);
 
   let page: React.ReactNode;
-  if (route.name === 'landing') page = <Landing />;
+  if (route.name === 'nativeAuth') page = <NativeAuthPage />;
+  else if (route.name === 'landing') page = <Landing />;
   else if (route.name === 'invite') page = s.phase === 'needsProfile' ? <FinishProfilePage /> : <InvitePage code={route.code} />;
   else if (s.phase === 'needsProfile') page = <FinishProfilePage />;
   else if (route.name === 'login') page = <LoginPage />;

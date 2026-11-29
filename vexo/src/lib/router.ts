@@ -20,6 +20,7 @@ export type Route =
   | { name: 'login' }
   | { name: 'register' }
   | { name: 'reset' }
+  | { name: 'nativeAuth' }
   | { name: 'invite'; code: string }
   | { name: 'home'; dmId?: string }
   | { name: 'server'; serverId: string; channelId?: string }
@@ -32,6 +33,7 @@ export function parseRoute(path: string): Route {
   if (p === '/login') return { name: 'login' };
   if (p === '/register') return { name: 'register' };
   if (p === '/reset') return { name: 'reset' };
+  if (p === '/native-auth') return { name: 'nativeAuth' };
   if (p === '/app' || p === '/channels' || p === '/channels/@me') return { name: 'home' };
   if (p === '/discover') return { name: 'discover' };
   let m = p.match(/^\/invite\/([A-Za-z0-9]+)$/);

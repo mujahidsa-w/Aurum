@@ -4,6 +4,7 @@ import {
   createUserWithEmailAndPassword,
   deleteUser,
   reauthenticateWithCredential,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -48,6 +49,7 @@ export async function registerEmail(email: string, password: string, displayName
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
     try {
       await createProfile(cred.user.uid, displayName, name);
+      sendEmailVerification(cred.user, { url: 'https://vexo-3d60f.web.app/login' }).catch(() => {});
     } catch (e) {
       // Username was taken between the check and the write: let them pick another.
       session.set((s) => ({ ...s, phase: 'needsProfile' }));
@@ -67,6 +69,15 @@ export async function loginGoogle() {
 }
 
 export const sendReset = (email: string) => sendPasswordResetEmail(auth, email.trim());
+
+export const resendVerification = () => sendEmailVerification(auth.currentUser!, { url: 'https://vexo-3d60f.web.app/login' });
+
+/** Re-read the account from Firebase; returns whether the email is now verified. */
+export async function refreshVerified() {
+  await auth.currentUser?.reload();
+  session.set((s) => ({ ...s }));
+  return !!auth.currentUser?.emailVerified;
+}
 export const logout = () => signOut(auth);
 
 export async function isUsernameFree(name: string) {
@@ -494,7 +505,28 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
       });
     }
   }
-  await batch.commit();
+  try {
+    await batch.commit();
+  } catch (e) {
+    // Rules published before DM previews existed reject the preview field: send without it.
+    if (target.kind !== 'dm' || !String((e as { code?: string }).code).includes('permission')) throw e;
+    const retry = writeBatch(db);
+    retry.set(ref, {
+      authorId: uid,
+      content: m.content.slice(0, 4000),
+      createdAt: serverTimestamp(),
+      editedAt: 0,
+      replyTo: m.replyTo ?? null,
+      attachments: m.attachments ?? [],
+      reactions: {},
+      mentions: m.mentions ?? [],
+      mentionsEveryone: !!m.mentionsEveryone,
+      pinned: false,
+      kind: m.kind ?? 'default',
+    });
+    retry.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
+    await retry.commit();
+  }
   markRead(target, Date.now() + 1000);
   clearTyping(target);
   return ref.id;

@@ -2636,3 +2636,77 @@ html.is-native .toasts {
 html.is-native .user-panel {
   padding-bottom: 0;
 }
+
+/* ---------- Email verification reminder ---------- */
+.verify-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 12px 8px 16px;
+  padding-inline: 16px 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.verify-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.verify-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, transparent);
+  font-weight: 600;
+}
+.verify-btn.is-strong {
+  background: var(--accent-ink);
+  color: #fff4ec;
+  border-color: transparent;
+}
+.verify-x {
+  width: 28px;
+  height: 28px;
+  font-size: 20px;
+  line-height: 1;
+  border-radius: var(--r-sm);
+}
+.verify-x:hover,
+.verify-btn:hover {
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+}
+.verify-btn.is-strong:hover {
+  background: #000;
+}
+.auth-google-wait {
+  margin-top: 10px;
+  text-align: center;
+}
+
+/* ---------- Touch screens: no zoom when a field is focused ---------- */
+/* iPhone zooms into any text field smaller than 16px; keep every field at 16px or more. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .input,
+  .composer-input,
+  .edit-input,
+  .switcher-input,
+  .add-friend-input {
+    font-size: max(16px, 1em) !important;
+  }
+  .chat-search input,
+  .search-field input,
+  .friends-search input,
+  .emoji-search input,
+  .discover-search input,
+  .profile-dm .input {
+    font-size: 16px !important;
+  }
+}

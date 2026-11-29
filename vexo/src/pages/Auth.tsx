@@ -6,7 +6,7 @@ import { useSession } from '../data/session';
 import { normalizeUsername, USERNAME_RE } from '../lib/ids';
 import { useT, type Key } from '../lib/i18n';
 import { setPref, prefs } from '../lib/prefs';
-import { isNative } from '../lib/native';
+import { isNative, startNativeGoogle } from '../lib/native';
 import { navigate } from '../lib/router';
 
 function authError(e: unknown): Key {
@@ -74,13 +74,20 @@ function useRedirectWhenReady(enabled = true) {
 function GoogleButton({ onError }: { onError: (k: Key) => void }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   return (
+    <>
     <Button
       variant="secondary"
       block
       size="lg"
       loading={busy}
       onClick={async () => {
+        if (isNative) {
+          setWaiting(true);
+          startNativeGoogle();
+          return;
+        }
         setBusy(true);
         try {
           await loginGoogle();
@@ -94,6 +101,8 @@ function GoogleButton({ onError }: { onError: (k: Key) => void }) {
       <GoogleMark />
       {t('auth.google')}
     </Button>
+    {waiting ? <p className="field-hint auth-google-wait">{t('auth.googleWait')}</p> : null}
+    </>
   );
 }
 
@@ -136,12 +145,8 @@ export function LoginPage() {
           {t('auth.login')}
         </Button>
       </form>
-      {isNative ? null : (
-        <>
-          <div className="auth-or"><span>{t('c.or')}</span></div>
-          <GoogleButton onError={setErr} />
-        </>
-      )}
+      <div className="auth-or"><span>{t('c.or')}</span></div>
+      <GoogleButton onError={setErr} />
       <p className="auth-switch">
         {t('auth.needAccount')}{' '}
         <a href={`/register${nextQuery()}`} className="auth-link" onClick={(e) => { e.preventDefault(); navigate(`/register${nextQuery()}`); }}>
@@ -223,12 +228,8 @@ export function RegisterPage() {
           {t('auth.register')}
         </Button>
       </form>
-      {isNative ? null : (
-        <>
-          <div className="auth-or"><span>{t('c.or')}</span></div>
-          <GoogleButton onError={setErr} />
-        </>
-      )}
+      <div className="auth-or"><span>{t('c.or')}</span></div>
+      <GoogleButton onError={setErr} />
       <p className="auth-switch">
         {t('auth.haveAccount')}{' '}
         <a href={`/login${nextQuery()}`} className="auth-link" onClick={(e) => { e.preventDefault(); navigate(`/login${nextQuery()}`); }}>

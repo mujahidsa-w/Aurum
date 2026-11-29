@@ -14,6 +14,37 @@ export function publicOrigin() {
 }
 
 const RUNNER = 'com.mujahid.vexo.check';
+const GOOGLE_STATE_KEY = 'vexo:googleState';
+
+/** Google sign-in from the app: continue in Safari/Chrome, which hands the tokens back via vexo://auth. */
+export function startNativeGoogle() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const state = Array.from(bytes, (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[b % 56]).join('');
+  try {
+    localStorage.setItem(GOOGLE_STATE_KEY, state);
+  } catch {
+    /* ignore */
+  }
+  // Capacitor opens outside addresses in the phone's browser.
+  window.location.href = `${WEB_ORIGIN}/native-auth?state=${state}`;
+}
+
+async function finishNativeGoogle(url: string) {
+  const u = new URL(url);
+  const state = u.searchParams.get('state') ?? '';
+  const idToken = u.searchParams.get('id_token') ?? '';
+  const accessToken = u.searchParams.get('access_token') || undefined;
+  let expected = '';
+  try {
+    expected = localStorage.getItem(GOOGLE_STATE_KEY) ?? '';
+    localStorage.removeItem(GOOGLE_STATE_KEY);
+  } catch {
+    /* ignore */
+  }
+  if (!idToken || !expected || state !== expected) return;
+  const [{ GoogleAuthProvider, signInWithCredential }, { auth }] = await Promise.all([import('firebase/auth'), import('../firebase')]);
+  await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, accessToken));
+}
 const ASKED_KEY = 'vexo:notifyAsked';
 
 let appActive = true;
@@ -25,6 +56,8 @@ type Nav = (to: string) => void;
 export async function initNative(navigate: Nav) {
   if (!isNative) return;
   document.documentElement.classList.add('is-native');
+  // Apps do not pinch-zoom; keep the layout fixed to the screen.
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content');
 
   const [{ StatusBar, Style }, { App }, { LocalNotifications }, { Keyboard }] = await Promise.all([
     import('@capacitor/status-bar'),
@@ -69,6 +102,10 @@ export async function initNative(navigate: Nav) {
     } else {
       App.minimizeApp().catch(() => {});
     }
+  }).catch(() => {});
+
+  App.addListener('appUrlOpen', ({ url }) => {
+    if (url.startsWith('vexo://auth')) finishNativeGoogle(url).catch(() => {});
   }).catch(() => {});
 
   App.addListener('appStateChange', ({ isActive }) => {
