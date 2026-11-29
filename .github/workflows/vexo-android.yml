@@ -6,6 +6,7 @@ on:
     branches: [main, claude/kind-thompson-8px446]
     paths:
       - 'vexo/**'
+      - '!vexo/**/*.md'
       - '.github/workflows/vexo-android.yml'
 
 concurrency:
