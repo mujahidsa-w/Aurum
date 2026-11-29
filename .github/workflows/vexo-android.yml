@@ -1,0 +1,69 @@
+name: Vexo Android app (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/kind-thompson-8px446]
+    paths:
+      - 'vexo/**'
+      - '.github/workflows/vexo-android.yml'
+
+concurrency:
+  group: vexo-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: vexo
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: vexo
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vexo/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            vexo/android/*.gradle*
+            vexo/android/app/*.gradle*
+
+      - name: Install and build the web app
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: vexo/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../Vexo.apk
+
+      - name: Check the APK
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump badging Vexo.apk | grep -E "^package:|^application-label:|sdkVersion|targetSdkVersion|uses-permission"
+          "$BT/apksigner" verify --print-certs Vexo.apk | head -3
+          unzip -l Vexo.apk | grep -E "assets/public/(index.html|runners/background.js)|res/.*ic_stat_vexo"
+          ls -lh Vexo.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vexo-android-apk
+          path: vexo/Vexo.apk
+          retention-days: 30

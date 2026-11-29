@@ -1,8 +1,10 @@
 import { Capacitor } from '@capacitor/core';
+import { mobile$ } from '../app/state';
 import { prefs } from './prefs';
 
 /** True inside the iPhone app (Capacitor), false in a browser. */
 export const isNative = Capacitor.isNativePlatform();
+export const platform = Capacitor.getPlatform() as 'ios' | 'android' | 'web';
 
 const WEB_ORIGIN = 'https://vexo-3d60f.web.app';
 
@@ -54,6 +56,19 @@ export async function initNative(navigate: Nav) {
   LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
     const url = (e.notification.extra as { url?: string } | undefined)?.url;
     if (url) navigate(url);
+  }).catch(() => {});
+
+  // Android back button: close what is open, then go back, then leave Vexo running in the background.
+  App.addListener('backButton', ({ canGoBack }) => {
+    if (document.querySelector('.modal-backdrop, .menu, .popover')) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    } else if (mobile$.get() !== 'main') {
+      mobile$.set('main');
+    } else if (canGoBack && location.pathname !== '/channels/@me') {
+      history.back();
+    } else {
+      App.minimizeApp().catch(() => {});
+    }
   }).catch(() => {});
 
   App.addListener('appStateChange', ({ isActive }) => {

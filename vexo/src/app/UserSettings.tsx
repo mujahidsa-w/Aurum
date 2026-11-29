@@ -7,7 +7,7 @@ import { session, useMe } from '../data/session';
 import { auth } from '../firebase';
 import { useT, type Key } from '../lib/i18n';
 import { prefs, setPref, type Theme } from '../lib/prefs';
-import { isNative, notificationPermission, requestNotificationPermission } from '../lib/native';
+import { isNative, notificationPermission, platform, requestNotificationPermission } from '../lib/native';
 import { navigate } from '../lib/router';
 import { closeOverlay } from './state';
 
@@ -457,7 +457,7 @@ function PhoneNotifications() {
       <div className="switch-text">
         <p className="switch-label">{t('us.phone')}</p>
         <p className="switch-sub">{state === 'granted' ? t('us.phoneOn') : state === 'denied' ? t('us.phoneDenied') : ''}</p>
-        <p className="switch-sub">{t('us.phoneClosed')}</p>
+        <p className="switch-sub">{t(platform === 'android' ? 'us.phoneClosedAndroid' : 'us.phoneClosed')}</p>
       </div>
       {state === 'prompt' ? (
         <Button onClick={async () => setState((await requestNotificationPermission()) ? 'granted' : await notificationPermission())}>{t('us.phoneAllow')}</Button>

@@ -9,13 +9,22 @@ const config: CapacitorConfig = {
     contentInset: 'never',
     backgroundColor: '#0c1014',
   },
+  android: {
+    backgroundColor: '#0c1014',
+  },
   plugins: {
     Keyboard: {
       resize: 'native',
       resizeOnFullScreen: true,
     },
+    SystemBars: {
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+    },
     LocalNotifications: {
       sound: 'default',
+      smallIcon: 'ic_stat_vexo',
+      iconColor: '#ff8a4c',
     },
     // iOS wakes the app now and then to look for new mentions and DMs while it is closed.
     BackgroundRunner: {

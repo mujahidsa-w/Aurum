@@ -140,7 +140,7 @@ addEventListener('checkVexo', async function (resolve, reject) {
       var base = Math.floor(Date.now() % 1000000000);
       CapacitorNotifications.schedule(
         notes.slice(0, 8).map(function (n, k) {
-          return { id: base + k, title: n.title, body: n.body, threadIdentifier: n.thread, sound: 'default.caf', scheduleAt: new Date(Date.now() + 500) };
+          return { id: base + k, title: n.title, body: n.body, threadIdentifier: n.thread, group: n.thread, smallIcon: 'ic_stat_vexo', sound: 'default.caf', scheduleAt: new Date(Date.now() + 500) };
         }),
       );
       var count = (Number(kv('count')) || 0) + notes.length;
