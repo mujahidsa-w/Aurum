@@ -48,6 +48,11 @@ export async function saveTextFile(filename, text, mime = 'application/json') {
     await Share.share({ title: filename, files: [res.uri], dialogTitle: 'حفظ النسخة الاحتياطية' });
     return 'shared';
   }
+  if (inFrame) {
+    // Embedded previews cannot download files; hand the backup over through the clipboard.
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  }
   const blob = new Blob([text], { type: mime });
   const file = typeof File !== 'undefined' ? new File([blob], filename, { type: mime }) : null;
   if (file && navigator.canShare?.({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {

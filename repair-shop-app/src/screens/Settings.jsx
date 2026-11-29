@@ -303,7 +303,7 @@ export function Backup() {
       const res = await saveTextFile(name, JSON.stringify({ app: 'siyana-pro', exportedAt: Date.now(), data: db }, null, 1));
       if (res !== 'cancelled') {
         commit();
-        toast(res === 'shared' ? 'تم تجهيز النسخة للمشاركة' : 'تم تنزيل ملف النسخة الاحتياطية');
+        toast(res === 'shared' ? 'تم تجهيز النسخة للمشاركة' : res === 'copied' ? 'نُسخت النسخة الاحتياطية، الصقها في ملف نصي واحفظه' : 'تم تنزيل ملف النسخة الاحتياطية');
       }
     } catch (e) {
       toast('تعذر حفظ النسخة: ' + (e?.message || ''), 'err');
