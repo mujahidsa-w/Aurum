@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "1047920005446",
+    "firebase_url": "https://vexo-3d60f-default-rtdb.europe-west1.firebasedatabase.app",
+    "project_id": "vexo-3d60f",
+    "storage_bucket": "vexo-3d60f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1047920005446:android:d6c17f50eed782fe9a9547",
+        "android_client_info": {
+          "package_name": "com.mujahid.vexo"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1047920005446-o3dt32q5mt4hpst02jlk2fnmc3hvg2n5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCieOHI2-gMKfY3RJ6TduW8EzD1r_n2i_A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1047920005446-o3dt32q5mt4hpst02jlk2fnmc3hvg2n5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
