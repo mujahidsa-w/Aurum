@@ -173,7 +173,25 @@ service cloud.firestore {
         && d.public is bool
         && d.roles is map && d.permRoles is map
         && d.categories is list && d.categories.size() <= 50
-        && d.memberCount is int;
+        && d.memberCount is int
+        && (!('welcome' in d) || (d.welcome is map && d.welcome.keys().hasOnly(['enabled', 'description', 'channels'])
+            && d.welcome.enabled is bool && str(d.welcome.description, 600)
+            && d.welcome.channels is list && d.welcome.channels.size() <= 5));
+    }
+    function validThread(d) {
+      return str(d.name, 100) && d.name.size() > 0
+        && d.parentId is string && d.createdBy == me() && d.createdAt == request.time
+        && d.lastMessageAt == request.time && d.lastMessageBy == me()
+        && d.count is int && d.count <= 1 && d.archived == false && d.forum is bool
+        && str(d.snippet, 300) && d.tags is list && d.tags.size() <= 5
+        && (d.messageId == null || d.messageId is string);
+    }
+    function validEvent(d) {
+      return str(d.name, 100) && d.name.size() > 0 && str(d.description, 1000)
+        && d.startAt is timestamp && d.endAt is timestamp && d.endAt > d.startAt
+        && d.endAt < d.startAt + duration.value(14, 'd')
+        && (d.channelId == null || d.channelId is string) && str(d.place, 200)
+        && d.interested is list;
     }
 
     match /servers/{sid} {
@@ -187,9 +205,9 @@ service cloud.firestore {
           && request.resource.data.memberCount - resource.data.memberCount <= 1
           && request.resource.data.memberCount - resource.data.memberCount >= -1)
         || (resource.data.ownerId == me())
-        || (isMember(sid) && can(sid, 'manageServer') && onlyChanged(['name', 'icon', 'description', 'public', 'categories']))
+        || (isMember(sid) && can(sid, 'manageServer') && onlyChanged(['name', 'icon', 'description', 'public', 'categories', 'welcome']))
         || (isMember(sid) && can(sid, 'manageChannels') && onlyChanged(['categories']))
-        || (isMember(sid) && isAdmin(sid) && onlyChanged(['name', 'icon', 'description', 'public', 'categories', 'roles', 'permRoles']))
+        || (isMember(sid) && isAdmin(sid) && onlyChanged(['name', 'icon', 'description', 'public', 'categories', 'roles', 'permRoles', 'welcome']))
       );
       allow delete: if signedIn() && resource.data.ownerId == me();
 
@@ -217,6 +235,59 @@ service cloud.firestore {
         );
       }
 
+      // Threads under messages, and posts in forum channels.
+      match /threads/{tid} {
+        allow read: if isMember(sid);
+        allow create: if isMember(sid) && validThread(request.resource.data)
+          && get(/databases/$(database)/documents/servers/$(sid)/channels/$(request.resource.data.parentId)).data.type in ['text', 'announcement', 'forum'];
+        allow update: if isMember(sid) && (
+          // a new message: activity and the count go up by one
+          (onlyChanged(['lastMessageAt', 'lastMessageBy', 'count']) && request.resource.data.lastMessageBy == me()
+            && request.resource.data.lastMessageAt == request.time && request.resource.data.count == resource.data.count + 1)
+          || ((resource.data.createdBy == me() || can(sid, 'manageMessages'))
+            && onlyChanged(['name', 'archived', 'tags']) && str(request.resource.data.name, 100) && request.resource.data.archived is bool)
+        );
+        allow delete: if isMember(sid) && (resource.data.createdBy == me() || can(sid, 'manageMessages'));
+
+        match /messages/{mid} {
+          allow read: if isMember(sid);
+          allow create: if isMember(sid) && validNewMessage()
+            && getAfter(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.archived == false;
+          allow update: if isMember(sid) && (
+            authorEdit()
+            || onlyChanged(['reactions'])
+            || (onlyChanged(['pinned']) && can(sid, 'manageMessages'))
+          );
+          allow delete: if isMember(sid) && (resource.data.authorId == me() || can(sid, 'manageMessages'));
+
+          match /votes/{uid} {
+            allow read: if isMember(sid);
+            allow create, update: if isMember(sid)
+              && voteOk(uid, /databases/$(database)/documents/servers/$(sid)/threads/$(tid)/messages/$(mid));
+            allow delete: if isMember(sid) && uid == me();
+          }
+        }
+        match /typing/{x} {
+          allow read: if isMember(sid);
+          allow write: if isMember(sid) && x == me();
+        }
+      }
+
+      // Events: people who manage the server plan them; anyone can say they're interested.
+      match /events/{eid} {
+        allow read: if isMember(sid);
+        allow create: if isMember(sid) && can(sid, 'manageServer') && validEvent(request.resource.data)
+          && request.resource.data.createdBy == me() && request.resource.data.interested.size() <= 1;
+        allow update: if isMember(sid) && (
+          (can(sid, 'manageServer') && validEvent(request.resource.data) && request.resource.data.createdBy == resource.data.createdBy
+            && request.resource.data.interested == resource.data.interested)
+          || (onlyChanged(['interested'])
+            && request.resource.data.interested.toSet().difference(resource.data.interested.toSet()).hasOnly([me()])
+            && resource.data.interested.toSet().difference(request.resource.data.interested.toSet()).hasOnly([me()]))
+        );
+        allow delete: if isMember(sid) && can(sid, 'manageServer');
+      }
+
       // Custom emoji, uploaded by people who can manage the server.
       match /emojis/{eid} {
         allow read: if isMember(sid);
@@ -237,7 +308,8 @@ service cloud.firestore {
       match /channels/{cid} {
         allow read: if isMember(sid);
         allow create: if signedIn()
-          && str(request.resource.data.name, 100) && request.resource.data.type in ['text', 'announcement', 'voice']
+          && str(request.resource.data.name, 100) && request.resource.data.type in ['text', 'announcement', 'voice', 'forum']
+          && (!('tags' in request.resource.data) || (request.resource.data.tags is list && request.resource.data.tags.size() <= 20))
           && (
             // the owner, including the first channels written in the batch that creates the server
             getAfter(serverPath(sid)).data.ownerId == me()

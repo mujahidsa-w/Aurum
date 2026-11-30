@@ -5,6 +5,13 @@ const RUN = Date.now().toString(36).slice(-4);
 
 let failed = 0;
 const errors = [];
+let shotPage = null;
+let shotDir = null;
+/** On a failed step, save a screenshot of this page into this folder. */
+const shootOnFail = (page, dir) => {
+  shotPage = page;
+  shotDir = dir;
+};
 async function step(label, fn) {
   try {
     await fn();
@@ -12,6 +19,7 @@ async function step(label, fn) {
   } catch (e) {
     failed++;
     console.log('FAIL', label, '—', e.message.split('\n')[0]);
+    if (shotPage && shotDir) await shotPage.screenshot({ path: `${shotDir}/fail-${failed}.png` }).catch(() => {});
   }
 }
 const assert = (c, m) => {
@@ -85,4 +93,4 @@ function summary() {
   console.log(errors.length ? 'page errors:\n  ' + [...new Set(errors)].join('\n  ') : 'no page errors');
   console.log(failed ? `${failed} failed` : 'all passed');
 }
-module.exports = { BASE, FS, RUN, step, assert, watch, register, uidOf, put, get, list, makeDm, addMember, summary, errors };
+module.exports = { shootOnFail, BASE, FS, RUN, step, assert, watch, register, uidOf, put, get, list, makeDm, addMember, summary, errors };

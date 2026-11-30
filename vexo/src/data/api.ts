@@ -39,7 +39,7 @@ import { addReactionCount, recordMessage } from './economy';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
 import { myUid, profileGate, session } from './session';
-import type { Attachment, Category, ChannelType, ChatTarget, Gif, Perm, PollOption, ReplyRef, Role, Server, Status, UserProfile } from './types';
+import { targetUrl, type Attachment, type Category, type ChannelType, type ChatTarget, type Gif, type Perm, type PollOption, type ReplyRef, type Role, type Server, type Status, type UserProfile } from './types';
 
 const BANNER_COLORS = ['#3b4a5a', '#4a3b5a', '#5a3b44', '#3b5a4e', '#5a4c3b', '#2f4f6b', '#6b3f2f'];
 
@@ -382,7 +382,7 @@ export async function deleteServer(sid: string) {
   await last.commit();
 }
 
-export async function updateServer(sid: string, patch: Partial<Pick<Server, 'name' | 'icon' | 'description' | 'public' | 'categories'>>) {
+export async function updateServer(sid: string, patch: Partial<Pick<Server, 'name' | 'icon' | 'description' | 'public' | 'categories' | 'welcome'>>) {
   await updateDoc(doc(db, 'servers', sid), patch);
 }
 
@@ -436,13 +436,23 @@ export function slugChannel(name: string) {
   );
 }
 
-export async function createChannel(sid: string, data: { name: string; type: ChannelType; topic?: string; categoryId: string | null; position: number }) {
+export async function createChannel(sid: string, data: { name: string; type: ChannelType; topic?: string; categoryId: string | null; position: number; tags?: string[] }) {
   const ref = doc(collection(db, 'servers', sid, 'channels'));
-  await setDoc(ref, { name: slugChannel(data.name), type: data.type, topic: data.topic ?? '', categoryId: data.categoryId, position: data.position, lastMessageAt: 0, lastMessageBy: '', createdAt: serverTimestamp() });
+  await setDoc(ref, {
+    name: slugChannel(data.name),
+    type: data.type,
+    topic: data.topic ?? '',
+    categoryId: data.categoryId,
+    position: data.position,
+    lastMessageAt: 0,
+    lastMessageBy: '',
+    createdAt: serverTimestamp(),
+    ...(data.tags?.length ? { tags: data.tags.slice(0, 20) } : {}),
+  });
   return ref.id;
 }
 
-export async function updateChannel(sid: string, cid: string, patch: { name?: string; topic?: string; type?: ChannelType; categoryId?: string | null; position?: number }) {
+export async function updateChannel(sid: string, cid: string, patch: { name?: string; topic?: string; type?: ChannelType; categoryId?: string | null; position?: number; tags?: string[] }) {
   const p = { ...patch };
   if (p.name !== undefined) p.name = slugChannel(p.name);
   await updateDoc(doc(db, 'servers', sid, 'channels', cid), p);
@@ -518,20 +528,27 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     ...(m.forwarded ? { forwarded: m.forwarded } : {}),
     ...extras(m),
   });
-  const parent = target.kind === 'channel' ? doc(db, 'servers', target.serverId!, 'channels', target.channelId) : doc(db, 'dms', target.channelId);
+  const parent =
+    target.kind === 'channel'
+      ? doc(db, 'servers', target.serverId!, 'channels', target.channelId)
+      : target.kind === 'thread'
+        ? doc(db, 'servers', target.serverId!, 'threads', target.channelId)
+        : doc(db, 'dms', target.channelId);
   if (target.kind === 'dm') {
     const preview = (m.inboxSnippet ?? m.content).trim() || (m.attachments?.length ? '📎' : '');
     batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, lastSnippet: preview.slice(0, 140) });
-  } else batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
+  } else if (target.kind === 'thread') batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, count: increment(1) });
+  else batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
   const notify = new Set(m.mentions ?? []);
   if (m.replyTo && m.replyTo.authorId !== uid) notify.add(m.replyTo.authorId);
   notify.delete(uid);
-  if (target.kind === 'channel') {
+  if (target.kind === 'channel' || target.kind === 'thread') {
     for (const to of [...notify].slice(0, 20)) {
       batch.set(doc(db, 'users', to, 'inbox', ref.id), {
         authorId: uid,
         serverId: target.serverId,
-        channelId: target.channelId,
+        channelId: target.kind === 'thread' ? target.parentId : target.channelId,
+        ...(target.kind === 'thread' ? { threadId: target.channelId } : {}),
         messageId: ref.id,
         snippet: (m.inboxSnippet ?? m.content).slice(0, 200),
         at: serverTimestamp(),
@@ -644,6 +661,107 @@ export async function markServerRead(sid: string, channelIds: string[]) {
   const now = Date.now();
   channelIds.forEach((cid) => markRead({ serverId: sid, channelId: cid }, now));
 }
+
+// ---------- threads and forum posts ----------
+/** A thread under a message (or with no message, in a text channel). */
+export async function createThread(sid: string, parentId: string, name: string, messageId: string | null, snippet = '') {
+  const ref = doc(collection(db, 'servers', sid, 'threads'));
+  await setDoc(ref, {
+    name: name.trim().slice(0, 100) || 'thread',
+    parentId,
+    messageId,
+    createdBy: myUid(),
+    createdAt: serverTimestamp(),
+    lastMessageAt: serverTimestamp(),
+    lastMessageBy: myUid(),
+    count: 0,
+    archived: false,
+    forum: false,
+    snippet: snippet.slice(0, 300),
+    tags: [],
+  });
+  return ref.id;
+}
+
+/** A post in a forum channel: its title, tags and first message, written together. */
+export async function createForumPost(sid: string, channelId: string, title: string, content: string, mentions: string[], tags: string[], snippet: string) {
+  const uid = myUid();
+  const tref = doc(collection(db, 'servers', sid, 'threads'));
+  const mref = doc(collection(db, 'servers', sid, 'threads', tref.id, 'messages'));
+  const batch = writeBatch(db);
+  batch.set(tref, {
+    name: title.trim().slice(0, 100),
+    parentId: channelId,
+    messageId: null,
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    lastMessageAt: serverTimestamp(),
+    lastMessageBy: uid,
+    count: 1,
+    archived: false,
+    forum: true,
+    snippet: snippet.slice(0, 300),
+    tags: tags.slice(0, 5),
+  });
+  batch.set(mref, {
+    authorId: uid,
+    content: content.slice(0, 4000),
+    createdAt: serverTimestamp(),
+    editedAt: 0,
+    replyTo: null,
+    attachments: [],
+    reactions: {},
+    mentions: mentions.slice(0, 50),
+    mentionsEveryone: false,
+    pinned: false,
+    kind: 'default',
+  });
+  await batch.commit();
+  return tref.id;
+}
+
+export const updateThread = (sid: string, tid: string, patch: { name?: string; archived?: boolean; tags?: string[] }) => updateDoc(doc(db, 'servers', sid, 'threads', tid), patch);
+export const deleteThread = (sid: string, tid: string) => deleteDoc(doc(db, 'servers', sid, 'threads', tid));
+
+// ---------- events ----------
+export interface EventInput {
+  name: string;
+  description: string;
+  startAt: number;
+  endAt: number;
+  channelId: string | null;
+  place: string;
+}
+export async function createEvent(sid: string, e: EventInput) {
+  const ref = doc(collection(db, 'servers', sid, 'events'));
+  await setDoc(ref, {
+    name: e.name.trim().slice(0, 100),
+    description: e.description.trim().slice(0, 1000),
+    startAt: Timestamp.fromMillis(e.startAt),
+    endAt: Timestamp.fromMillis(e.endAt),
+    channelId: e.channelId,
+    place: e.place.trim().slice(0, 200),
+    createdBy: myUid(),
+    createdAt: serverTimestamp(),
+    interested: [myUid()],
+  });
+  return ref.id;
+}
+export async function updateEvent(sid: string, eid: string, e: EventInput, createdBy: string, interested: string[]) {
+  await setDoc(doc(db, 'servers', sid, 'events', eid), {
+    name: e.name.trim().slice(0, 100),
+    description: e.description.trim().slice(0, 1000),
+    startAt: Timestamp.fromMillis(e.startAt),
+    endAt: Timestamp.fromMillis(e.endAt),
+    channelId: e.channelId,
+    place: e.place.trim().slice(0, 200),
+    createdBy,
+    interested,
+  }, { merge: true });
+}
+export const deleteEvent = (sid: string, eid: string) => deleteDoc(doc(db, 'servers', sid, 'events', eid));
+export const setInterested = (sid: string, eid: string, on: boolean) =>
+  updateDoc(doc(db, 'servers', sid, 'events', eid), { interested: on ? arrayUnion(myUid()) : arrayRemove(myUid()) });
 
 // ---------- polls ----------
 /** Vote (or change a vote). No choices removes the vote. */
@@ -794,6 +912,7 @@ export async function setBookmark(target: ChatTarget, msg: { id: string; authorI
   if (!on) return deleteDoc(ref);
   await setDoc(ref, {
     basePath: target.basePath,
+    url: targetUrl(target),
     serverId: target.serverId,
     channelId: target.channelId,
     authorId: msg.authorId,

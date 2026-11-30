@@ -137,6 +137,17 @@ assert.equal((await call(A.token, `dms/${dm}/messages/m1`)).body.reason, 'alread
 assert.equal((await call(B.token, `dms/${dm}/messages/m3`)).status, 403);
 ok("no repeats, and no pushes for someone else's message");
 
+// a mention inside a thread
+await put('servers/S1/threads/t1', { name: 'Plans', parentId: 'c1' });
+await put('servers/S1/threads/t1/messages/m4', { authorId: A.uid, content: `see <@${B.uid}>`, mentions: [B.uid], createdAt: new Date(), kind: 'default', replyTo: null });
+await put(`users/${B.uid}/inbox/m4`, { authorId: A.uid, snippet: 'see @Bea', threadId: 't1' });
+sent.length = 0;
+r = await call(A.token, 'servers/S1/threads/t1/messages/m4');
+assert.equal(r.body.sent, 1, JSON.stringify(r.body));
+assert.equal(sent[0].notification.title, 'Ali (Plans, Club)');
+assert.equal(sent[0].data.url, '/channels/S1/c1/t/t1');
+ok('thread mention: names the thread and opens it');
+
 sent.length = 0;
 r = await call(A.token, 'servers/S1/channels/c1/messages/m2');
 assert.equal(r.body.sent, 1);

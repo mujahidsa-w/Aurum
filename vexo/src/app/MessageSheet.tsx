@@ -1,4 +1,4 @@
-import { AlarmClock, Bookmark, BookmarkMinus, Copy, Flag, Forward, Hash, Link2, MailOpen, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2 } from 'lucide-react';
+import { AlarmClock, Bookmark, BookmarkMinus, Copy, Flag, Forward, Hash, Link2, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
   closeSheet,
@@ -13,7 +13,7 @@ import {
   type MenuItem,
 } from '../components/ui';
 import { addReminder, deleteMessage, markUnread, setBookmark, setPinned, toggleReaction } from '../data/api';
-import type { Message } from '../data/types';
+import { targetUrl, type Message } from '../data/types';
 import { getRecent, pushRecent, QUICK_REACTIONS } from '../lib/emoji';
 import { t, useT } from '../lib/i18n';
 import { plainText } from '../lib/markdown';
@@ -28,7 +28,7 @@ import { openOverlay } from './state';
 export function messageActions(msg: Message, env: MsgEnv, startEdit: () => void) {
   const isMe = msg.authorId === env.me;
   const snippet = plainText(msg.content, env.nameOf) || (msg.attachments.length ? '📎' : '');
-  const url = env.serverId ? `/channels/${env.serverId}/${env.target.channelId}?m=${msg.id}` : `/channels/@me/${env.target.channelId}?m=${msg.id}`;
+  const url = `${targetUrl(env.target)}?m=${msg.id}`;
   const saved = env.bookmarks.has(msg.id);
   return {
     isMe,
@@ -42,6 +42,9 @@ export function messageActions(msg: Message, env: MsgEnv, startEdit: () => void)
     reply: () => env.onReply(msg),
     edit: startEdit,
     forward: () => openOverlay({ kind: 'forward', target: env.target, msg, from: env.where }),
+    /** Threads start from messages in server text channels. */
+    canThread: env.target.kind === 'channel' && msg.kind === 'default' && !!env.onThread,
+    thread: () => env.onThread?.(msg),
     copyText: () => copyText(msg.content.replace(/<@([A-Za-z0-9]+)>/g, (_, u) => '@' + env.nameOf(u))),
     markUnread: () => markUnread(env.target, msg).catch(toastError),
     pin: () => setPinned(env.target, msg.id, !msg.pinned).catch(toastError),
@@ -82,6 +85,7 @@ export function messageMenuItems(msg: Message, env: MsgEnv, startEdit: () => voi
   if (msg.kind === 'default') items.push({ label: t('msg.reply'), icon: <Reply size={16} />, onSelect: a.reply });
   if (a.canEdit) items.push({ label: t('msg.edit'), icon: <Pencil size={16} />, onSelect: a.edit });
   if (msg.kind === 'default') items.push({ label: t('msg.forward'), icon: <Forward size={16} />, onSelect: a.forward });
+  if (a.canThread) items.push({ label: env.threadOf?.(msg.id) ? t('th.open') : t('th.create'), icon: <MessagesSquare size={16} />, onSelect: a.thread });
   items.push({ separator: true });
   if (msg.content) items.push({ label: t('msg.copyText'), icon: <Copy size={16} />, onSelect: a.copyText });
   items.push({ label: t('msg.markUnread'), icon: <MailOpen size={16} />, onSelect: a.markUnread });
@@ -177,6 +181,7 @@ function MessageSheet({ msg, env, startEdit }: { msg: Message; env: MsgEnv; star
           {a.canEdit ? <SheetItem icon={<Pencil size={20} />} label={tt('msg.edit')} onSelect={run(a.edit)} /> : null}
           <SheetItem icon={<Reply size={20} />} label={tt('msg.reply')} onSelect={run(a.reply)} />
           <SheetItem icon={<Forward size={20} />} label={tt('msg.forward')} onSelect={run(a.forward)} />
+          {a.canThread ? <SheetItem icon={<MessagesSquare size={20} />} label={env.threadOf?.(msg.id) ? tt('th.open') : tt('th.create')} onSelect={run(a.thread)} /> : null}
         </SheetGroup>
       ) : null}
       <SheetGroup>

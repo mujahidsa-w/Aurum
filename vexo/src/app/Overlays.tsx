@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, Search, Sparkles, Users, Volume2 } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, MessagesSquare, Search, Sparkles, Users, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Avatar, GroupAvatar, ImagePick, ServerIcon } from '../components/Avatar';
 import { collection, query } from 'firebase/firestore';
@@ -261,6 +261,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
   const [type, setType] = useState<ChannelType>('text');
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
+  const [tags, setTags] = useState('');
   const [cat, setCat] = useState<string | null>(categoryId);
   const [busy, setBusy] = useState(false);
   const loaded = useRef(false);
@@ -270,6 +271,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
       setType(existing.type);
       setName(existing.name);
       setTopic(existing.topic);
+      setTags(existing.tags.join(', '));
       setCat(existing.categoryId);
     }
   }, [existing]);
@@ -278,10 +280,11 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
     if (!name.trim()) return;
     setBusy(true);
     try {
-      if (existing) await updateChannel(serverId, existing.id, { name, topic, type, categoryId: cat });
+      const tagList = type === 'forum' ? [...new Set(tags.split(/[,،]/).map((x) => x.trim().slice(0, 24)).filter(Boolean))].slice(0, 20) : [];
+      if (existing) await updateChannel(serverId, existing.id, { name, topic, type, categoryId: cat, ...(type === 'forum' ? { tags: tagList } : {}) });
       else {
         const ordered = orderChannels(channels ?? [], server?.categories ?? []);
-        const id = await createChannel(serverId, { name, type, topic, categoryId: cat, position: (ordered[ordered.length - 1]?.position ?? 0) + 1 });
+        const id = await createChannel(serverId, { name, type, topic, categoryId: cat, position: (ordered[ordered.length - 1]?.position ?? 0) + 1, tags: tagList });
         navigate(`/channels/${serverId}/${id}`);
       }
       closeOverlay();
@@ -295,6 +298,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
     { id: 'text', label: t('ch.text'), sub: t('ch.textSub'), Icon: Hash },
     { id: 'announcement', label: t('ch.announcement'), sub: t('ch.announcementSub'), Icon: Megaphone },
     { id: 'voice', label: t('ch.voice'), sub: t('ch.voiceSub'), Icon: Volume2 },
+    { id: 'forum', label: t('ch.forum'), sub: t('ch.forumSub'), Icon: MessagesSquare },
   ];
   return (
     <Modal
@@ -345,6 +349,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
         </fieldset>
         <Field label={t('ch.name')} value={name} onChange={(e) => setName(slugChannel(e.target.value) + (e.target.value.endsWith(' ') || e.target.value.endsWith('-') ? '-' : ''))} placeholder={t('ch.namePlaceholder')} lead={type === 'announcement' ? <Megaphone size={16} /> : type === 'voice' ? <Volume2 size={16} /> : <Hash size={16} />} maxLength={100} autoFocus />
         <TextArea label={t('ch.topic')} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={t('ch.topicPlaceholder')} maxLength={1024} rows={2} />
+        {type === 'forum' ? <Field label={t('ch.tags')} hint={t('ch.tagsHint')} value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t('ch.tagsPlaceholder')} maxLength={400} /> : null}
         {server && server.categories.length ? (
           <div className="field">
             <label className="field-label" htmlFor="ch-cat">{t('ch.category')}</label>

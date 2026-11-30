@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Avatar, ImagePick } from '../components/Avatar';
 import { Button, confirmDialog, Field, Switch, TextArea, toast, toastError } from '../components/ui';
 import { addServerEmoji, avatarFromFile, deleteServer, deleteServerEmoji, saveRoles, transferOwnership, unbanMember, updateServer } from '../data/api';
-import { displayNameIn, permsFor, roleColor, useBans, useMember, useMembers, useServer, useServerEmojis, useUser, useUsers } from '../data/hooks';
+import { displayNameIn, permsFor, roleColor, useBans, useChannels, useMember, useMembers, useServer, useServerEmojis, useUser, useUsers } from '../data/hooks';
+import { WelcomeSettings } from './Community';
 import { myUid } from '../data/session';
 import { PERMS, type Perm, type Role, type Server } from '../data/types';
 import { randomId } from '../lib/ids';
@@ -22,12 +23,14 @@ export function ServerSettings({ serverId, tab }: { serverId: string; tab?: stri
   const myMember = useMember(serverId, myUid());
   const perms = permsFor(server, myMember);
   const isOwner = server?.ownerId === myUid();
+  const channels = useChannels(myMember ? serverId : null);
   const [active, setActive] = useState(tab ?? (perms.has('manageServer') ? 'overview' : 'members'));
   if (!server) return null;
   const nav = [
     ...(perms.has('manageServer') ? [{ id: 'overview', label: t('ss.overview'), group: server.name }] : []),
     ...(perms.has('admin') ? [{ id: 'roles', label: t('ss.roles'), group: server.name }] : []),
     ...(perms.has('manageServer') ? [{ id: 'emoji', label: t('ss.emoji'), group: server.name }] : []),
+    ...(perms.has('manageServer') ? [{ id: 'welcome', label: t('wl.settings'), group: server.name }] : []),
     { id: 'members', label: t('ss.members'), group: server.name },
     ...(perms.has('ban') ? [{ id: 'bans', label: t('ss.bans'), group: server.name }] : []),
     ...(isOwner ? [{ id: 'delete', label: t('ss.delete'), danger: true }] : []),
@@ -37,6 +40,7 @@ export function ServerSettings({ serverId, tab }: { serverId: string; tab?: stri
       {active === 'overview' ? <Overview server={server} /> : null}
       {active === 'roles' ? <Roles server={server} /> : null}
       {active === 'emoji' ? <Emojis server={server} /> : null}
+      {active === 'welcome' ? <WelcomeSettings server={server} channels={channels ?? []} /> : null}
       {active === 'members' ? <Members server={server} /> : null}
       {active === 'bans' ? <Bans server={server} /> : null}
       {active === 'delete' ? <DeleteServer server={server} /> : null}

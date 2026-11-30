@@ -1,4 +1,4 @@
-import { AtSign, Bookmark, ChevronDown, Coins, Hash, Megaphone, Plus, Settings, ShoppingBag, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { AtSign, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, GroupAvatar } from '../components/Avatar';
@@ -27,6 +27,7 @@ import { t as tr, useT } from '../lib/i18n';
 import { publicOrigin } from '../lib/native';
 import { navigate } from '../lib/router';
 import { VoiceChannelPeople } from './Call';
+import { EventsRow, WelcomeModal, wasWelcomed } from './Community';
 import { lastChannel, openOverlay, rememberChannel } from './state';
 
 // ---------- Home ----------
@@ -195,6 +196,11 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
   const inbox = useInbox() ?? [];
   const perms = permsFor(server, member);
   const canManage = perms.has('manageChannels');
+  // New members see the server's welcome screen once.
+  const [welcome, setWelcome] = useState(false);
+  useEffect(() => {
+    if (server?.welcome?.enabled && member && server.ownerId !== me && !wasWelcomed(serverId)) setWelcome(true);
+  }, [server?.welcome?.enabled, member, server?.ownerId, me, serverId]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(localStorage.getItem(`vexo:collapsed:${serverId}`) || '{}');
@@ -268,6 +274,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
       items.push({ label: t('sv.createChannel'), icon: <Plus size={16} />, onSelect: () => openOverlay({ kind: 'channel', serverId, categoryId: null }) });
       items.push({ label: t('sv.createCategory'), icon: <Plus size={16} />, onSelect: () => openOverlay({ kind: 'category', serverId }) });
     }
+    if (server.welcome?.enabled) items.push({ label: t('wl.show'), icon: <Sparkles size={16} />, onSelect: () => setWelcome(true) });
     items.push({ separator: true });
     items.push({ label: t('sv.nickname'), onSelect: () => openOverlay({ kind: 'nickname', serverId }) });
     items.push({ label: t('ch.markRead'), onSelect: () => markServerRead(serverId, (channels ?? []).map((c) => c.id)) });
@@ -359,6 +366,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
 
   return (
     <div className="side-server">
+      {welcome && server.welcome?.enabled && channels ? <WelcomeModal server={server} channels={channels} onClose={() => setWelcome(false)} /> : null}
       <div className="side-header">
         <button type="button" className="server-header-btn" onClick={headerMenu} aria-haspopup="menu">
           <span className="server-header-name">{server.name}</span>
@@ -366,6 +374,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
         </button>
       </div>
       <div className="side-body channels">
+        {channels ? <EventsRow server={server} channels={channels} canManage={perms.has('manageServer')} /> : null}
         {channels === undefined ? (
           <div className="side-skel">
             {[0, 1, 2, 3].map((i) => (
@@ -398,7 +407,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                   {shown.map((c) => {
                     const unread = isUnread(c, serverId, reads, me);
                     const mentions = inbox.filter((i) => i.serverId === serverId && i.channelId === c.id && i.at > (reads?.[`${serverId}:${c.id}`] ?? 0)).length;
-                    const Icon = c.type === 'announcement' ? Megaphone : c.type === 'voice' ? Volume2 : Hash;
+                    const Icon = c.type === 'announcement' ? Megaphone : c.type === 'voice' ? Volume2 : c.type === 'forum' ? MessagesSquare : Hash;
                     const voice = c.type === 'voice';
                     return (
                       <li key={c.id} className={['channel', c.id === channelId && 'is-active', unread && 'is-unread'].filter(Boolean).join(' ')} onContextMenu={(e) => channelMenu(e, c)}>

@@ -72,7 +72,7 @@ export function Shell({ route }: { route: Route }) {
       );
   } else if (route.name === 'server') {
     sidebar = <ServerSidebar serverId={route.serverId} channelId={route.channelId} />;
-    main = <ChannelView serverId={route.serverId} channelId={route.channelId} key={route.serverId} />;
+    main = <ChannelView serverId={route.serverId} channelId={route.channelId} threadId={route.threadId} key={route.serverId} />;
   } else if (route.name === 'discover') {
     sidebar = <HomeSidebar />;
     main = <Discover />;

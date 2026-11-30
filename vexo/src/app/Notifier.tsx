@@ -112,7 +112,7 @@ export function Notifier() {
     for (const i of inbox) {
       if (seenInbox.current.has(i.id)) continue;
       seenInbox.current.add(i.id);
-      const url = `/channels/${i.serverId}/${i.channelId}`;
+      const url = `/channels/${i.serverId}/${i.channelId}${i.threadId ? `/t/${i.threadId}` : ''}`;
       if (viewing(url)) continue;
       nameOf(i.authorId).then((who) => notify(who, i.snippet || t('nav.inbox'), url));
     }

@@ -334,7 +334,7 @@ const CALL_TEXT = {
 };
 
 // ---------- the request ----------
-const PATH = /^(?:dms\/([A-Za-z0-9_-]{1,128})|servers\/([A-Za-z0-9_-]{1,128})\/channels\/([A-Za-z0-9_-]{1,128}))\/messages\/([A-Za-z0-9_-]{1,128})$/;
+const PATH = /^(?:dms\/([A-Za-z0-9_-]{1,128})|servers\/([A-Za-z0-9_-]{1,128})\/(channels|threads)\/([A-Za-z0-9_-]{1,128}))\/messages\/([A-Za-z0-9_-]{1,128})$/;
 
 async function notify(req, env) {
   const auth = req.headers.get('Authorization') || '';
@@ -348,7 +348,8 @@ async function notify(req, env) {
   const m = PATH.exec(path);
   if (!m) throw new HttpError(400, 'bad-path');
   if (!firstTime(path)) return { sent: 0, reason: 'already-sent' };
-  const [, dmId, sid, cid, mid] = m;
+  const [, dmId, sid, kind, cid, mid] = m;
+  const isThread = kind === 'threads';
 
   const fs = firestore(env, await accessToken(env));
   const msg = await fs.get(path);
@@ -377,15 +378,16 @@ async function notify(req, env) {
       .filter((x) => typeof x === 'string' && x && x !== uid)
       .slice(0, 20);
     if (!candidates.length) return { sent: 0, reason: 'nobody-to-notify' };
-    const docs = await fs.getAll([`servers/${sid}`, `servers/${sid}/channels/${cid}`, `users/${uid}`, ...candidates.map((r) => `users/${r}/inbox/${mid}`)]);
+    const docs = await fs.getAll([`servers/${sid}`, `servers/${sid}/${kind}/${cid}`, `users/${uid}`, ...candidates.map((r) => `users/${r}/inbox/${mid}`)]);
     // Only people the sender's app actually notified (an inbox entry, checked by the rules).
     recipients = candidates.filter((r) => docs[`users/${r}/inbox/${mid}`]?.authorId === uid);
     const snippet = docs[`users/${recipients[0]}/inbox/${mid}`]?.snippet || fallback;
-    const channel = docs[`servers/${sid}/channels/${cid}`]?.name || '';
+    const place = docs[`servers/${sid}/${kind}/${cid}`];
+    const where = isThread ? place?.name || '' : `#${place?.name || ''}`;
     const server = docs[`servers/${sid}`]?.name || '';
-    title = `${nameOf(docs[`users/${uid}`])} (#${channel}${server ? `, ${server}` : ''})`;
+    title = `${nameOf(docs[`users/${uid}`])} (${where}${server ? `, ${server}` : ''})`;
     text = plain(snippet) || fallback;
-    url = `/channels/${sid}/${cid}`;
+    url = isThread ? `/channels/${sid}/${place?.parentId || ''}/t/${cid}` : `/channels/${sid}/${cid}`;
   }
   if (!recipients.length) return { sent: 0, reason: 'nobody-to-notify' };
 

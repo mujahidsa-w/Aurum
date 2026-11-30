@@ -58,7 +58,7 @@ function InboxRow({ item, unread }: { item: InboxItem; unread: boolean }) {
   const open = () => {
     if (item.serverId) {
       markRead({ serverId: item.serverId, channelId: item.channelId });
-      navigate(`/channels/${item.serverId}/${item.channelId}?m=${item.messageId}`);
+      navigate(`/channels/${item.serverId}/${item.channelId}${item.threadId ? `/t/${item.threadId}` : ''}?m=${item.messageId}`);
     }
   };
   return (
@@ -128,7 +128,7 @@ function SavedRow({ item }: { item: SavedItem }) {
   const author = useUser(item.authorId);
   const server = useServer(item.serverId);
   const open = () =>
-    navigate(item.serverId ? `/channels/${item.serverId}/${item.channelId}?m=${item.id}` : `/channels/@me/${item.channelId}?m=${item.id}`);
+    navigate(item.url ? `${item.url}?m=${item.id}` : item.serverId ? `/channels/${item.serverId}/${item.channelId}?m=${item.id}` : `/channels/@me/${item.channelId}?m=${item.id}`);
   return (
     <li className="inbox-row">
       <button type="button" className="inbox-main" onClick={open}>

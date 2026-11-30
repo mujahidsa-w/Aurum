@@ -46,6 +46,7 @@ export interface Server {
   permRoles: Partial<Record<Perm, string[]>>;
   categories: Category[];
   memberCount: number;
+  welcome: Welcome | null;
 }
 
 export interface Member {
@@ -56,7 +57,7 @@ export interface Member {
   joinedAt: number;
 }
 
-export type ChannelType = 'text' | 'announcement' | 'voice';
+export type ChannelType = 'text' | 'announcement' | 'voice' | 'forum';
 
 export interface Channel {
   id: string;
@@ -67,6 +68,40 @@ export interface Channel {
   position: number;
   lastMessageAt: number;
   lastMessageBy: string;
+  /** Forum channels: the tags posts can carry. */
+  tags: string[];
+}
+/** A side conversation under a message, or a post in a forum channel. */
+export interface Thread {
+  id: string;
+  name: string;
+  parentId: string;
+  messageId: string | null;
+  createdBy: string;
+  createdAt: number;
+  lastMessageAt: number;
+  lastMessageBy: string;
+  count: number;
+  archived: boolean;
+  forum: boolean;
+  snippet: string;
+  tags: string[];
+}
+export interface ServerEvent {
+  id: string;
+  name: string;
+  description: string;
+  startAt: number;
+  endAt: number;
+  channelId: string | null;
+  place: string;
+  createdBy: string;
+  interested: string[];
+}
+export interface Welcome {
+  enabled: boolean;
+  description: string;
+  channels: { id: string; emoji: string; text: string }[];
 }
 
 export interface Attachment {
@@ -132,6 +167,7 @@ export interface Message {
 export interface Bookmark {
   id: string; // message id
   basePath: string;
+  url: string;
   serverId: string | null;
   channelId: string;
   authorId: string;
@@ -178,6 +214,7 @@ export interface InboxItem {
   messageId: string;
   snippet: string;
   at: number;
+  threadId: string | null;
 }
 
 export interface Ban {
@@ -189,10 +226,12 @@ export interface Ban {
 
 /** Where a conversation's messages live. */
 export interface ChatTarget {
-  kind: 'channel' | 'dm';
+  kind: 'channel' | 'dm' | 'thread';
   serverId: string | null;
-  channelId: string; // channel id or dm id
+  channelId: string; // channel id, dm id or thread id
   basePath: string; // collection path that holds `messages` and `typing`
+  /** Threads: the channel they belong to. */
+  parentId?: string;
 }
 
 export function channelTarget(serverId: string, channelId: string): ChatTarget {
@@ -200,4 +239,13 @@ export function channelTarget(serverId: string, channelId: string): ChatTarget {
 }
 export function dmTarget(dmId: string): ChatTarget {
   return { kind: 'dm', serverId: null, channelId: dmId, basePath: `dms/${dmId}` };
+}
+export function threadTarget(serverId: string, threadId: string, parentId: string): ChatTarget {
+  return { kind: 'thread', serverId, channelId: threadId, basePath: `servers/${serverId}/threads/${threadId}`, parentId };
+}
+/** Where a conversation lives in the app. */
+export function targetUrl(t: ChatTarget) {
+  if (t.kind === 'dm') return `/channels/@me/${t.channelId}`;
+  if (t.kind === 'thread') return `/channels/${t.serverId}/${t.parentId}/t/${t.channelId}`;
+  return `/channels/${t.serverId}/${t.channelId}`;
 }

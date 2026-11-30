@@ -1,6 +1,6 @@
 import type { DocumentData } from 'firebase/firestore';
 import { toMillis } from '../lib/time';
-import type { Ban, Bookmark, Channel, DmChannel, InboxItem, Member, Message, Relationship, Reminder, Server, ServerEmoji, UserProfile } from './types';
+import type { Ban, Bookmark, Channel, DmChannel, InboxItem, Member, Message, Relationship, Reminder, Server, ServerEmoji, ServerEvent, Thread, UserProfile } from './types';
 
 const s = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 
@@ -41,6 +41,18 @@ export function toServer(id: string, d: DocumentData): Server {
     permRoles: d.permRoles && typeof d.permRoles === 'object' ? d.permRoles : {},
     categories: Array.isArray(d.categories) ? d.categories : [],
     memberCount: typeof d.memberCount === 'number' ? d.memberCount : 1,
+    welcome:
+      d.welcome && typeof d.welcome === 'object'
+        ? {
+            enabled: d.welcome.enabled === true,
+            description: s(d.welcome.description),
+            channels: Array.isArray(d.welcome.channels)
+              ? d.welcome.channels
+                  .filter((c: { id?: unknown }) => c && typeof c.id === 'string')
+                  .map((c: { id: string; emoji?: unknown; text?: unknown }) => ({ id: c.id, emoji: s(c.emoji), text: s(c.text) }))
+              : [],
+          }
+        : null,
   };
 }
 
@@ -58,12 +70,46 @@ export function toChannel(id: string, d: DocumentData): Channel {
   return {
     id,
     name: s(d.name, 'channel'),
-    type: d.type === 'announcement' || d.type === 'voice' ? d.type : 'text',
+    type: d.type === 'announcement' || d.type === 'voice' || d.type === 'forum' ? d.type : 'text',
     topic: s(d.topic),
     categoryId: typeof d.categoryId === 'string' ? d.categoryId : null,
     position: typeof d.position === 'number' ? d.position : 0,
     lastMessageAt: toMillis(d.lastMessageAt),
     lastMessageBy: s(d.lastMessageBy),
+    tags: Array.isArray(d.tags) ? d.tags.filter((x: unknown): x is string => typeof x === 'string') : [],
+  };
+}
+
+export function toThread(id: string, d: DocumentData): Thread {
+  return {
+    id,
+    name: s(d.name, 'thread'),
+    parentId: s(d.parentId),
+    messageId: typeof d.messageId === 'string' ? d.messageId : null,
+    createdBy: s(d.createdBy),
+    createdAt: toMillis(d.createdAt),
+    lastMessageAt: toMillis(d.lastMessageAt) || toMillis(d.createdAt),
+    lastMessageBy: s(d.lastMessageBy),
+    count: typeof d.count === 'number' ? d.count : 0,
+    archived: d.archived === true,
+    forum: d.forum === true,
+    snippet: s(d.snippet),
+    tags: Array.isArray(d.tags) ? d.tags.filter((x: unknown): x is string => typeof x === 'string') : [],
+  };
+}
+
+export function toEvent(id: string, d: DocumentData): ServerEvent {
+  const startAt = toMillis(d.startAt);
+  return {
+    id,
+    name: s(d.name, 'Event'),
+    description: s(d.description),
+    startAt,
+    endAt: toMillis(d.endAt) || startAt + 2 * 3600000,
+    channelId: typeof d.channelId === 'string' && d.channelId ? d.channelId : null,
+    place: s(d.place),
+    createdBy: s(d.createdBy),
+    interested: Array.isArray(d.interested) ? d.interested : [],
   };
 }
 
@@ -104,6 +150,7 @@ export function toBookmark(id: string, d: DocumentData): Bookmark {
   return {
     id,
     basePath: s(d.basePath),
+    url: s(d.url),
     serverId: typeof d.serverId === 'string' ? d.serverId : null,
     channelId: s(d.channelId),
     authorId: s(d.authorId),
@@ -146,6 +193,7 @@ export function toInbox(id: string, d: DocumentData): InboxItem {
     messageId: s(d.messageId),
     snippet: s(d.snippet),
     at: toMillis(d.at),
+    threadId: typeof d.threadId === 'string' ? d.threadId : null,
   };
 }
 

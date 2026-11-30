@@ -2,8 +2,8 @@ import { collection, limit, limitToLast, orderBy, query, where } from 'firebase/
 import { useMemo } from 'react';
 import { db } from '../firebase';
 import { useLiveDoc, useLiveDocs, useLiveQueries, useLiveQuery } from './live';
-import { toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toServerEmoji, toUser } from './models';
-import { myUid, session } from './session';
+import { toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toServerEmoji, toUser, toThread, toEvent } from './models';
+import { myUid, now$, session } from './session';
 import type { Channel, ChatTarget, Member, Perm, Server, UserProfile } from './types';
 
 export const useUser = (uid: string | null | undefined) => useLiveDoc(uid ? `users/${uid}` : null, toUser);
@@ -207,4 +207,18 @@ export function usePollVotes(basePath: string, mid: string) {
     uid: id,
     choices: Array.isArray(d.choices) ? (d.choices as unknown[]).filter((x): x is string => typeof x === 'string') : [],
   }));
+}
+
+/** Threads and forum posts of a channel, most recent activity first. */
+export function useThreads(sid: string | null | undefined, parentId: string | null | undefined) {
+  const list = useLiveQuery(sid && parentId ? `threads:${sid}:${parentId}` : null, () => query(collection(db, 'servers', sid!, 'threads'), where('parentId', '==', parentId)), toThread);
+  return useMemo(() => (list ? [...list].sort((a, b) => b.lastMessageAt - a.lastMessageAt) : undefined), [list]);
+}
+export const useThread = (sid: string | null | undefined, tid: string | null | undefined) => useLiveDoc(sid && tid ? `servers/${sid}/threads/${tid}` : null, toThread);
+
+/** A server's events, soonest first, without the ones that are over. */
+export function useEvents(sid: string | null | undefined) {
+  const list = useLiveQuery(sid ? `events:${sid}` : null, () => query(collection(db, 'servers', sid!, 'events')), toEvent);
+  const now = now$.use();
+  return useMemo(() => (list ? list.filter((e) => e.endAt > now).sort((a, b) => a.startAt - b.startAt) : undefined), [list, now]);
 }

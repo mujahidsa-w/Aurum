@@ -4,7 +4,7 @@ import { Avatar } from '../components/Avatar';
 import { BadgeIcon } from '../components/Cosmetics';
 import { confirmDialog, Modal, openMenu, openPopover, closePopover, Tip, toastError, useAutoResize, isTouch, type MenuItem } from '../components/ui';
 import { deleteMessage, editMessage, loadFile, toggleReaction } from '../data/api';
-import type { Attachment, ChatTarget, Member, Message, ServerEmoji, UserProfile } from '../data/types';
+import type { Attachment, ChatTarget, Member, Message, ServerEmoji, Thread, UserProfile } from '../data/types';
 import { isEmojiOnly, QUICK_REACTIONS, replaceShortcodes } from '../lib/emoji';
 import { formatBytes } from '../lib/image';
 import { t, useT } from '../lib/i18n';
@@ -14,6 +14,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { messageMenuItems, openMessageSheet } from './MessageSheet';
 import { prefs } from '../lib/prefs';
 import { ProfileCard } from './Profile';
+import { ThreadChip } from './Community';
 import { EmojiGlyph, firstLink, GifView, LinkPreview, PollCard, StickerView, VoicePlayer, YouTubeEmbed, youTubeId } from './RichMessage';
 
 export interface MsgEnv {
@@ -34,6 +35,9 @@ export interface MsgEnv {
   where: string;
   /** The server's own emoji, for reactions. */
   emojis: ServerEmoji[];
+  /** Threads started from messages here. */
+  threadOf?: (mid: string) => Thread | undefined;
+  onThread?: (m: Message) => void;
 }
 
 function FileImage({ a, onOpen }: { a: Attachment; onOpen: (src: string) => void }) {
@@ -409,6 +413,7 @@ function MessageImpl({
         {msg.poll ? <PollCard msg={msg} target={env.target} me={env.me} /> : null}
         {yt ? <YouTubeEmbed id={yt} /> : null}
         {link ? <LinkPreview url={link} /> : null}
+        {env.threadOf?.(msg.id) ? <ThreadChip thread={env.threadOf(msg.id)!} onOpen={() => env.onThread?.(msg)} nameOf={env.nameOf} /> : null}
         {reactions.length ? (
           <div className="reactions">
             {reactions.map(([emo, users]) => (

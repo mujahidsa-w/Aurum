@@ -1,8 +1,10 @@
-import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, Pin, Search, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Pin, Search, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
 import { Button, closePopover, openPopover, Spinner, Tip } from '../components/ui';
-import { holdUnread, markRead } from '../data/api';
+import { createThread, holdUnread, markRead } from '../data/api';
+import { useLiveDoc } from '../data/live';
+import { toMessage } from '../data/models';
 import {
   channelKey,
   displayNameIn,
@@ -20,12 +22,14 @@ import {
   useRelationshipMap,
   useServer,
   useServerEmojis,
+  useThread,
+  useThreads,
   useTyping,
   useUser,
   useUsers,
 } from '../data/hooks';
 import { myUid, now$, presenceOf, useMe } from '../data/session';
-import { channelTarget, dmTarget, type ChatTarget, type Member, type Message, type Server, type UserProfile } from '../data/types';
+import { channelTarget, dmTarget, threadTarget, type Channel, type ChatTarget, type Member, type Message, type Server, type Thread, type UserProfile } from '../data/types';
 import { useT, t as tr } from '../lib/i18n';
 import { plainText, type MdContext } from '../lib/markdown';
 import { prefs, setPref } from '../lib/prefs';
@@ -37,6 +41,8 @@ import { Lightbox, MessageItem, type MsgEnv } from './Message';
 import { memberMenu, ProfileCard, showProfilePopover } from './Profile';
 import { useDmTitle } from './Sidebars';
 import { DmCallArea, DmCallButtons, VoiceChannelStage } from './Call';
+import { ForumView, ThreadsButton, ThreadTools, useMedia } from './Community';
+import { toastError } from '../components/ui';
 import { jump$, jumpTo, mobile$, openOverlay } from './state';
 
 const PAGE = 50;
@@ -50,7 +56,7 @@ interface Person {
 }
 
 // ---------- Channel ----------
-export function ChannelView({ serverId, channelId }: { serverId: string; channelId?: string }) {
+export function ChannelView({ serverId, channelId, threadId }: { serverId: string; channelId?: string; threadId?: string }) {
   const t = useT();
   const me = myUid();
   const server = useServer(serverId);
@@ -60,6 +66,8 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
   const users = useUsers((members ?? []).map((m) => m.uid));
   const channel = channels?.find((c) => c.id === channelId);
   const perms = permsFor(server, myMember);
+  const threads = useThreads(myMember && channel && channel.type !== 'voice' ? serverId : null, channel?.id);
+  const wide = useMedia('(min-width: 1100px)');
 
   if (server === null || myMember === null) {
     return (
@@ -85,25 +93,46 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
     const u = users[`users/${m.uid}`];
     return { uid: m.uid, user: u, member: m, name: displayNameIn(u, m) };
   });
+  const header = (icon: ReactNode, extra?: ReactNode) => (
+    <header className="chat-header">
+      <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
+        <MenuIcon size={22} />
+      </button>
+      <div className="chat-heading">
+        {icon}
+        <h1 className="chat-title">{channel.name}</h1>
+      </div>
+      {extra ? <div className="chat-tools">{extra}</div> : null}
+    </header>
+  );
   if (channel.type === 'voice') {
     return (
       <div className="chat is-voice">
-        <header className="chat-header">
-          <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
-            <MenuIcon size={22} />
-          </button>
-          <div className="chat-heading">
-            <Volume2 size={22} className="chat-title-icon" aria-hidden />
-            <h1 className="chat-title">{channel.name}</h1>
-          </div>
-        </header>
+        {header(<Volume2 size={22} className="chat-title-icon" aria-hidden />)}
         <VoiceChannelStage serverId={serverId} channelId={channel.id} title={`${channel.name} / ${server.name}`} />
       </div>
     );
   }
+  const thread = threadId ? (
+    <ThreadView key={threadId} server={server} channel={channel} threadId={threadId} people={people} canManage={perms.has('manageMessages')} channels={channels} />
+  ) : null;
+  if (channel.type === 'forum') return thread ?? <ForumView server={server} channel={channel} header={header(<MessagesSquare size={22} className="chat-title-icon" aria-hidden />)} />;
+
   const canPost = channel.type !== 'announcement' || perms.has('manageMessages');
   const target = channelTarget(serverId, channel.id);
-  return (
+  const openThread = async (m: Message) => {
+    const existing = threads?.find((x) => x.messageId === m.id);
+    if (existing) return navigate(`/channels/${serverId}/${channel.id}/t/${existing.id}`);
+    const nameOf = (uid: string) => people.find((p) => p.uid === uid)?.name ?? '…';
+    const text = plainText(m.content, nameOf);
+    try {
+      const id = await createThread(serverId, channel.id, text.slice(0, 60) || t('th.default'), m.id, text);
+      navigate(`/channels/${serverId}/${channel.id}/t/${id}`);
+    } catch (e) {
+      toastError(e);
+    }
+  };
+  const main = (
     <ChatPane
       key={channel.id}
       where={`${server.name} · #${channel.name}`}
@@ -116,6 +145,9 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
       canMentionEveryone={perms.has('manageMessages')}
       disabledReason={canPost ? null : t('ch.readOnly')}
       placeholder={t('msg.placeholder', { name: `#${channel.name}` })}
+      threads={threads}
+      onThread={openThread}
+      headerExtra={<ThreadsButton serverId={serverId} channelId={channel.id} threads={threads ?? []} />}
       title={
         <>
           {channel.type === 'announcement' ? <Megaphone size={22} className="chat-title-icon" aria-hidden /> : <Hash size={22} className="chat-title-icon" aria-hidden />}
@@ -139,7 +171,91 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
         </div>
       }
       side={(search) => (search ? null : <MemberList server={server} people={people} myMember={myMember ?? null} />)}
-      hasSide
+      hasSide={!thread}
+    />
+  );
+  if (!thread) return main;
+  // A thread opens beside its channel on wide screens, and on its own on phones.
+  return wide ? (
+    <div className="split-view">
+      {main}
+      <div className="split-thread">{thread}</div>
+    </div>
+  ) : (
+    thread
+  );
+}
+
+/** A thread or forum post: its own conversation. */
+function ThreadView({
+  server,
+  channel,
+  threadId,
+  people,
+  canManage,
+  channels,
+}: {
+  server: Server;
+  channel: Channel;
+  threadId: string;
+  people: Person[];
+  canManage: boolean;
+  channels: Channel[];
+}) {
+  const t = useT();
+  const thread = useThread(server.id, threadId);
+  const starter = useLiveDoc(thread?.messageId ? `servers/${server.id}/channels/${channel.id}/messages/${thread.messageId}` : null, toMessage);
+  const close = () => navigate(`/channels/${server.id}/${channel.id}`);
+  if (thread === null)
+    return (
+      <div className="main-empty">
+        <p>{t('th.gone')}</p>
+        <Button onClick={close}>{t('th.back')}</Button>
+      </div>
+    );
+  if (!thread) return <ChatSkeleton />;
+  const nameOf = (uid: string) => people.find((p) => p.uid === uid)?.name ?? '…';
+  return (
+    <ChatPane
+      key={threadId}
+      where={`${server.name} · ${thread.name}`}
+      target={threadTarget(server.id, threadId, channel.id)}
+      server={server}
+      people={people}
+      channels={channels.map((c) => ({ id: c.id, name: c.name }))}
+      canManage={canManage}
+      canPin={canManage}
+      canMentionEveryone={false}
+      disabledReason={thread.archived ? t('th.archivedNote') : null}
+      placeholder={t('msg.placeholder', { name: thread.name })}
+      isThread
+      title={
+        <>
+          <MessagesSquare size={20} className="chat-title-icon" aria-hidden />
+          <h1 className="chat-title">{thread.name}</h1>
+          <span className="chat-topic-sep" aria-hidden />
+          <p className="chat-topic">#{channel.name}</p>
+        </>
+      }
+      headerExtra={<ThreadTools serverId={server.id} thread={thread} canManage={canManage} onClose={close} />}
+      welcome={
+        <div className="chat-welcome thread-welcome">
+          <span className="chat-welcome-icon">
+            <MessagesSquare size={34} />
+          </span>
+          <h2 dir="auto">{thread.name}</h2>
+          {starter ? (
+            <blockquote className="thread-starter">
+              <strong>{nameOf(starter.authorId)}</strong>
+              <span dir="auto">{plainText(starter.content, nameOf) || '📎'}</span>
+            </blockquote>
+          ) : (
+            <p>{thread.forum ? t('th.postStart') : t('th.start')}</p>
+          )}
+        </div>
+      }
+      side={() => null}
+      hasSide={false}
     />
   );
 }
@@ -281,6 +397,10 @@ interface PaneProps {
   headerExtra?: ReactNode;
   /** Above the messages: a call, for example. */
   top?: ReactNode;
+  /** Threads started in this channel, and starting one from a message. */
+  threads?: Thread[];
+  onThread?: (m: Message) => void;
+  isThread?: boolean;
   welcome: ReactNode;
   side: (search: string) => ReactNode;
   hasSide: boolean;
@@ -379,6 +499,8 @@ function ChatPane(props: PaneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!messages?.length]);
 
+  const threadByMsg = useMemo(() => new Map((props.threads ?? []).filter((x) => x.messageId).map((x) => [x.messageId!, x])), [props.threads]);
+  const threadOf = useCallback((mid: string) => threadByMsg.get(mid), [threadByMsg]);
   const emojiList = useServerEmojis(server?.id ?? null);
   const emojis = useMemo(() => emojiList ?? [], [emojiList]);
   const emojiById = useMemo(() => new Map(emojis.map((e) => [e.id, e.data])), [emojis]);
@@ -422,8 +544,10 @@ function ChatPane(props: PaneProps) {
       serverId: server?.id ?? null,
       resolveOutgoing,
       emojis,
+      threadOf,
+      onThread: props.onThread,
     }),
-    [target, me, props.canManage, props.canPin, md, userOf, memberOf, nameOf, colorOf, onJump, server?.id, resolveOutgoing, bookmarks, props.where, emojis],
+    [target, me, props.canManage, props.canPin, md, userOf, memberOf, nameOf, colorOf, onJump, server?.id, resolveOutgoing, bookmarks, props.where, emojis, threadOf, props.onThread],
   );
 
   // Unread marker: the read position when the conversation was opened.
@@ -539,7 +663,7 @@ function ChatPane(props: PaneProps) {
 
   return (
     <div
-      className={['chat', sideOpen && 'has-side'].filter(Boolean).join(' ')}
+      className={['chat', sideOpen && 'has-side', props.isThread && 'is-thread'].filter(Boolean).join(' ')}
       onDragEnter={(e) => {
         if (e.dataTransfer.types.includes('Files') && !props.disabledReason) setDragging(true);
       }}
@@ -551,7 +675,7 @@ function ChatPane(props: PaneProps) {
         <div className="chat-heading">{props.title}</div>
         <div className="chat-tools">
           {props.headerExtra}
-          <PinsButton target={target} env={env} />
+          {!props.isThread ? <PinsButton target={target} env={env} /> : null}
           {props.hasSide ? (
             <Tip label={t('nav.members')}>
               <button
@@ -568,6 +692,8 @@ function ChatPane(props: PaneProps) {
               </button>
             </Tip>
           ) : null}
+          {!props.isThread ? (
+            <>
           <label className="chat-search">
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('msg.searchPlaceholder')} aria-label={t('msg.searchPlaceholder')} onKeyDown={(e) => e.key === 'Escape' && setSearch('')} />
             {search ? (
@@ -583,6 +709,8 @@ function ChatPane(props: PaneProps) {
               <AtSign size={20} />
             </button>
           </Tip>
+            </>
+          ) : null}
         </div>
       </header>
       {props.top}

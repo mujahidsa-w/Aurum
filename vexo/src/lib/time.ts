@@ -40,3 +40,15 @@ export function toMillis(v: unknown): number {
   if (typeof t.seconds === 'number') return t.seconds * 1000;
   return 0;
 }
+
+/** "5 minutes ago", "in 2 days". */
+export function formatRelative(ms: number, now = Date.now()) {
+  const diff = ms - now;
+  const abs = Math.abs(diff);
+  const rtf = new Intl.RelativeTimeFormat(loc(), { numeric: 'auto' });
+  if (abs < 60000) return rtf.format(Math.round(diff / 1000), 'second');
+  if (abs < 3600000) return rtf.format(Math.round(diff / 60000), 'minute');
+  if (abs < 86400000) return rtf.format(Math.round(diff / 3600000), 'hour');
+  if (abs < 30 * 86400000) return rtf.format(Math.round(diff / 86400000), 'day');
+  return formatDate(ms);
+}
