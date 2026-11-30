@@ -1,0 +1,50 @@
+const r = require('module').createRequire(require('path').join(__dirname, '../../package.json'));
+const { initializeApp } = r('firebase/app');
+const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = r('firebase/auth');
+const fs = r('firebase/firestore');
+const { getFirestore, connectFirestoreEmulator, doc, setDoc, updateDoc, getDocs, addDoc, collection, query, where, serverTimestamp, setLogLevel } = fs;
+setLogLevel('silent');
+const tag = Date.now().toString(36).slice(-5);
+async function user(name) {
+  const app = initializeApp({ apiKey: 'x', projectId: 'vexo-3d60f' }, name + tag);
+  const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const db = getFirestore(app); connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  const { user } = await createUserWithEmailAndPassword(auth, `${name}${tag}@t.dev`, 'secret123');
+  return { uid: user.uid, db };
+}
+let pass = 0, bad = 0;
+const expect = async (label, ok, fn) => { let r = true, m = ''; try { await fn(); } catch (e) { r = false; m = e.code || e.message; } if (r === ok) { pass++; console.log('ok  ', label); } else { bad++; console.log('BAD ', label, ok ? 'should pass' : 'should be refused', m); } };
+(async () => {
+  const A = await user('a'), B = await user('b'), X = await user('x');
+  const id = [A.uid, B.uid].sort().join('_');
+  await setDoc(doc(A.db, 'dms', id), { type: 'dm', members: [A.uid, B.uid].sort(), name: '', icon: null, ownerId: A.uid, createdAt: serverTimestamp(), lastMessageAt: serverTimestamp(), lastMessageBy: '' });
+  const peer = (uid) => ({ uid, session: 's1', joinedAt: serverTimestamp(), at: serverTimestamp(), muted: false, deafened: false, video: false, screen: false });
+  await expect('member joins the DM call', true, () => setDoc(doc(A.db, 'dms', id, 'peers', A.uid), peer(A.uid)));
+  await expect('outsider joins the DM call', false, () => setDoc(doc(X.db, 'dms', id, 'peers', X.uid), peer(X.uid)));
+  await expect('member writes someone else as present', false, () => setDoc(doc(A.db, 'dms', id, 'peers', B.uid), peer(B.uid)));
+  await expect('extra fields in presence', false, () => setDoc(doc(A.db, 'dms', id, 'peers', A.uid), { ...peer(A.uid), admin: true }));
+  await expect('ring the DM', true, () => updateDoc(doc(A.db, 'dms', id), { call: { by: A.uid, at: serverTimestamp(), video: false } }));
+  await expect('ring pretending to be the other', false, () => updateDoc(doc(A.db, 'dms', id), { call: { by: B.uid, at: serverTimestamp(), video: false } }));
+  await expect('outsider rings', false, () => updateDoc(doc(X.db, 'dms', id), { call: { by: X.uid, at: serverTimestamp(), video: false } }));
+  await expect('other member ends the call', true, () => updateDoc(doc(B.db, 'dms', id), { call: null }));
+  const sig = (from, to) => ({ from, to, session: 's1', toSession: 's2', type: 'description', payload: '{}', seq: 1, at: serverTimestamp() });
+  await expect('send a handshake to the other', true, () => addDoc(collection(A.db, 'dms', id, 'signals'), sig(A.uid, B.uid)));
+  await expect('send a handshake as someone else', false, () => addDoc(collection(A.db, 'dms', id, 'signals'), sig(B.uid, A.uid)));
+  await expect('read handshakes meant for me', true, () => getDocs(query(collection(B.db, 'dms', id, 'signals'), where('to', '==', B.uid))));
+  await expect("read others' handshakes", false, () => getDocs(collection(B.db, 'dms', id, 'signals')));
+  await expect('outsider reads handshakes', false, () => getDocs(query(collection(X.db, 'dms', id, 'signals'), where('to', '==', X.uid))));
+  // voice channels
+  const sref = doc(collection(A.db, 'servers'));
+  const b = fs.writeBatch(A.db);
+  b.set(sref, { name: 'S', icon: null, ownerId: A.uid, description: '', public: false, createdAt: serverTimestamp(), roles: {}, permRoles: {}, categories: [], memberCount: 1 });
+  b.set(doc(A.db, 'servers', sref.id, 'members', A.uid), { uid: A.uid, roles: [], nick: '', joinedAt: serverTimestamp(), via: 'owner' });
+  await b.commit();
+  await setDoc(doc(A.db, 'servers', sref.id, 'channels', 'v'), { name: 'v', type: 'voice', topic: '', categoryId: null, position: 0 });
+  await setDoc(doc(A.db, 'servers', sref.id, 'channels', 't'), { name: 't', type: 'text', topic: '', categoryId: null, position: 1 });
+  await expect('member joins a voice channel', true, () => setDoc(doc(A.db, 'servers', sref.id, 'channels', 'v', 'peers', A.uid), peer(A.uid)));
+  await expect('join a text channel as voice', false, () => setDoc(doc(A.db, 'servers', sref.id, 'channels', 't', 'peers', A.uid), peer(A.uid)));
+  await expect('non-member joins the voice channel', false, () => setDoc(doc(X.db, 'servers', sref.id, 'channels', 'v', 'peers', X.uid), peer(X.uid)));
+  await expect('non-member lists who is in voice', false, () => getDocs(collection(X.db, 'servers', sref.id, 'channels', 'v', 'peers')));
+  console.log(`${pass} ok, ${bad} wrong`);
+  process.exit(0);
+})();

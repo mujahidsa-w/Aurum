@@ -70,7 +70,7 @@ export function toChannel(id: string, d: DocumentData): Channel {
   return {
     id,
     name: s(d.name, 'channel'),
-    type: d.type === 'announcement' ? 'announcement' : 'text',
+    type: d.type === 'announcement' || d.type === 'voice' ? d.type : 'text',
     topic: s(d.topic),
     categoryId: typeof d.categoryId === 'string' ? d.categoryId : null,
     position: typeof d.position === 'number' ? d.position : 0,
@@ -126,6 +126,7 @@ export function toDm(id: string, d: DocumentData): DmChannel {
     lastMessageAt: toMillis(d.lastMessageAt) || toMillis(d.createdAt),
     lastMessageBy: s(d.lastMessageBy),
     lastSnippet: s(d.lastSnippet),
+    call: d.call && typeof d.call.by === 'string' ? { by: d.call.by, at: toMillis(d.call.at) || Date.now(), video: d.call.video === true } : null,
   };
 }
 

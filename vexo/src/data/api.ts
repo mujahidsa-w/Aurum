@@ -81,6 +81,8 @@ export async function refreshVerified() {
   return !!auth.currentUser?.emailVerified;
 }
 export async function logout() {
+  const { leaveRoom } = await import('../lib/call');
+  await leaveRoom();
   // This phone or browser should stop getting the account's notifications.
   await forgetDevice();
   await signOut(auth);

@@ -43,6 +43,21 @@ service cloud.firestore {
         && d.mentions is list && d.mentions.size() <= 50
         && d.kind in ['default', 'join'];
     }
+    // Voice rooms: who is connected (peers) and the WebRTC handshake between two of them (signals).
+    function peerOk(uid) {
+      let d = request.resource.data;
+      return uid == me() && d.uid == me()
+        && d.keys().hasOnly(['uid', 'session', 'joinedAt', 'at', 'muted', 'deafened', 'video', 'screen'])
+        && str(d.session, 40) && d.at == request.time
+        && d.muted is bool && d.deafened is bool && d.video is bool && d.screen is bool;
+    }
+    function signalOk() {
+      let d = request.resource.data;
+      return d.from == me() && d.to is string && d.to != me()
+        && str(d.session, 40) && str(d.toSession, 40)
+        && d.type in ['description', 'candidate'] && str(d.payload, 30000) && d.seq is int;
+    }
+
     function authorEdit() {
       return resource.data.authorId == me()
         && onlyChanged(['content', 'editedAt', 'mentions', 'mentionsEveryone'])
@@ -193,7 +208,7 @@ service cloud.firestore {
       match /channels/{cid} {
         allow read: if isMember(sid);
         allow create: if signedIn()
-          && str(request.resource.data.name, 100) && request.resource.data.type in ['text', 'announcement']
+          && str(request.resource.data.name, 100) && request.resource.data.type in ['text', 'announcement', 'voice']
           && (
             // the owner, including the first channels written in the batch that creates the server
             getAfter(serverPath(sid)).data.ownerId == me()
@@ -221,6 +236,19 @@ service cloud.firestore {
         match /typing/{tid} {
           allow read: if isMember(sid);
           allow write: if isMember(sid) && tid == me();
+        }
+
+        match /peers/{uid} {
+          allow read: if isMember(sid);
+          allow create, update: if isMember(sid) && peerOk(uid)
+            && get(/databases/$(database)/documents/servers/$(sid)/channels/$(cid)).data.type == 'voice';
+          // Leave, or (with Manage messages) disconnect someone.
+          allow delete: if isMember(sid) && (uid == me() || can(sid, 'manageMessages'));
+        }
+        match /signals/{id} {
+          allow read: if isMember(sid) && resource.data.to == me();
+          allow create: if isMember(sid) && signalOk();
+          allow delete: if isMember(sid) && (resource.data.to == me() || resource.data.from == me());
         }
       }
     }
@@ -255,6 +283,10 @@ service cloud.firestore {
         (onlyChanged(['lastMessageAt', 'lastMessageBy', 'lastSnippet']) && request.resource.data.lastMessageBy == me()
           && (!('lastSnippet' in request.resource.data) || str(request.resource.data.lastSnippet, 200)))
         || (resource.data.type == 'group' && onlyChanged(['name', 'icon']) && str(request.resource.data.name, 100))
+        // Start a call (ring), or end one.
+        || (onlyChanged(['call']) && (request.resource.data.call == null
+            || (request.resource.data.call.keys().hasOnly(['by', 'at', 'video']) && request.resource.data.call.by == me()
+                && request.resource.data.call.at == request.time && request.resource.data.call.video is bool && notBlockedIn(dmId))))
         || (resource.data.type == 'group' && onlyChanged(['members'])
             && request.resource.data.members.size() <= 10
             && (request.resource.data.members.toSet().hasAll(resource.data.members)
@@ -268,6 +300,17 @@ service cloud.firestore {
         allow create: if inDm(dmId) && notBlockedIn(dmId) && validNewMessage();
         allow update: if inDm(dmId) && (authorEdit() || onlyChanged(['reactions']) || onlyChanged(['pinned']));
         allow delete: if inDm(dmId) && resource.data.authorId == me();
+      }
+
+      match /peers/{uid} {
+        allow read: if inDm(dmId);
+        allow create, update: if inDm(dmId) && peerOk(uid);
+        allow delete: if inDm(dmId) && uid == me();
+      }
+      match /signals/{id} {
+        allow read: if inDm(dmId) && resource.data.to == me();
+        allow create: if inDm(dmId) && signalOk();
+        allow delete: if inDm(dmId) && (resource.data.to == me() || resource.data.from == me());
       }
 
       match /typing/{tid} {

@@ -8,7 +8,8 @@
 //
 // One secret is needed: FIREBASE_SERVICE_ACCOUNT, the JSON key from
 // Firebase Console → Project settings → Service accounts → Generate new private key.
-// See README.md in this folder.
+// Optional: TURN_KEY_ID and TURN_KEY_API_TOKEN (Cloudflare Realtime → TURN) give
+// calls a relay for strict mobile networks. See README.md in this folder.
 
 const PROJECT = 'vexo-3d60f';
 const ROOT = `projects/${PROJECT}/databases/(default)/documents`;
@@ -39,6 +40,13 @@ export default {
     const { pathname } = new URL(req.url);
     if (req.method === 'GET' && pathname === '/') {
       return json({ service: 'vexo-push', ready: !!env.FIREBASE_SERVICE_ACCOUNT || env.EMULATOR === '1' });
+    }
+    if (req.method === 'GET' && pathname === '/turn') {
+      try {
+        return json(await turn(req, env));
+      } catch (e) {
+        return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
+      }
     }
     if (req.method !== 'POST' || pathname !== '/notify') return json({ error: 'not-found' }, 404);
     try {
@@ -218,6 +226,27 @@ export function plain(text) {
 }
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+// ---------- relay servers for calls (optional) ----------
+async function turn(req, env) {
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'sign-in-required');
+  await verifyIdToken(auth.slice(7), env);
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return { iceServers: [] };
+  const base = `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials`;
+  const init = { method: 'POST', headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }) };
+  let res = await fetch(`${base}/generate-ice-servers`, init);
+  if (res.status === 404) res = await fetch(`${base}/generate`, init);
+  if (!res.ok) return { iceServers: [] };
+  const body = await res.json();
+  const list = Array.isArray(body.iceServers) ? body.iceServers : body.iceServers ? [body.iceServers] : [];
+  return { iceServers: list.filter((s) => s && s.urls) };
+}
+
+const CALL_TEXT = {
+  en: { voice: 'Incoming voice call', video: 'Incoming video call' },
+  ar: { voice: 'مكالمة صوتية واردة', video: 'مكالمة فيديو واردة' },
+};
+
 // ---------- the request ----------
 const PATH = /^(?:dms\/([A-Za-z0-9_-]{1,128})|servers\/([A-Za-z0-9_-]{1,128})\/channels\/([A-Za-z0-9_-]{1,128}))\/messages\/([A-Za-z0-9_-]{1,128})$/;
 
@@ -228,6 +257,8 @@ async function notify(req, env) {
   if (!allowed(uid)) throw new HttpError(429, 'slow-down');
   const body = await req.json().catch(() => ({}));
   const path = String(body.path || '');
+  const call = /^dms\/([A-Za-z0-9_-]{1,128})\/call$/.exec(path);
+  if (call) return notifyCall(env, uid, call[1]);
   const m = PATH.exec(path);
   if (!m) throw new HttpError(400, 'bad-path');
   if (!firstTime(path)) return { sent: 0, reason: 'already-sent' };
@@ -272,6 +303,11 @@ async function notify(req, env) {
   }
   if (!recipients.length) return { sent: 0, reason: 'nobody-to-notify' };
 
+  return deliver(env, fs, recipients, () => ({ title, body: text }), url);
+}
+
+/** Send one notification to every phone and browser of these people. text(lang) gives the words. */
+async function deliver(env, fs, recipients, text, url) {
   const docs = await fs.getAll(recipients.flatMap((r) => [`users/${r}`, `pushTokens/${r}`]));
   const sends = [];
   for (const r of recipients) {
@@ -281,21 +317,22 @@ async function notify(req, env) {
       if (!d || typeof d.token !== 'string' || !d.token) continue;
       // A browser tab that is open on Vexo shows the message itself.
       if (d.platform === 'web' && d.active && Date.now() - (d.at || 0) < ACTIVE_MS) continue;
-      sends.push({ uid: r, deviceId, token: d.token, platform: d.platform });
+      sends.push({ uid: r, deviceId, token: d.token, platform: d.platform, lang: d.lang === 'ar' ? 'ar' : 'en' });
     }
   }
 
-  const payload = { title: clip(title, 120), body: clip(text, 240), url, tag: url };
   const fcm = `${env.FCM_URL || 'https://fcm.googleapis.com'}/v1/projects/${PROJECT}/messages:send`;
   const token = await accessToken(env);
   const results = await Promise.all(
     sends.slice(0, MAX_SENDS).map(async (s) => {
+      const t = text(s.lang);
+      const payload = { title: clip(t.title, 120), body: clip(t.body, 240), url, tag: t.tag || url };
       const message =
         s.platform === 'android'
           ? {
               token: s.token,
               notification: { title: payload.title, body: payload.body },
-              data: { url, tag: url },
+              data: { url, tag: payload.tag },
               android: {
                 priority: 'high',
                 ttl: '86400s',
@@ -331,4 +368,19 @@ async function notify(req, env) {
     failed: results.filter((r) => !r.ok).map((r) => r.code || 'error'),
     removed: [...dead.values()].flat().length,
   };
+}
+
+/** Someone started a call in a DM: ring the others' phones. */
+async function notifyCall(env, uid, dmId) {
+  const fs = firestore(env, await accessToken(env));
+  const docs = await fs.getAll([`dms/${dmId}`, `users/${uid}`]);
+  const dm = docs[`dms/${dmId}`];
+  if (!dm || !Array.isArray(dm.members) || !dm.members.includes(uid)) throw new HttpError(403, 'not-in-dm');
+  if (!dm.call || dm.call.by !== uid || !dm.call.at || Date.now() - dm.call.at > 60000) return { sent: 0, reason: 'no-call' };
+  if (!firstTime(`call:${dmId}:${dm.call.at}`)) return { sent: 0, reason: 'already-sent' };
+  const who = nameOf(docs[`users/${uid}`]);
+  const kind = dm.call.video ? 'video' : 'voice';
+  const recipients = dm.members.filter((x) => typeof x === 'string' && x !== uid).slice(0, 10);
+  const title = dm.type === 'group' ? dm.name || who : who;
+  return deliver(env, fs, recipients, (lang) => ({ title, body: (dm.type === 'group' ? `${who}: ` : '') + CALL_TEXT[lang][kind], tag: `call:${dmId}` }), `/channels/@me/${dmId}`);
 }

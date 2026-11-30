@@ -1,0 +1,169 @@
+// Tests for the push sender. Needs the Firebase emulators (auth + firestore):
+//   firebase emulators:start --only auth,firestore --project vexo-3d60f
+//   node push/test.mjs
+import http from 'node:http';
+import assert from 'node:assert/strict';
+
+const worker = await import('./worker.js');
+const realFetch = globalThis.fetch;
+const b64url = (buf) => Buffer.from(buf).toString('base64url');
+const enc = new TextEncoder();
+let pass = 0;
+const ok = (name) => {
+  pass++;
+  console.log('PASS', name);
+};
+const rsa = () => crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+
+// ---------- signatures ----------
+{
+  const kp = await rsa();
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey('pkcs8', kp.privateKey)).toString('base64');
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----\n`;
+  const sa = { project_id: 'vexo-3d60f', private_key_id: 'abc', private_key: pem, client_email: 'push@vexo-3d60f.iam.gserviceaccount.com' };
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), 'https://oauth2.googleapis.com/token');
+    const [h, p, s] = new URLSearchParams(init.body).get('assertion').split('.');
+    assert.ok(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', kp.publicKey, Buffer.from(s, 'base64url'), enc.encode(`${h}.${p}`)));
+    assert.match(JSON.parse(Buffer.from(p, 'base64url')).scope, /firebase\.messaging/);
+    return new Response(JSON.stringify({ access_token: 'ya29.test', expires_in: 3599 }));
+  };
+  assert.equal(await worker.accessToken({ FIREBASE_SERVICE_ACCOUNT: JSON.stringify(sa) }), 'ya29.test');
+  ok('service account token is signed and exchanged');
+
+  const gk = await rsa();
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', gk.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { headers: { 'cache-control': 'max-age=20000' } });
+  const now = Math.floor(Date.now() / 1000);
+  const sign = async (claims, kid = 'k1', key = gk.privateKey) => {
+    const u = `${b64url(JSON.stringify({ alg: 'RS256', kid }))}.${b64url(JSON.stringify(claims))}`;
+    return `${u}.${b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(u)))}`;
+  };
+  const good = { iss: 'https://securetoken.google.com/vexo-3d60f', aud: 'vexo-3d60f', sub: 'user1', iat: now - 10, exp: now + 3000 };
+  assert.equal(await worker.verifyIdToken(await sign(good), {}), 'user1');
+  const forged = (await sign(good)).split('.');
+  forged[1] = b64url(JSON.stringify({ ...good, sub: 'someone-else' }));
+  await assert.rejects(worker.verifyIdToken(forged.join('.'), {}), /bad-signature/);
+  await assert.rejects(worker.verifyIdToken(await sign({ ...good, aud: 'other' }), {}), /wrong-project/);
+  await assert.rejects(worker.verifyIdToken(await sign({ ...good, exp: now - 5 }), {}), /expired/);
+  await assert.rejects(worker.verifyIdToken(await sign(good, 'k1', kp.privateKey), {}), /bad-signature/);
+  ok('ID tokens: valid accepted; forged, wrong project, expired and wrong signer rejected');
+  globalThis.fetch = realFetch;
+}
+assert.equal(worker.plain('hi **there** <@abc> ||secret|| [site](https://x.y)'), 'hi there @… ▒▒▒ site');
+ok('plain text snippet');
+
+// ---------- with the emulators ----------
+const FS = 'http://127.0.0.1:8080/v1/projects/vexo-3d60f/databases/(default)/documents';
+const toValue = (v) => {
+  if (v === null) return { nullValue: null };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toValue) } };
+  if (typeof v === 'object') return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toValue(x)])) } };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return { integerValue: String(v) };
+  return { stringValue: String(v) };
+};
+const put = async (path, data) => {
+  const r = await fetch(`${FS}/${path}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: toValue(data).mapValue.fields }) });
+  assert.ok(r.ok, `seed ${path}: ${await r.text()}`);
+};
+const get = async (path) => {
+  const r = await fetch(`${FS}/${path}`, { headers: { Authorization: 'Bearer owner' } });
+  return r.ok ? worker.fieldsOf((await r.json()).fields) : null;
+};
+const signUp = async (email) => {
+  const r = await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'secret123', returnSecureToken: true }) })).json();
+  return { uid: r.localId, token: r.idToken };
+};
+const sfx = Date.now().toString(36);
+const A = await signUp(`a${sfx}@t.dev`);
+const B = await signUp(`b${sfx}@t.dev`);
+const C = await signUp(`c${sfx}@t.dev`);
+const now = new Date();
+await put(`users/${A.uid}`, { displayName: 'Ali', username: 'ali' });
+await put(`users/${B.uid}`, { displayName: 'Bea', username: 'bea', status: 'online' });
+await put(`users/${C.uid}`, { displayName: 'Cy', username: 'cy', status: 'dnd' });
+const dm = `${A.uid}_${B.uid}`;
+await put(`dms/${dm}`, { members: [A.uid, B.uid], type: 'dm', lastMessageBy: A.uid, lastSnippet: 'hello @Bea' });
+await put(`dms/${dm}/messages/m1`, { authorId: A.uid, content: `hello <@${B.uid}>`, createdAt: now, kind: 'default' });
+await put(`dms/${dm}/messages/m3`, { authorId: A.uid, content: 'again', createdAt: now, kind: 'default' });
+await put(`dms/${dm}/messages/old`, { authorId: A.uid, content: 'old', createdAt: new Date(Date.now() - 600000), kind: 'default' });
+await put(`dms/${dm}/messages/sys`, { authorId: A.uid, content: '', createdAt: now, kind: 'pin' });
+await put(`pushTokens/${B.uid}`, {
+  d: {
+    dev1: { token: 'tokB-android', platform: 'android', lang: 'ar' },
+    dev2: { token: 'tokB-web-open', platform: 'web', active: true, at: now },
+    dev3: { token: 'tokB-web-gone', platform: 'web', active: false, at: now },
+  },
+});
+await put(`pushTokens/${C.uid}`, { d: { x: { token: 'tokC', platform: 'android' } } });
+await put('servers/S1', { name: 'Club' });
+await put('servers/S1/channels/c1', { name: 'general' });
+await put('servers/S1/channels/c1/messages/m2', { authorId: A.uid, content: `hey <@${B.uid}> <@${C.uid}> <@x>`, mentions: [B.uid, C.uid, 'x'], createdAt: now, kind: 'default', replyTo: null });
+await put(`users/${B.uid}/inbox/m2`, { authorId: A.uid, snippet: 'hey @Bea @Cy @x' });
+await put(`users/${C.uid}/inbox/m2`, { authorId: A.uid, snippet: 'hey @Bea @Cy @x' });
+
+const sent = [];
+const fcm = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const m = JSON.parse(body).message;
+    sent.push(m);
+    const gone = m.token === 'tokB-web-gone';
+    res.writeHead(gone ? 404 : 200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(gone ? { error: { code: 404, status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } } : { name: 'm/1' }));
+  });
+});
+await new Promise((r) => fcm.listen(9998, r));
+const env = { EMULATOR: '1', FIRESTORE_URL: 'http://127.0.0.1:8080', FCM_URL: 'http://127.0.0.1:9998' };
+const call = async (token, path) => {
+  const res = await worker.default.fetch(new Request('https://push.test/notify', { method: 'POST', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) }), env);
+  return { status: res.status, body: await res.json() };
+};
+
+let r = await call(A.token, `dms/${dm}/messages/m1`);
+assert.deepEqual(r.body, { sent: 1, failed: ['UNREGISTERED'], removed: 1 });
+const android = sent.find((s) => s.token === 'tokB-android');
+assert.equal(android.notification.title, 'Ali');
+assert.equal(android.notification.body, 'hello @Bea');
+assert.equal(android.data.url, `/channels/@me/${dm}`);
+assert.equal(android.android.notification.icon, 'ic_stat_vexo');
+assert.ok(!sent.some((s) => s.token === 'tokB-web-open'));
+assert.deepEqual(Object.keys((await get(`pushTokens/${B.uid}`)).d).sort(), ['dev1', 'dev2']);
+ok('DM: phone notified, open tab skipped, dead browser removed');
+assert.equal((await call(A.token, `dms/${dm}/messages/m1`)).body.reason, 'already-sent');
+assert.equal((await call(B.token, `dms/${dm}/messages/m3`)).status, 403);
+ok("no repeats, and no pushes for someone else's message");
+
+sent.length = 0;
+r = await call(A.token, 'servers/S1/channels/c1/messages/m2');
+assert.equal(r.body.sent, 1);
+assert.equal(sent[0].notification.title, 'Ali (#general, Club)');
+ok('server mention: only people with an inbox entry, Do Not Disturb respected');
+
+assert.equal((await call(A.token, `dms/${dm}/messages/old`)).body.reason, 'too-old');
+assert.equal((await call(A.token, `dms/${dm}/messages/sys`)).body.reason, 'system-message');
+assert.equal((await call(A.token, 'users/x/inbox/y')).status, 400);
+assert.equal((await call('', `dms/${dm}/messages/m3`)).status, 401);
+ok('old, system, bad path and signed-out requests refused');
+
+// incoming calls
+sent.length = 0;
+await put(`dms/${dm}`, { members: [A.uid, B.uid], type: 'dm', call: { by: A.uid, at: new Date(), video: true } });
+r = await call(A.token, `dms/${dm}/call`);
+assert.equal(r.body.sent, 1, JSON.stringify(r.body));
+assert.equal(sent[0].notification.title, 'Ali');
+assert.equal(sent[0].notification.body, 'مكالمة فيديو واردة', 'uses the phone language');
+assert.equal((await call(A.token, `dms/${dm}/call`)).body.reason, 'already-sent');
+assert.equal((await call(B.token, `dms/${dm}/call`)).body.reason, 'no-call');
+ok('incoming call: rings the other phone in its language, once, only for the caller');
+
+const turn = await worker.default.fetch(new Request('https://push.test/turn', { headers: { Authorization: `Bearer ${A.token}` } }), env);
+assert.deepEqual(await turn.json(), { iceServers: [] });
+assert.equal((await worker.default.fetch(new Request('https://push.test/turn'), env)).status, 401);
+ok('relay servers: signed-in only, empty until set up');
+
+fcm.close();
+console.log(`\n${pass} checks passed`);

@@ -2,6 +2,7 @@ import { deleteField, doc, getDoc, serverTimestamp, setDoc, updateDoc, type Time
 import { app, auth, db } from '../firebase';
 import { t } from './i18n';
 import { isAppActive, isNative, platform, setRunnerPush } from './native';
+import { prefs } from './prefs';
 import { createStore } from './store';
 
 /**
@@ -81,7 +82,7 @@ async function saveToken(next: string) {
   // Keep at most 10 devices: forget the ones not seen the longest.
   const rest = entries.filter(([k]) => !(k in patch)).sort((a, b) => (a[1]?.at?.toMillis?.() ?? 0) - (b[1]?.at?.toMillis?.() ?? 0));
   while (rest.length >= 9) patch[rest.shift()![0]] = deleteField();
-  patch[id] = { token: next, platform: isNative ? platform : 'web', active: visible(), at: serverTimestamp() };
+  patch[id] = { token: next, platform: isNative ? platform : 'web', lang: prefs.get().locale, active: visible(), at: serverTimestamp() };
   await setDoc(ref, { d: patch }, { merge: true });
   savedFor = key;
 }

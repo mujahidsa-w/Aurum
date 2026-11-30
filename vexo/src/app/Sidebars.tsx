@@ -1,8 +1,8 @@
-import { AtSign, Bookmark, ChevronDown, Coins, ShoppingBag, Target, Hash, Megaphone, Plus, Settings, UserPlus, Users, X } from 'lucide-react';
+import { AtSign, Bookmark, ChevronDown, Coins, Hash, Megaphone, Plus, Settings, ShoppingBag, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, GroupAvatar } from '../components/Avatar';
-import { confirmDialog, copyText, openMenu, Tip, toastError, type MenuItem } from '../components/ui';
+import { confirmDialog, copyText, openMenu, Tip, toast, toastError, type MenuItem } from '../components/ui';
 import { deleteChannel, forgetServer, leaveServer, markRead, markServerRead, reorderChannels, updateServer } from '../data/api';
 import {
   isDmUnread,
@@ -22,9 +22,11 @@ import { myUid, useMe } from '../data/session';
 import { MSG_GOAL, progress, REACT_GOAL, useWallet } from '../data/economy';
 import type { Channel, DmChannel } from '../data/types';
 import { db } from '../firebase';
+import { joinRoom, voiceRoom } from '../lib/call';
 import { t as tr, useT } from '../lib/i18n';
 import { publicOrigin } from '../lib/native';
 import { navigate } from '../lib/router';
+import { VoiceChannelPeople } from './Call';
 import { lastChannel, openOverlay, rememberChannel } from './state';
 
 // ---------- Home ----------
@@ -396,7 +398,8 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                   {shown.map((c) => {
                     const unread = isUnread(c, serverId, reads, me);
                     const mentions = inbox.filter((i) => i.serverId === serverId && i.channelId === c.id && i.at > (reads?.[`${serverId}:${c.id}`] ?? 0)).length;
-                    const Icon = c.type === 'announcement' ? Megaphone : Hash;
+                    const Icon = c.type === 'announcement' ? Megaphone : c.type === 'voice' ? Volume2 : Hash;
+                    const voice = c.type === 'voice';
                     return (
                       <li key={c.id} className={['channel', c.id === channelId && 'is-active', unread && 'is-unread'].filter(Boolean).join(' ')} onContextMenu={(e) => channelMenu(e, c)}>
                         <a
@@ -406,6 +409,8 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                           onClick={(e) => {
                             e.preventDefault();
                             navigate(`/channels/${serverId}/${c.id}`);
+                            // Voice channels connect on click, like walking into a room.
+                            if (voice && server) joinRoom(voiceRoom(serverId, c.id, `${c.name} / ${server.name}`)).then((err) => err && toast(t('call.unsupported'), 'error'));
                           }}
                         >
                           <Icon size={18} className="channel-icon" aria-hidden />
@@ -426,6 +431,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                             </Tip>
                           ) : null}
                         </span>
+                        {voice ? <VoiceChannelPeople basePath={`servers/${serverId}/channels/${c.id}`} /> : null}
                       </li>
                     );
                   })}

@@ -19,6 +19,7 @@ import { Overlays } from './Overlays';
 import { HomeSidebar, ServerSidebar } from './Sidebars';
 import { mobile$, openOverlay, overlay$ } from './state';
 import { Notifier } from './Notifier';
+import { CallAudio, IncomingCalls, VoiceBar } from './Call';
 
 export function Shell({ route }: { route: Route }) {
   const mobile = mobile$.use();
@@ -82,6 +83,7 @@ export function Shell({ route }: { route: Route }) {
       <ServerRail route={route} />
       <aside className="sidebar">
         <div className="sidebar-scroll">{sidebar}</div>
+        <VoiceBar />
         <UserPanel />
       </aside>
       <div className="main">
@@ -92,6 +94,8 @@ export function Shell({ route }: { route: Route }) {
       <button type="button" className="pane-scrim" aria-hidden tabIndex={-1} onClick={() => mobile$.set('main')} />
       <Overlays />
       <Notifier />
+      <IncomingCalls />
+      <CallAudio />
     </div>
   );
 }

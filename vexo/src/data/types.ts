@@ -56,7 +56,7 @@ export interface Member {
   joinedAt: number;
 }
 
-export type ChannelType = 'text' | 'announcement';
+export type ChannelType = 'text' | 'announcement' | 'voice';
 
 export interface Channel {
   id: string;
@@ -131,6 +131,8 @@ export interface DmChannel {
   lastMessageAt: number;
   lastMessageBy: string;
   lastSnippet: string;
+  /** A call that is ringing or going on in this DM. */
+  call: { by: string; at: number; video: boolean } | null;
 }
 
 export type RelationType = 'friend' | 'incoming' | 'outgoing' | 'blocked';

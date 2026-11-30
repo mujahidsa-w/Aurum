@@ -1,4 +1,4 @@
-import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, Pin, Search, UserPlus, Users, X } from 'lucide-react';
+import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, Pin, Search, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
 import { Button, closePopover, openPopover, Spinner, Tip } from '../components/ui';
@@ -35,6 +35,7 @@ import { Composer, type ComposerHandle } from './Composer';
 import { Lightbox, MessageItem, type MsgEnv } from './Message';
 import { memberMenu, ProfileCard, showProfilePopover } from './Profile';
 import { useDmTitle } from './Sidebars';
+import { DmCallArea, DmCallButtons, VoiceChannelStage } from './Call';
 import { jump$, jumpTo, mobile$, openOverlay } from './state';
 
 const PAGE = 50;
@@ -83,6 +84,22 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
     const u = users[`users/${m.uid}`];
     return { uid: m.uid, user: u, member: m, name: displayNameIn(u, m) };
   });
+  if (channel.type === 'voice') {
+    return (
+      <div className="chat is-voice">
+        <header className="chat-header">
+          <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
+            <MenuIcon size={22} />
+          </button>
+          <div className="chat-heading">
+            <Volume2 size={22} className="chat-title-icon" aria-hidden />
+            <h1 className="chat-title">{channel.name}</h1>
+          </div>
+        </header>
+        <VoiceChannelStage serverId={serverId} channelId={channel.id} title={`${channel.name} / ${server.name}`} />
+      </div>
+    );
+  }
   const canPost = channel.type !== 'announcement' || perms.has('manageMessages');
   const target = channelTarget(serverId, channel.id);
   return (
@@ -190,14 +207,18 @@ export function DmView({ dmId }: { dmId: string }) {
         </>
       }
       headerExtra={
-        dm.type === 'group' ? (
-          <Tip label={t('dm.newGroup')}>
-            <button type="button" className="icon-btn" aria-label={t('dm.newGroup')} onClick={() => openOverlay({ kind: 'newDm', addTo: dmId })}>
-              <UserPlus size={20} />
-            </button>
-          </Tip>
-        ) : null
+        <>
+          {!blocked ? <DmCallButtons dm={dm} title={name} /> : null}
+          {dm.type === 'group' ? (
+            <Tip label={t('dm.newGroup')}>
+              <button type="button" className="icon-btn" aria-label={t('dm.newGroup')} onClick={() => openOverlay({ kind: 'newDm', addTo: dmId })}>
+                <UserPlus size={20} />
+              </button>
+            </Tip>
+          ) : null}
+        </>
       }
+      top={<DmCallArea dm={dm} title={name} />}
       welcome={
         <div className="chat-welcome">
           {dm.type === 'dm' ? <Avatar user={other} size={80} /> : <GroupAvatar ids={dm.members} icon={dm.icon} name={name} size={80} />}
@@ -257,6 +278,8 @@ interface PaneProps {
   placeholder: string;
   title: ReactNode;
   headerExtra?: ReactNode;
+  /** Above the messages: a call, for example. */
+  top?: ReactNode;
   welcome: ReactNode;
   side: (search: string) => ReactNode;
   hasSide: boolean;
@@ -556,6 +579,7 @@ function ChatPane(props: PaneProps) {
           </Tip>
         </div>
       </header>
+      {props.top}
       <div className="chat-body">
         <section className="chat-main">
           <div className="messages" ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">

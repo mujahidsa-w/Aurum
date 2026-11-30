@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, Search, Sparkles, Users } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, Search, Sparkles, Users, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Avatar, GroupAvatar, ImagePick, ServerIcon } from '../components/Avatar';
 import { collection, query } from 'firebase/firestore';
@@ -294,6 +294,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
   const types: { id: ChannelType; label: string; sub: string; Icon: typeof Hash }[] = [
     { id: 'text', label: t('ch.text'), sub: t('ch.textSub'), Icon: Hash },
     { id: 'announcement', label: t('ch.announcement'), sub: t('ch.announcementSub'), Icon: Megaphone },
+    { id: 'voice', label: t('ch.voice'), sub: t('ch.voiceSub'), Icon: Volume2 },
   ];
   return (
     <Modal
@@ -342,7 +343,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
             </label>
           ))}
         </fieldset>
-        <Field label={t('ch.name')} value={name} onChange={(e) => setName(slugChannel(e.target.value) + (e.target.value.endsWith(' ') || e.target.value.endsWith('-') ? '-' : ''))} placeholder={t('ch.namePlaceholder')} lead={type === 'announcement' ? <Megaphone size={16} /> : <Hash size={16} />} maxLength={100} autoFocus />
+        <Field label={t('ch.name')} value={name} onChange={(e) => setName(slugChannel(e.target.value) + (e.target.value.endsWith(' ') || e.target.value.endsWith('-') ? '-' : ''))} placeholder={t('ch.namePlaceholder')} lead={type === 'announcement' ? <Megaphone size={16} /> : type === 'voice' ? <Volume2 size={16} /> : <Hash size={16} />} maxLength={100} autoFocus />
         <TextArea label={t('ch.topic')} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={t('ch.topicPlaceholder')} maxLength={1024} rows={2} />
         {server && server.categories.length ? (
           <div className="field">
@@ -586,7 +587,7 @@ function QuickSwitcher() {
     const out: SwitchItem[] = [];
     for (const s of servers) {
       out.push({ key: `s${s.server.id}`, label: s.server.name, icon: <ServerIcon name={s.server.name} icon={s.server.icon} id={s.server.id} size={24} />, go: () => navigate(`/channels/${s.server.id}`) });
-      for (const c of s.channels) out.push({ key: `c${c.id}`, label: c.name, sub: s.server.name, icon: c.type === 'announcement' ? <Megaphone size={18} /> : <Hash size={18} />, go: () => navigate(`/channels/${s.server.id}/${c.id}`) });
+      for (const c of s.channels) out.push({ key: `c${c.id}`, label: c.name, sub: s.server.name, icon: c.type === 'announcement' ? <Megaphone size={18} /> : c.type === 'voice' ? <Volume2 size={18} /> : <Hash size={18} />, go: () => navigate(`/channels/${s.server.id}/${c.id}`) });
     }
     for (const d of dms) {
       const others = d.members.filter((m) => m !== me);
