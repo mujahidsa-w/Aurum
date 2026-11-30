@@ -13,6 +13,41 @@ body,
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* No grey flash on tap: every control has its own pressed state. */
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* Taps fire at once (no double-tap-to-zoom wait), and holding a control doesn't select its label. */
+button,
+a,
+[role='button'],
+[role='tab'],
+[role='switch'],
+label {
+  touch-action: manipulation;
+}
+button,
+[role='button'],
+[role='tab'],
+[role='switch'] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Scrolling inside a list stops at its end instead of dragging the page behind it. */
+.messages,
+.sidebar-scroll,
+.side-body,
+.chat-side,
+.forum-body,
+.emoji-scroll,
+.thread-list,
+.stage-grid,
+.modal-body,
+.settings-content {
+  overscroll-behavior: contain;
 }
 
 body {

@@ -20,6 +20,7 @@ import { HomeSidebar, ServerSidebar } from './Sidebars';
 import { mobile$, openOverlay, overlay$ } from './state';
 import { Notifier } from './Notifier';
 import { CallAudio, IncomingCalls, VoiceBar } from './Call';
+import { useSwipePanes } from './useSwipePanes';
 
 export function Shell({ route }: { route: Route }) {
   const mobile = mobile$.use();
@@ -33,6 +34,8 @@ export function Shell({ route }: { route: Route }) {
     if (meId) syncPush();
   }, [meId]);
   const lastRoute = useRef('');
+  const shellRef = useRef<HTMLDivElement>(null);
+  useSwipePanes(shellRef);
 
   // On phones, navigating to a conversation shows it.
   const key = JSON.stringify(route);
@@ -79,7 +82,7 @@ export function Shell({ route }: { route: Route }) {
   }
 
   return (
-    <div className="shell" data-pane={mobile}>
+    <div className="shell" data-pane={mobile} ref={shellRef}>
       <ServerRail route={route} />
       <aside className="sidebar">
         <div className="sidebar-scroll">{sidebar}</div>

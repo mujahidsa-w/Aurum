@@ -12,6 +12,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { PollModal } from './RichMessage';
 import { canRecord, RecordingBar, useRecorder } from './VoiceRecorder';
 import { composerInsert$ } from './state';
+import { haptic } from '../lib/haptics';
 
 export interface ComposerHandle {
   addFiles: (files: File[]) => void;
@@ -202,6 +203,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   };
 
   const record = async () => {
+    haptic('press');
     try {
       const r = await recorder.start();
       if (!r) return;
@@ -220,6 +222,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
 
   const send = async () => {
     if (sending) return;
+    haptic('tap');
     const raw = replaceShortcodes(value.trim());
     if (!raw && files.length === 0) return;
     if (raw.length > 4000) {

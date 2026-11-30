@@ -174,3 +174,135 @@
     --t-slow: 0ms;
   }
 }
+
+/* Accent colours (Settings → Appearance). Dark and midnight share one set; light has its own. */
+:root[data-accent='ocean'] {
+  --accent: #4da3ff;
+  --accent-hi: #6fb5ff;
+  --accent-lo: #3a8ff0;
+  --accent-ink: #04121f;
+  --accent-text: #8cc4ff;
+  --accent-soft: rgba(77, 163, 255, 0.14);
+  --accent-faint: rgba(77, 163, 255, 0.075);
+  --mention-row: rgba(77, 163, 255, 0.085);
+  --mention-row-hover: rgba(77, 163, 255, 0.12);
+  --mention-pill: rgba(77, 163, 255, 0.17);
+  --mention-pill-text: #8cc4ff;
+}
+:root[data-theme='light'][data-accent='ocean'] {
+  --accent: #2f8bf0;
+  --accent-hi: #4da3ff;
+  --accent-lo: #1f78dc;
+  --accent-ink: #ffffff;
+  --accent-text: #1565c0;
+  --accent-soft: rgba(47, 139, 240, 0.15);
+  --accent-faint: rgba(47, 139, 240, 0.08);
+  --mention-row: rgba(47, 139, 240, 0.09);
+  --mention-row-hover: rgba(47, 139, 240, 0.13);
+  --mention-pill: rgba(47, 139, 240, 0.16);
+  --mention-pill-text: #1565c0;
+}
+:root[data-accent='mint'] {
+  --accent: #3fcf8e;
+  --accent-hi: #5fdca2;
+  --accent-lo: #2fba7b;
+  --accent-ink: #03170d;
+  --accent-text: #7fe3b4;
+  --accent-soft: rgba(63, 207, 142, 0.14);
+  --accent-faint: rgba(63, 207, 142, 0.075);
+  --mention-row: rgba(63, 207, 142, 0.085);
+  --mention-row-hover: rgba(63, 207, 142, 0.12);
+  --mention-pill: rgba(63, 207, 142, 0.17);
+  --mention-pill-text: #7fe3b4;
+}
+:root[data-theme='light'][data-accent='mint'] {
+  --accent: #1fae6f;
+  --accent-hi: #3fcf8e;
+  --accent-lo: #179560;
+  --accent-ink: #ffffff;
+  --accent-text: #137a4c;
+  --accent-soft: rgba(31, 174, 111, 0.15);
+  --accent-faint: rgba(31, 174, 111, 0.08);
+  --mention-row: rgba(31, 174, 111, 0.09);
+  --mention-row-hover: rgba(31, 174, 111, 0.13);
+  --mention-pill: rgba(31, 174, 111, 0.16);
+  --mention-pill-text: #137a4c;
+}
+:root[data-accent='rose'] {
+  --accent: #ff6f9d;
+  --accent-hi: #ff8db2;
+  --accent-lo: #f0588a;
+  --accent-ink: #22050f;
+  --accent-text: #ff9fbf;
+  --accent-soft: rgba(255, 111, 157, 0.14);
+  --accent-faint: rgba(255, 111, 157, 0.075);
+  --mention-row: rgba(255, 111, 157, 0.085);
+  --mention-row-hover: rgba(255, 111, 157, 0.12);
+  --mention-pill: rgba(255, 111, 157, 0.17);
+  --mention-pill-text: #ff9fbf;
+}
+:root[data-theme='light'][data-accent='rose'] {
+  --accent: #e84c80;
+  --accent-hi: #ff6f9d;
+  --accent-lo: #d03a6c;
+  --accent-ink: #ffffff;
+  --accent-text: #b8285a;
+  --accent-soft: rgba(232, 76, 128, 0.15);
+  --accent-faint: rgba(232, 76, 128, 0.08);
+  --mention-row: rgba(232, 76, 128, 0.09);
+  --mention-row-hover: rgba(232, 76, 128, 0.13);
+  --mention-pill: rgba(232, 76, 128, 0.16);
+  --mention-pill-text: #b8285a;
+}
+:root[data-accent='violet'] {
+  --accent: #9b7bff;
+  --accent-hi: #b19bff;
+  --accent-lo: #8663f5;
+  --accent-ink: #120a26;
+  --accent-text: #bcaaff;
+  --accent-soft: rgba(155, 123, 255, 0.14);
+  --accent-faint: rgba(155, 123, 255, 0.075);
+  --mention-row: rgba(155, 123, 255, 0.085);
+  --mention-row-hover: rgba(155, 123, 255, 0.12);
+  --mention-pill: rgba(155, 123, 255, 0.17);
+  --mention-pill-text: #bcaaff;
+}
+:root[data-theme='light'][data-accent='violet'] {
+  --accent: #7a58ef;
+  --accent-hi: #9b7bff;
+  --accent-lo: #6643dc;
+  --accent-ink: #ffffff;
+  --accent-text: #5b3fd1;
+  --accent-soft: rgba(122, 88, 239, 0.15);
+  --accent-faint: rgba(122, 88, 239, 0.08);
+  --mention-row: rgba(122, 88, 239, 0.09);
+  --mention-row-hover: rgba(122, 88, 239, 0.13);
+  --mention-pill: rgba(122, 88, 239, 0.16);
+  --mention-pill-text: #5b3fd1;
+}
+:root[data-accent='gold'] {
+  --accent: #f5c451;
+  --accent-hi: #ffd36e;
+  --accent-lo: #e3b13d;
+  --accent-ink: #221803;
+  --accent-text: #f7d57f;
+  --accent-soft: rgba(245, 196, 81, 0.14);
+  --accent-faint: rgba(245, 196, 81, 0.075);
+  --mention-row: rgba(245, 196, 81, 0.085);
+  --mention-row-hover: rgba(245, 196, 81, 0.12);
+  --mention-pill: rgba(245, 196, 81, 0.17);
+  --mention-pill-text: #f7d57f;
+}
+:root[data-theme='light'][data-accent='gold'] {
+  --accent: #d9a21f;
+  --accent-hi: #f5c451;
+  --accent-lo: #c08b10;
+  --accent-ink: #1f1602;
+  --accent-text: #8a6208;
+  --accent-soft: rgba(217, 162, 31, 0.15);
+  --accent-faint: rgba(217, 162, 31, 0.08);
+  --mention-row: rgba(217, 162, 31, 0.09);
+  --mention-row-hover: rgba(217, 162, 31, 0.13);
+  --mention-pill: rgba(217, 162, 31, 0.16);
+  --mention-pill-text: #8a6208;
+}

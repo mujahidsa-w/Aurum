@@ -44,3 +44,17 @@ Messaging, so messages arrive while the phone is locked or Vexo is closed.
 - يرسل إلى كل جهاز مسجّل في `pushTokens/{uid}`، ويحذف الأجهزة التي لم تعد تقبل الإشعارات.
 
 The free plan covers 100,000 requests a day, far more than a small community needs.
+
+## اختياري: خادم وسيط للمكالمات · Optional: a relay for calls
+
+على بعض شبكات الجوال لا تتصل المكالمات مباشرة. Cloudflare يقدّم خادماً وسيطاً (TURN) مجاناً حتى 1000 غيغا شهرياً:
+لوحة Cloudflare ← **Realtime** ← **TURN Server** ← Create، ثم:
+
+```bat
+npx wrangler secret put TURN_KEY_ID
+npx wrangler secret put TURN_KEY_API_TOKEN
+```
+
+The Worker also serves link previews (`/preview`) for cards under links in messages.
+
+Tests: `node push/test.mjs` with the Firebase emulators running.

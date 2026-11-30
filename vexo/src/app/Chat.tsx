@@ -426,6 +426,7 @@ function ChatPane(props: PaneProps) {
   const stick = useRef(true);
   const restore = useRef<{ height: number; top: number } | null>(null);
   const loadingOlder = useRef(false);
+  const openedAt = useRef(Date.now());
 
   // Users we need to name: members plus anyone who appears in the messages.
   const extraIds = useMemo(() => {
@@ -653,7 +654,17 @@ function ChatPane(props: PaneProps) {
     }
     const grouped = !!prev && prev.authorId === m.authorId && prev.kind === 'default' && m.kind === 'default' && m.createdAt - prev.createdAt < GROUP_MS;
     rows.push(
-      <MessageItem key={m.id} msg={m} grouped={grouped} env={env} highlight={highlight === m.id} editing={editing === m.id} setEditing={setEditing} onImage={setLightbox} />,
+      <MessageItem
+        key={m.id}
+        msg={m}
+        grouped={grouped}
+        env={env}
+        highlight={highlight === m.id}
+        editing={editing === m.id}
+        setEditing={setEditing}
+        onImage={setLightbox}
+        fresh={m.createdAt > openedAt.current}
+      />,
     );
     prev = m;
   }

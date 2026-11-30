@@ -2467,17 +2467,36 @@
     inset-inline-start: var(--rail-w);
     width: min(calc(100vw - var(--rail-w) - 48px), 300px);
   }
+  /* Rail and channel list slide together as one drawer. */
+  .shell {
+    --drawer: calc(var(--rail-w) + min(calc(100vw - var(--rail-w) - 48px), 300px));
+  }
   .shell[data-pane='main'] .rail,
   .shell[data-pane='main'] .sidebar,
   .shell[data-pane='members'] .rail,
   .shell[data-pane='members'] .sidebar {
-    transform: translateX(calc(-100% - var(--rail-w)));
+    transform: translateX(calc(-1 * var(--drawer)));
   }
   [dir='rtl'] .shell[data-pane='main'] .rail,
   [dir='rtl'] .shell[data-pane='main'] .sidebar,
   [dir='rtl'] .shell[data-pane='members'] .rail,
   [dir='rtl'] .shell[data-pane='members'] .sidebar {
-    transform: translateX(calc(100% + var(--rail-w)));
+    transform: translateX(var(--drawer));
+  }
+  /* While a finger drags the drawer it follows 1:1, with no easing in the way. */
+  .shell.is-swiping .rail,
+  .shell.is-swiping .sidebar {
+    transition: none;
+    transform: translateX(calc(var(--swipe-x) - var(--drawer))) !important;
+  }
+  [dir='rtl'] .shell.is-swiping .rail,
+  [dir='rtl'] .shell.is-swiping .sidebar {
+    transform: translateX(calc(var(--drawer) - var(--swipe-x))) !important;
+  }
+  .shell.is-swiping .pane-scrim {
+    display: block;
+    opacity: var(--swipe-p);
+    transition: none;
   }
   .main {
     grid-column: 1 / -1;
@@ -2486,11 +2505,16 @@
     position: fixed;
     inset: 0;
     z-index: 25;
+    display: block;
     background: var(--bg-overlay);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--t-slow) var(--ease);
   }
   .shell[data-pane='nav'] .pane-scrim,
   .shell[data-pane='members'] .pane-scrim {
-    display: block;
+    opacity: 1;
+    pointer-events: auto;
   }
   .chat-header {
     padding-inline: 8px;
@@ -4693,5 +4717,86 @@ html.is-native .user-panel {
   .welcome-edit li > input:nth-of-type(2) {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+}
+
+/* ---------- Press feedback (touch has no hover) ---------- */
+.icon-btn,
+.composer-btn,
+.composer-send,
+.msg-tool,
+.reaction,
+.thread-chip,
+.tag-filter,
+.picker-tab,
+.event-live,
+.welcome-channel {
+  transition-property: background-color, color, border-color, transform, opacity;
+  transition-duration: 0.12s;
+  transition-timing-function: var(--ease);
+}
+.icon-btn:active,
+.composer-btn:active,
+.composer-send:active:not(:disabled),
+.msg-tool:active,
+.reaction:active,
+.tag-filter:active,
+.picker-tab:active {
+  transform: scale(0.92);
+}
+.side-link:active,
+.channel-link:active,
+.dm-row:active,
+.thread-row:active,
+.thread-chip:active,
+.welcome-channel:active,
+.event-live:active,
+.inbox-main:active {
+  background: var(--bg-active);
+}
+
+/* ---------- Accent picker ---------- */
+.accent-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.accent-pick {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 0 2px var(--bg-main), 0 0 0 4px transparent;
+  transition: box-shadow 0.15s var(--ease), transform 0.12s var(--ease);
+}
+.accent-pick.is-on {
+  box-shadow: 0 0 0 3px var(--bg-main), 0 0 0 5px var(--swatch);
+}
+.accent-pick:active {
+  transform: scale(0.92);
+}
+.accent-pick:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+
+/* ---------- Motion ---------- */
+/* Messages that arrive while you watch rise into place; history does not move. */
+.msg.is-fresh {
+  animation: msg-in 0.22s var(--ease);
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+:root[data-motion='reduced'] .msg.is-fresh {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg.is-fresh {
+    animation: none;
   }
 }

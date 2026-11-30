@@ -1203,7 +1203,7 @@ select.input {
   background: #11161b;
 }
 .theme-swatch i:nth-child(3) {
-  background: linear-gradient(#161c22 55%, #ff8a4c 55% 62%, #161c22 62%);
+  background: linear-gradient(#161c22 55%, var(--accent) 55% 62%, #161c22 62%);
 }
 .theme-swatch-light i:nth-child(1) {
   background: #e1e6ea;
@@ -1212,7 +1212,7 @@ select.input {
   background: #eef1f4;
 }
 .theme-swatch-light i:nth-child(3) {
-  background: linear-gradient(#fbfcfd 55%, #f47a3a 55% 62%, #fbfcfd 62%);
+  background: linear-gradient(#fbfcfd 55%, var(--accent) 55% 62%, #fbfcfd 62%);
 }
 .theme-swatch-midnight i:nth-child(1) {
   background: #000;
@@ -1221,7 +1221,7 @@ select.input {
   background: #050709;
 }
 .theme-swatch-midnight i:nth-child(3) {
-  background: linear-gradient(#090c0f 55%, #ff8a4c 55% 62%, #090c0f 62%);
+  background: linear-gradient(#090c0f 55%, var(--accent) 55% 62%, #090c0f 62%);
 }
 
 .range-row {

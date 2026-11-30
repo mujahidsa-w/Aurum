@@ -16,6 +16,8 @@ import { prefs } from '../lib/prefs';
 import { ProfileCard } from './Profile';
 import { ThreadChip } from './Community';
 import { EmojiGlyph, firstLink, GifView, LinkPreview, PollCard, StickerView, VoicePlayer, YouTubeEmbed, youTubeId } from './RichMessage';
+import { haptic } from '../lib/haptics';
+import { isNative as isNativeApp } from '../lib/native';
 
 export interface MsgEnv {
   target: ChatTarget;
@@ -126,7 +128,10 @@ function ReactionChip({ emoji, users, env, msg }: { emoji: string; users: string
         className={mine ? 'reaction is-mine' : 'reaction'}
         aria-pressed={mine}
         aria-label={label}
-        onClick={() => toggleReaction(env.target, msg.id, emoji, !mine).catch(toastError)}
+        onClick={() => {
+          haptic('select');
+          toggleReaction(env.target, msg.id, emoji, !mine).catch(toastError);
+        }}
       >
         <span className="reaction-emoji">
           <EmojiGlyph e={emoji} lookup={env.md.emoji} size={18} />
@@ -195,6 +200,7 @@ function MessageImpl({
   editing,
   setEditing,
   onImage,
+  fresh,
 }: {
   msg: Message;
   grouped: boolean;
@@ -203,6 +209,8 @@ function MessageImpl({
   editing: boolean;
   setEditing: (id: string | null) => void;
   onImage: (src: string) => void;
+  /** Arrived while the conversation was open: it slides in. */
+  fresh?: boolean;
 }) {
   const tt = useT();
   const author = env.userOf(msg.authorId);
@@ -247,7 +255,8 @@ function MessageImpl({
     p.timer = setTimeout(() => {
       p.fired = true;
       p.timer = null;
-      navigator.vibrate?.(10);
+      if (isNativeApp) haptic('press');
+      else navigator.vibrate?.(10);
       openMessageSheet(msg, env, startEdit);
     }, 430);
     press.current = p;
@@ -273,6 +282,7 @@ function MessageImpl({
         lastTap.current = 0;
         const emo = prefs.get().doubleTap;
         const has = (msg.reactions[emo] ?? []).includes(env.me);
+        haptic('tap');
         toggleReaction(env.target, msg.id, emo, !has).catch(toastError);
         e.preventDefault();
       } else lastTap.current = now;
@@ -319,7 +329,7 @@ function MessageImpl({
 
   return (
     <article
-      className={['msg', grouped && !msg.replyTo ? 'is-grouped' : 'is-head', mentioned && 'is-mentioned', highlight && 'is-highlight', editing && 'is-editing', msg.pinned && 'is-pinned'].filter(Boolean).join(' ')}
+      className={['msg', grouped && !msg.replyTo ? 'is-grouped' : 'is-head', mentioned && 'is-mentioned', highlight && 'is-highlight', editing && 'is-editing', msg.pinned && 'is-pinned', fresh && 'is-fresh'].filter(Boolean).join(' ')}
       data-mid={msg.id}
       onContextMenu={(e) => {
         if ((e.target as HTMLElement).closest('a,textarea')) return;

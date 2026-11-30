@@ -46,6 +46,7 @@ import {
 import { useT, t as tr } from '../lib/i18n';
 import { isNative } from '../lib/native';
 import { navigate } from '../lib/router';
+import { haptic } from '../lib/haptics';
 
 /** Who is in a room right now (also when you are not in it). */
 export function useRoomPeers(basePath: string | null) {
@@ -192,7 +193,14 @@ function Controls() {
       <RoundButton label={s.deafened ? t('call.undeafen') : t('call.deafen')} active={!s.deafened} onClick={() => setDeafened(!s.deafened)}>
         {s.deafened ? <HeadphoneOff size={22} /> : <Headphones size={22} />}
       </RoundButton>
-      <RoundButton label={t('call.leave')} danger onClick={() => leaveRoom()}>
+      <RoundButton
+        label={t('call.leave')}
+        danger
+        onClick={() => {
+          haptic('press');
+          leaveRoom();
+        }}
+      >
         <PhoneOff size={22} />
       </RoundButton>
     </div>
@@ -278,7 +286,10 @@ export function DmCallButtons({ dm, title }: { dm: DmChannel; title: string }) {
   const t = useT();
   const here = useCall((s) => s.room?.basePath === `dms/${dm.id}`);
   if (here) return null;
-  const start = async (video: boolean) => joinFailed(await startDmCall(dm.id, title, video));
+  const start = async (video: boolean) => {
+    haptic('press');
+    joinFailed(await startDmCall(dm.id, title, video));
+  };
   return (
     <>
       <Tip label={t('call.voice')}>
@@ -385,7 +396,8 @@ function useRingtone(on: boolean) {
       } catch {
         /* no audio */
       }
-      if ('vibrate' in navigator) navigator.vibrate?.([300, 200, 300]);
+      if (isNative) haptic('warn');
+      else if ('vibrate' in navigator) navigator.vibrate?.([300, 200, 300]);
     };
     play();
     const id = setInterval(play, 2200);
@@ -431,6 +443,7 @@ function IncomingCard({ dm, onClose, t }: { dm: DmChannel; onClose: () => void; 
   const caller = useUser(dm.call!.by);
   const name = dm.type === 'group' ? dm.name || caller?.displayName || '…' : caller?.displayName ?? '…';
   const answer = async (video: boolean) => {
+    haptic('press');
     onClose();
     navigate(`/channels/@me/${dm.id}`);
     joinFailed(await joinRoom(dmRoom(dm.id, name), { video }));

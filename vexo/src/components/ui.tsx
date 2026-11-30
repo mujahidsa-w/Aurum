@@ -14,6 +14,7 @@ import {
 import { createPortal } from 'react-dom';
 import { t, useT } from '../lib/i18n';
 import { createStore } from '../lib/store';
+import { haptic } from '../lib/haptics';
 
 // ---------- Button ----------
 type BtnVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'link' | 'success';
@@ -123,7 +124,10 @@ export function Switch({ checked, onChange, label, sub, disabled }: { checked: b
         </label>
         {sub ? <p className="switch-sub">{sub}</p> : null}
       </div>
-      <button id={id} type="button" role="switch" aria-checked={checked} disabled={disabled} className="switch" onClick={() => onChange(!checked)}>
+      <button id={id} type="button" role="switch" aria-checked={checked} disabled={disabled} className="switch" onClick={() => {
+          haptic('select');
+          onChange(!checked);
+        }}>
         <span className="switch-thumb" />
       </button>
     </div>

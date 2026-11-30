@@ -27,6 +27,7 @@ import { useMyServerIds, useRelationships } from '../data/hooks';
 import { useMe, useSession } from '../data/session';
 import { useT, type Key } from '../lib/i18n';
 import { mobile$ } from './state';
+import { haptic } from '../lib/haptics';
 
 export function CoinChip({ n }: { n: number | undefined }) {
   return (
@@ -119,6 +120,7 @@ function ClaimButton({ reward, ready, claimed, onClaim }: { reward: number; read
         setBusy(true);
         try {
           await onClaim();
+          haptic('success');
           toast(t('eco.got', { n: reward }), 'success');
         } catch (e) {
           if (String((e as { code?: string }).code).includes('permission')) toast(t('eco.notYet'), 'info');
@@ -299,6 +301,7 @@ function ItemCard({ item }: { item: ShopItem }) {
               await run(async () => {
                 await buyItem(item.id);
                 await equip(me!.cosmetics ?? NO_COSMETICS, item.type, item.id);
+                haptic('success');
                 toast(t('eco.bought', { item: itemName(item.id) }), 'success');
               });
             }}

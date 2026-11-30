@@ -2,10 +2,20 @@ import { createStore } from './store';
 
 export type Theme = 'dark' | 'light' | 'midnight';
 export type Locale = 'en' | 'ar';
+export type Accent = 'ember' | 'ocean' | 'mint' | 'rose' | 'violet' | 'gold';
+export const ACCENTS: { id: Accent; color: string }[] = [
+  { id: 'ember', color: '#ff8a4c' },
+  { id: 'ocean', color: '#4da3ff' },
+  { id: 'mint', color: '#3fcf8e' },
+  { id: 'rose', color: '#ff6f9d' },
+  { id: 'violet', color: '#9b7bff' },
+  { id: 'gold', color: '#f5c451' },
+];
 
 export interface Prefs {
   locale: Locale;
   theme: Theme;
+  accent: Accent;
   compact: boolean;
   fontScale: number; // 0.875 .. 1.25
   notifyDesktop: boolean;
@@ -28,6 +38,7 @@ function load(): Prefs {
   return {
     locale: saved.locale ?? (navAr ? 'ar' : 'en'),
     theme: saved.theme ?? 'dark',
+    accent: saved.accent && ['ember', 'ocean', 'mint', 'rose', 'violet', 'gold'].includes(saved.accent) ? saved.accent : 'ember',
     compact: saved.compact ?? false,
     fontScale: saved.fontScale ?? 1,
     notifyDesktop: saved.notifyDesktop ?? false,
@@ -45,6 +56,7 @@ export function applyPrefs(p: Prefs) {
   el.lang = p.locale;
   el.dir = p.locale === 'ar' ? 'rtl' : 'ltr';
   el.dataset.theme = p.theme;
+  el.dataset.accent = p.accent;
   el.dataset.density = p.compact ? 'compact' : 'cozy';
   el.dataset.motion = p.reduceMotion ? 'reduced' : 'full';
   el.style.setProperty('--font-scale', String(p.fontScale));
