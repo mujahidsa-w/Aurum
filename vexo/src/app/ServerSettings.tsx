@@ -1,9 +1,9 @@
-import { ChevronDown, ChevronUp, Crown, MoreVertical, Plus, Search } from 'lucide-react';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { ChevronDown, ChevronUp, Crown, MoreVertical, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Avatar, ImagePick } from '../components/Avatar';
 import { Button, confirmDialog, Field, Switch, TextArea, toast, toastError } from '../components/ui';
-import { avatarFromFile, deleteServer, saveRoles, transferOwnership, unbanMember, updateServer } from '../data/api';
-import { displayNameIn, permsFor, roleColor, useBans, useMember, useMembers, useServer, useUsers } from '../data/hooks';
+import { addServerEmoji, avatarFromFile, deleteServer, deleteServerEmoji, saveRoles, transferOwnership, unbanMember, updateServer } from '../data/api';
+import { displayNameIn, permsFor, roleColor, useBans, useMember, useMembers, useServer, useServerEmojis, useUser, useUsers } from '../data/hooks';
 import { myUid } from '../data/session';
 import { PERMS, type Perm, type Role, type Server } from '../data/types';
 import { randomId } from '../lib/ids';
@@ -27,6 +27,7 @@ export function ServerSettings({ serverId, tab }: { serverId: string; tab?: stri
   const nav = [
     ...(perms.has('manageServer') ? [{ id: 'overview', label: t('ss.overview'), group: server.name }] : []),
     ...(perms.has('admin') ? [{ id: 'roles', label: t('ss.roles'), group: server.name }] : []),
+    ...(perms.has('manageServer') ? [{ id: 'emoji', label: t('ss.emoji'), group: server.name }] : []),
     { id: 'members', label: t('ss.members'), group: server.name },
     ...(perms.has('ban') ? [{ id: 'bans', label: t('ss.bans'), group: server.name }] : []),
     ...(isOwner ? [{ id: 'delete', label: t('ss.delete'), danger: true }] : []),
@@ -35,10 +36,83 @@ export function ServerSettings({ serverId, tab }: { serverId: string; tab?: stri
     <SettingsFrame nav={nav} active={active} onNav={setActive}>
       {active === 'overview' ? <Overview server={server} /> : null}
       {active === 'roles' ? <Roles server={server} /> : null}
+      {active === 'emoji' ? <Emojis server={server} /> : null}
       {active === 'members' ? <Members server={server} /> : null}
       {active === 'bans' ? <Bans server={server} /> : null}
       {active === 'delete' ? <DeleteServer server={server} /> : null}
     </SettingsFrame>
+  );
+}
+
+const MAX_EMOJI = 50;
+function EmojiRow({ server, e }: { server: Server; e: { id: string; name: string; data: string; by: string } }) {
+  const t = useT();
+  const by = useUser(e.by);
+  return (
+    <li className="emoji-row">
+      <img className="custom-emoji" src={e.data} alt="" width={32} height={32} />
+      <code>:{e.name}:</code>
+      <span className="emoji-row-by">{by?.displayName ?? '…'}</span>
+      <button
+        type="button"
+        className="icon-btn icon-btn-sm"
+        aria-label={t('c.delete')}
+        onClick={async () => {
+          if (await confirmDialog({ title: t('ss.emojiDelete'), body: t('ss.emojiDeleteBody', { name: e.name }), danger: true, confirmLabel: t('c.delete') }))
+            deleteServerEmoji(server.id, e.id).catch(toastError);
+        }}
+      >
+        <Trash2 size={16} />
+      </button>
+    </li>
+  );
+}
+
+function Emojis({ server }: { server: Server }) {
+  const t = useT();
+  const list = useServerEmojis(server.id) ?? [];
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section>
+      <h2 className="settings-title">{t('ss.emoji')}</h2>
+      <p className="muted">{t('ss.emojiSub')}</p>
+      <div className="emoji-upload">
+        <Button loading={busy} disabled={list.length >= MAX_EMOJI} onClick={() => input.current?.click()}>
+          <Upload size={16} /> {t('ss.emojiUpload')}
+        </Button>
+        <span className="muted">{t('ss.emojiCount', { n: list.length, max: MAX_EMOJI })}</span>
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          multiple
+          hidden
+          onChange={async (e) => {
+            const files = Array.from(e.target.files ?? []).slice(0, MAX_EMOJI - list.length);
+            e.target.value = '';
+            setBusy(true);
+            try {
+              for (const f of files) await addServerEmoji(server.id, f, f.name.replace(/\.[^.]+$/, ''));
+              if (files.length) toast(t('ss.emojiAdded', { n: files.length }), 'success');
+            } catch (err) {
+              toastError(err);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </div>
+      {list.length ? (
+        <ul className="emoji-list">
+          {[...list].sort((a, b) => a.name.localeCompare(b.name)).map((e) => (
+            <EmojiRow key={e.id} server={server} e={e} />
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{t('ss.emojiNone')}</p>
+      )}
+    </section>
   );
 }
 

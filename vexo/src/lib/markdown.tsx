@@ -8,10 +8,12 @@ export interface MdContext {
   me?: string;
   everyoneLabel: string;
   spoilerLabel: string;
+  /** A server's own emoji picture by id. */
+  emoji?: (id: string) => string | undefined;
 }
 
 const INLINE =
-  /(?<code>`[^`\n]+`)|(?<spoiler>\|\|[\s\S]+?\|\|)|(?<bold>\*\*[\s\S]+?\*\*)|(?<under>__[\s\S]+?__)|(?<strike>~~[\s\S]+?~~)|(?<ital>\*[^*\s][^*\n]*?\*|(?<![\p{L}\p{N}])_[^_\n]+?_(?![\p{L}\p{N}]))|(?<mlink>\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))|(?<url>https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])|(?<user><@[A-Za-z0-9]+>)|(?<chan><#[A-Za-z0-9]+>)|(?<every>@(?:everyone|here)(?![\p{L}\p{N}_]))/gu;
+  /(?<code>`[^`\n]+`)|(?<spoiler>\|\|[\s\S]+?\|\|)|(?<bold>\*\*[\s\S]+?\*\*)|(?<under>__[\s\S]+?__)|(?<strike>~~[\s\S]+?~~)|(?<ital>\*[^*\s][^*\n]*?\*|(?<![\p{L}\p{N}])_[^_\n]+?_(?![\p{L}\p{N}]))|(?<mlink>\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))|(?<url>https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])|(?<user><@[A-Za-z0-9]+>)|(?<chan><#[A-Za-z0-9]+>)|(?<every>@(?:everyone|here)(?![\p{L}\p{N}_]))|(?<cemoji><:[A-Za-z0-9_]{2,32}:[A-Za-z0-9]{4,40}>)/gu;
 
 function Spoiler({ children, label }: { children: ReactNode; label: string }) {
   const [open, setOpen] = useState(false);
@@ -122,6 +124,10 @@ export function renderInline(text: string, ctx: MdContext, depth = 0): ReactNode
           <span key={key} className="md-mention is-muted">#…</span>
         ),
       );
+    } else if (g.cemoji) {
+      const [, name, id] = /^<:([^:]+):([^>]+)>$/.exec(tok)!;
+      const src = ctx.emoji?.(id);
+      out.push(src ? <img key={key} className="md-emoji" src={src} alt={`:${name}:`} title={`:${name}:`} draggable={false} /> : `:${name}:`);
     } else if (g.every) {
       out.push(
         <span key={key} className="md-mention is-everyone">
@@ -232,6 +238,7 @@ export function plainText(text: string, userName: (uid: string) => string) {
     .replace(/```[\s\S]*?```/g, '[code]')
     .replace(/<@([A-Za-z0-9]+)>/g, (_, uid) => '@' + userName(uid))
     .replace(/<#[A-Za-z0-9]+>/g, '#channel')
+    .replace(/<:([A-Za-z0-9_]{2,32}):[A-Za-z0-9]{4,40}>/g, ':$1:')
     .replace(/\|\|[\s\S]+?\|\|/g, '▒▒▒▒')
     .replace(/(\*\*|__|~~|`)/g, '')
     .replace(/\s+/g, ' ')

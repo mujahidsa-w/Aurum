@@ -2,7 +2,7 @@ import { collection, limit, limitToLast, orderBy, query, where } from 'firebase/
 import { useMemo } from 'react';
 import { db } from '../firebase';
 import { useLiveDoc, useLiveDocs, useLiveQueries, useLiveQuery } from './live';
-import { toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toUser } from './models';
+import { toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toServerEmoji, toUser } from './models';
 import { myUid, session } from './session';
 import type { Channel, ChatTarget, Member, Perm, Server, UserProfile } from './types';
 
@@ -194,4 +194,17 @@ export function isDmUnread(d: { id: string; lastMessageAt: number; lastMessageBy
   const key = `dm:${d.id}`;
   if (!d.lastMessageBy || (d.lastMessageBy === uid && !markedUnread(reads, key))) return false;
   return d.lastMessageAt > (reads?.[key] ?? 0) + (markedUnread(reads, key) ? 0 : 500);
+}
+
+/** Custom emoji of a server. */
+export function useServerEmojis(sid: string | null | undefined) {
+  return useLiveQuery(sid ? `emojis:${sid}` : null, () => query(collection(db, 'servers', sid!, 'emojis')), toServerEmoji);
+}
+
+/** Votes on a poll: who chose what. */
+export function usePollVotes(basePath: string, mid: string) {
+  return useLiveQuery(`votes:${basePath}/${mid}`, () => query(collection(db, basePath, 'messages', mid, 'votes')), (id, d) => ({
+    uid: id,
+    choices: Array.isArray(d.choices) ? (d.choices as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+  }));
 }

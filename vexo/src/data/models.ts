@@ -1,18 +1,6 @@
 import type { DocumentData } from 'firebase/firestore';
 import { toMillis } from '../lib/time';
-import type {
-  Bookmark,
-  Reminder,
-  Ban,
-  Channel,
-  DmChannel,
-  InboxItem,
-  Member,
-  Message,
-  Relationship,
-  Server,
-  UserProfile,
-} from './types';
+import type { Ban, Bookmark, Channel, DmChannel, InboxItem, Member, Message, Relationship, Reminder, Server, ServerEmoji, UserProfile } from './types';
 
 const s = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 
@@ -94,7 +82,22 @@ export function toMessage(id: string, d: DocumentData): Message {
     pinned: !!d.pinned,
     kind: d.kind === 'join' ? 'join' : 'default',
     forwarded: d.forwarded && typeof d.forwarded === 'object' ? { authorId: s(d.forwarded.authorId), from: s(d.forwarded.from) } : null,
+    sticker: typeof d.sticker === 'string' ? d.sticker : null,
+    gif: d.gif && typeof d.gif.url === 'string' ? { url: d.gif.url, w: Number(d.gif.w) || 300, h: Number(d.gif.h) || 200 } : null,
+    poll:
+      d.poll && typeof d.poll.q === 'string' && Array.isArray(d.poll.options)
+        ? {
+            q: d.poll.q,
+            options: d.poll.options.filter((o: { id?: unknown; text?: unknown }) => o && typeof o.id === 'string').map((o: { id: string; text?: unknown }) => ({ id: o.id, text: s(o.text) })),
+            multi: d.poll.multi === true,
+            endsAt: toMillis(d.poll.endsAt),
+          }
+        : null,
   };
+}
+
+export function toServerEmoji(id: string, d: DocumentData): ServerEmoji {
+  return { id, name: s(d.name, 'emoji'), data: s(d.data), by: s(d.by) };
 }
 
 export function toBookmark(id: string, d: DocumentData): Bookmark {

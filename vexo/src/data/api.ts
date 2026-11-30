@@ -25,6 +25,7 @@ import {
   limit,
   query,
   serverTimestamp,
+  Timestamp,
   setDoc,
   updateDoc,
   where,
@@ -38,7 +39,7 @@ import { addReactionCount, recordMessage } from './economy';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
 import { myUid, profileGate, session } from './session';
-import type { Attachment, Category, ChannelType, ChatTarget, Perm, ReplyRef, Role, Server, Status, UserProfile } from './types';
+import type { Attachment, Category, ChannelType, ChatTarget, Gif, Perm, PollOption, ReplyRef, Role, Server, Status, UserProfile } from './types';
 
 const BANNER_COLORS = ['#3b4a5a', '#4a3b5a', '#5a3b44', '#3b5a4e', '#5a4c3b', '#2f4f6b', '#6b3f2f'];
 
@@ -474,7 +475,28 @@ export interface OutgoingMessage {
   mentionsEveryone?: boolean;
   kind?: 'default' | 'join';
   inboxSnippet?: string;
+  sticker?: string;
+  gif?: Gif;
+  poll?: { q: string; options: PollOption[]; multi: boolean; hours: number };
   forwarded?: { authorId: string; from: string } | null;
+}
+
+/** Stickers, GIFs and polls travel as extra fields on the message. */
+function extras(m: OutgoingMessage) {
+  return {
+    ...(m.sticker ? { sticker: m.sticker } : {}),
+    ...(m.gif ? { gif: { url: m.gif.url, w: Math.round(m.gif.w), h: Math.round(m.gif.h) } } : {}),
+    ...(m.poll
+      ? {
+          poll: {
+            q: m.poll.q.trim().slice(0, 300),
+            options: m.poll.options.map((o) => ({ id: o.id, text: o.text.trim().slice(0, 80) })),
+            multi: m.poll.multi,
+            endsAt: Timestamp.fromMillis(Date.now() + m.poll.hours * 3600000),
+          },
+        }
+      : {}),
+  };
 }
 
 export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
@@ -494,6 +516,7 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     pinned: false,
     kind: m.kind ?? 'default',
     ...(m.forwarded ? { forwarded: m.forwarded } : {}),
+    ...extras(m),
   });
   const parent = target.kind === 'channel' ? doc(db, 'servers', target.serverId!, 'channels', target.channelId) : doc(db, 'dms', target.channelId);
   if (target.kind === 'dm') {
@@ -533,6 +556,7 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
       mentionsEveryone: !!m.mentionsEveryone,
       pinned: false,
       kind: m.kind ?? 'default',
+      ...extras(m),
     });
     retry.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
     await retry.commit();
@@ -620,6 +644,28 @@ export async function markServerRead(sid: string, channelIds: string[]) {
   const now = Date.now();
   channelIds.forEach((cid) => markRead({ serverId: sid, channelId: cid }, now));
 }
+
+// ---------- polls ----------
+/** Vote (or change a vote). No choices removes the vote. */
+export async function votePoll(target: ChatTarget, mid: string, choices: string[]) {
+  const ref = doc(db, target.basePath, 'messages', mid, 'votes', myUid());
+  if (!choices.length) await deleteDoc(ref);
+  else await setDoc(ref, { choices: choices.slice(0, 10), at: serverTimestamp() });
+}
+
+// ---------- custom server emoji ----------
+export async function addServerEmoji(sid: string, file: File, name: string) {
+  const clean = name.replace(/[^A-Za-z0-9_]/g, '_').replace(/_+/g, '_').slice(0, 32);
+  if (clean.length < 2) throw new Error('emoji-name');
+  let data: string;
+  // Small GIFs stay animated; everything else becomes a 128px image.
+  if (file.type === 'image/gif' && file.size <= 100000) data = await readAsDataUrl(file);
+  else data = (await compressImage(file, { max: 128, maxBytes: 90000, quality: 0.9 })).dataUrl;
+  const ref = doc(collection(db, 'servers', sid, 'emojis'));
+  await setDoc(ref, { name: clean, data, by: myUid(), createdAt: serverTimestamp() });
+  return ref.id;
+}
+export const deleteServerEmoji = (sid: string, id: string) => deleteDoc(doc(db, 'servers', sid, 'emojis', id));
 
 // ---------- inbox ----------
 export const deleteInboxItem = (id: string) => deleteDoc(doc(db, 'users', myUid(), 'inbox', id));

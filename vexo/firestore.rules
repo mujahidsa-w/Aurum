@@ -37,7 +37,10 @@ service cloud.firestore {
         && d.createdAt == request.time
         && d.editedAt == 0
         && d.attachments is list && d.attachments.size() <= 10
-        && (d.content.size() > 0 || d.attachments.size() > 0 || d.kind == 'join')
+        && (d.content.size() > 0 || d.attachments.size() > 0 || d.kind == 'join' || 'sticker' in d || 'gif' in d || 'poll' in d)
+        && (!('sticker' in d) || (d.sticker is string && d.sticker.matches('^[0-9a-f_]{2,40}$')))
+        && (!('gif' in d) || (d.gif is map && d.gif.url is string && d.gif.url.size() < 600 && d.gif.url.matches('^https://[A-Za-z0-9.-]+/.*')))
+        && (!('poll' in d) || validPoll(d.poll))
         && d.reactions is map && d.reactions.size() == 0
         && d.pinned == false
         && d.mentions is list && d.mentions.size() <= 50
@@ -56,6 +59,21 @@ service cloud.firestore {
       return d.from == me() && d.to is string && d.to != me()
         && str(d.session, 40) && str(d.toSession, 40)
         && d.type in ['description', 'candidate'] && str(d.payload, 30000) && d.seq is int;
+    }
+
+    function validPoll(p) {
+      return p is map && p.keys().hasOnly(['q', 'options', 'multi', 'endsAt'])
+        && str(p.q, 300) && p.q.size() > 0
+        && p.options is list && p.options.size() >= 2 && p.options.size() <= 10
+        && p.multi is bool
+        && p.endsAt is timestamp && p.endsAt > request.time && p.endsAt < request.time + duration.value(8, 'd');
+    }
+    // A vote on a poll: my own choices, while the poll is open.
+    function voteOk(uid, msgPath) {
+      let d = request.resource.data;
+      return uid == me() && d.keys().hasOnly(['choices', 'at'])
+        && d.choices is list && d.choices.size() >= 1 && d.choices.size() <= 10
+        && get(msgPath).data.poll.endsAt > request.time;
     }
 
     function authorEdit() {
@@ -199,6 +217,17 @@ service cloud.firestore {
         );
       }
 
+      // Custom emoji, uploaded by people who can manage the server.
+      match /emojis/{eid} {
+        allow read: if isMember(sid);
+        allow create: if isMember(sid) && can(sid, 'manageServer')
+          && request.resource.data.keys().hasOnly(['name', 'data', 'by', 'createdAt'])
+          && request.resource.data.name is string && request.resource.data.name.matches('^[A-Za-z0-9_]{2,32}$')
+          && request.resource.data.data != null && optImage(request.resource.data.data, 140000)
+          && request.resource.data.by == me();
+        allow delete: if isMember(sid) && can(sid, 'manageServer');
+      }
+
       match /bans/{banId} {
         allow read: if isMember(sid) && can(sid, 'ban');
         allow create: if isMember(sid) && can(sid, 'ban') && banId != get(serverPath(sid)).data.ownerId;
@@ -231,6 +260,13 @@ service cloud.firestore {
             || (onlyChanged(['pinned']) && can(sid, 'manageMessages'))
           );
           allow delete: if isMember(sid) && (resource.data.authorId == me() || can(sid, 'manageMessages'));
+
+          match /votes/{uid} {
+            allow read: if isMember(sid);
+            allow create, update: if isMember(sid)
+              && voteOk(uid, /databases/$(database)/documents/servers/$(sid)/channels/$(cid)/messages/$(mid));
+            allow delete: if isMember(sid) && uid == me();
+          }
         }
 
         match /typing/{tid} {
@@ -300,6 +336,12 @@ service cloud.firestore {
         allow create: if inDm(dmId) && notBlockedIn(dmId) && validNewMessage();
         allow update: if inDm(dmId) && (authorEdit() || onlyChanged(['reactions']) || onlyChanged(['pinned']));
         allow delete: if inDm(dmId) && resource.data.authorId == me();
+
+        match /votes/{uid} {
+          allow read: if inDm(dmId);
+          allow create, update: if inDm(dmId) && voteOk(uid, /databases/$(database)/documents/dms/$(dmId)/messages/$(mid));
+          allow delete: if inDm(dmId) && uid == me();
+        }
       }
 
       match /peers/{uid} {

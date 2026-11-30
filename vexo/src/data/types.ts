@@ -76,6 +76,30 @@ export interface Attachment {
   size: number;
   w?: number;
   h?: number;
+  /** Voice messages: length in seconds and a compact waveform. */
+  dur?: number;
+  wave?: string;
+}
+export interface PollOption {
+  id: string;
+  text: string;
+}
+export interface Poll {
+  q: string;
+  options: PollOption[];
+  multi: boolean;
+  endsAt: number;
+}
+export interface Gif {
+  url: string;
+  w: number;
+  h: number;
+}
+export interface ServerEmoji {
+  id: string;
+  name: string;
+  data: string;
+  by: string;
 }
 
 export interface ReplyRef {
@@ -98,6 +122,10 @@ export interface Message {
   pinned: boolean;
   kind: 'default' | 'join';
   forwarded: { authorId: string; from: string } | null;
+  /** An animated sticker (emoji code point, e.g. 1f602). */
+  sticker: string | null;
+  gif: Gif | null;
+  poll: Poll | null;
   pending?: boolean;
 }
 

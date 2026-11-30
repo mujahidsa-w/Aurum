@@ -19,6 +19,7 @@ import {
   useReadStates,
   useRelationshipMap,
   useServer,
+  useServerEmojis,
   useTyping,
   useUser,
   useUsers,
@@ -378,8 +379,12 @@ function ChatPane(props: PaneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!messages?.length]);
 
+  const emojiList = useServerEmojis(server?.id ?? null);
+  const emojis = useMemo(() => emojiList ?? [], [emojiList]);
+  const emojiById = useMemo(() => new Map(emojis.map((e) => [e.id, e.data])), [emojis]);
   const md: MdContext = useMemo(
     () => ({
+      emoji: (id: string) => emojiById.get(id),
       userName: nameOf,
       channelName: (cid) => props.channels.find((c) => c.id === cid)?.name,
       onUser: (uid, e) => showProfilePopover(e.currentTarget, uid, server?.id ?? null, 'right'),
@@ -388,7 +393,7 @@ function ChatPane(props: PaneProps) {
       everyoneLabel: 'everyone',
       spoilerLabel: tr('msg.spoiler'),
     }),
-    [nameOf, props.channels, server, me],
+    [nameOf, props.channels, server, me, emojiById],
   );
 
   const bookmarkList = useBookmarks();
@@ -416,8 +421,9 @@ function ChatPane(props: PaneProps) {
       onJump,
       serverId: server?.id ?? null,
       resolveOutgoing,
+      emojis,
     }),
-    [target, me, props.canManage, props.canPin, md, userOf, memberOf, nameOf, colorOf, onJump, server?.id, resolveOutgoing, bookmarks, props.where],
+    [target, me, props.canManage, props.canPin, md, userOf, memberOf, nameOf, colorOf, onJump, server?.id, resolveOutgoing, bookmarks, props.where, emojis],
   );
 
   // Unread marker: the read position when the conversation was opened.
@@ -620,6 +626,8 @@ function ChatPane(props: PaneProps) {
             onEditLast={editLast}
             nameOf={nameOf}
             resolveOutgoing={resolveOutgoing}
+            customEmoji={emojis}
+            customLabel={server?.name}
           />
           <TypingLine target={target} nameOf={nameOf} />
           {dragging ? (

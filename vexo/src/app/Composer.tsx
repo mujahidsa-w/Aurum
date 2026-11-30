@@ -1,14 +1,16 @@
-import { FileText, Hash, PlusCircle, SendHorizontal, Smile, X } from 'lucide-react';
+import { BarChart3, FileText, Hash, Mic, PlusCircle, SendHorizontal, Smile, Upload, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
-import { closePopover, openPopover, toast, toastError, useAutoResize } from '../components/ui';
-import { MAX_FILE, sendMessage, sendTyping, uploadFile } from '../data/api';
-import type { Attachment, ChatTarget, Message, UserProfile } from '../data/types';
+import { closePopover, openMenu, openPopover, toast, toastError, useAutoResize } from '../components/ui';
+import { MAX_FILE, sendMessage, sendTyping, uploadFile, type OutgoingMessage } from '../data/api';
+import type { Attachment, ChatTarget, Message, ServerEmoji, UserProfile } from '../data/types';
 import { replaceShortcodes, searchEmoji } from '../lib/emoji';
 import { formatBytes } from '../lib/image';
 import { useT } from '../lib/i18n';
 import { plainText } from '../lib/markdown';
 import { EmojiPicker } from './EmojiPicker';
+import { PollModal } from './RichMessage';
+import { canRecord, RecordingBar, useRecorder } from './VoiceRecorder';
 import { composerInsert$ } from './state';
 
 export interface ComposerHandle {
@@ -17,7 +19,7 @@ export interface ComposerHandle {
 }
 
 interface Suggest {
-  kind: 'user' | 'channel' | 'emoji' | 'everyone';
+  kind: 'user' | 'channel' | 'emoji' | 'everyone' | 'custom';
   id: string;
   label: string;
   sub?: string;
@@ -37,6 +39,9 @@ interface Props {
   onEditLast: () => void;
   nameOf: (uid: string) => string;
   resolveOutgoing: (text: string) => { content: string; mentions: string[]; everyone: boolean };
+  /** The server's own emoji. */
+  customEmoji?: ServerEmoji[];
+  customLabel?: string;
 }
 
 interface Pending {
@@ -62,6 +67,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   const [suggest, setSuggest] = useState<{ items: Suggest[]; start: number; end: number; index: number } | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const gifInput = useRef<HTMLInputElement>(null);
+  const [pollOpen, setPollOpen] = useState(false);
+  const recorder = useRecorder();
   const caret = useRef<number | null>(null);
   useAutoResize(ta, value, 300);
   // Put the caret where an insertion ended, in the same frame as the new value.
@@ -160,7 +168,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         .slice(0, 8)
         .map((c) => ({ kind: 'channel', id: c.id, label: c.name, insert: `#${c.name} ` }));
     } else if (trigger === ':' && q.length >= 2) {
-      items = searchEmoji(q, 8).map((e) => ({ kind: 'emoji', id: e.e, label: e.e, sub: `:${e.n}:`, insert: e.e + ' ' }));
+      const own: Suggest[] = (props.customEmoji ?? [])
+        .filter((c) => c.name.toLowerCase().includes(q))
+        .slice(0, 4)
+        .map((c) => ({ kind: 'custom', id: c.id, label: c.data, sub: `:${c.name}:`, insert: `<:${c.name}:${c.id}> ` }));
+      items = [...own, ...searchEmoji(q, 8 - own.length).map((e): Suggest => ({ kind: 'emoji', id: e.e, label: e.e, sub: `:${e.n}:`, insert: e.e + ' ' }))];
     }
     setSuggest(items.length ? { items, start, end: caret, index: 0 } : null);
   };
@@ -171,6 +183,39 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
     caret.current = suggest.start + s.insert.length;
     setValue(next);
     setSuggest(null);
+  };
+
+  const replyRef = () => {
+    const reply = props.replyTo;
+    return reply ? { id: reply.id, authorId: reply.authorId, snippet: plainText(reply.content, props.nameOf).slice(0, 140) || (reply.attachments.length ? '📎' : '') } : null;
+  };
+
+  /** Stickers, GIFs, polls and voice messages: no text of their own. */
+  const sendSpecial = async (extra: Partial<OutgoingMessage>, snippet: string) => {
+    const replyTo = replyRef();
+    props.onCancelReply();
+    try {
+      await sendMessage(target, { content: '', mentions: [], mentionsEveryone: false, attachments: [], replyTo, inboxSnippet: snippet, ...extra });
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const record = async () => {
+    try {
+      const r = await recorder.start();
+      if (!r) return;
+      setSending(true);
+      const a = await uploadFile(r.file);
+      await sendSpecial({ attachments: [{ ...a, dur: r.dur, wave: r.wave }] }, `🎤 ${t('vm.voiceMessage')}`);
+    } catch (e) {
+      const name = (e as { name?: string }).name;
+      if (name === 'NotAllowedError' || name === 'NotFoundError') toast(t('vm.noMic'), 'error');
+      else if ((e as Error).message === 'unsupported') toast(t('vm.unsupported'), 'error');
+      else toastError(e);
+    } finally {
+      setSending(false);
+    }
   };
 
   const send = async () => {
@@ -248,8 +293,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
               }}
               onMouseEnter={() => setSuggest({ ...suggest, index: i })}
             >
-              {s.kind === 'user' ? <Avatar user={s.user} size={24} status /> : s.kind === 'channel' ? <Hash size={18} /> : s.kind === 'emoji' ? <span className="suggest-emoji">{s.label}</span> : null}
-              {s.kind !== 'emoji' ? <span className="suggest-label">{s.label}</span> : null}
+              {s.kind === 'user' ? (
+                <Avatar user={s.user} size={24} status />
+              ) : s.kind === 'channel' ? (
+                <Hash size={18} />
+              ) : s.kind === 'emoji' ? (
+                <span className="suggest-emoji">{s.label}</span>
+              ) : s.kind === 'custom' ? (
+                <img className="custom-emoji" src={s.label} alt="" width={22} height={22} />
+              ) : null}
+              {s.kind !== 'emoji' && s.kind !== 'custom' ? <span className="suggest-label">{s.label}</span> : null}
               {s.sub ? <span className="suggest-sub">{s.sub}</span> : null}
             </button>
           ))}
@@ -283,9 +336,31 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         </div>
       ) : null}
       <div className={['composer-box', (props.replyTo || files.length) && 'is-attached'].filter(Boolean).join(' ')}>
-        <button type="button" className="composer-btn" aria-label={t('msg.attach')} title={t('msg.attach')} onClick={() => fileInput.current?.click()}>
+        <button
+          type="button"
+          className="composer-btn"
+          aria-label={t('msg.attach')}
+          title={t('msg.attach')}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            openMenu(new DOMRect(r.left, r.top - 6, r.width, 0), [
+              { label: t('msg.uploadFile'), icon: <Upload size={16} />, onSelect: () => fileInput.current?.click() },
+              { label: t('poll.create'), icon: <BarChart3 size={16} />, onSelect: () => setPollOpen(true) },
+            ]);
+          }}
+        >
           <PlusCircle size={22} />
         </button>
+        <input
+          ref={gifInput}
+          type="file"
+          accept="image/gif"
+          hidden
+          onChange={(e) => {
+            addFiles(Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
         <input
           ref={fileInput}
           type="file"
@@ -361,11 +436,25 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
             openPopover(
               e.currentTarget,
               <EmojiPicker
+                custom={props.customEmoji}
+                customLabel={props.customLabel}
                 onPick={(emo) => {
                   closePopover();
                   const pos = ta.current?.selectionStart ?? value.length;
                   caret.current = pos + emo.length;
                   setValue(value.slice(0, pos) + emo + value.slice(pos));
+                }}
+                onSticker={(code) => {
+                  closePopover();
+                  sendSpecial({ sticker: code }, `🖼️ ${t('pick.sticker')}`);
+                }}
+                onGif={(gif) => {
+                  closePopover();
+                  sendSpecial({ gif }, 'GIF');
+                }}
+                onUploadGif={() => {
+                  closePopover();
+                  gifInput.current?.click();
                 }}
               />,
               'top',
@@ -375,10 +464,23 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         >
           <Smile size={22} />
         </button>
-        <button type="button" className="composer-send" aria-label={t('msg.send')} disabled={(!value.trim() && !files.length) || sending} onClick={send}>
-          <SendHorizontal size={20} className="flip-rtl" />
-        </button>
+        {!value.trim() && !files.length && canRecord() ? (
+          <button type="button" className="composer-btn composer-mic" aria-label={t('vm.record')} title={t('vm.record')} disabled={sending} onClick={record}>
+            <Mic size={22} />
+          </button>
+        ) : (
+          <button type="button" className="composer-send" aria-label={t('msg.send')} disabled={(!value.trim() && !files.length) || sending} onClick={send}>
+            <SendHorizontal size={20} className="flip-rtl" />
+          </button>
+        )}
+        {recorder.live ? <RecordingBar live={recorder.live} onCancel={() => recorder.stop(false)} onSend={() => recorder.stop(true)} /> : null}
       </div>
+      {pollOpen ? (
+        <PollModal
+          onClose={() => setPollOpen(false)}
+          onSend={(poll) => sendSpecial({ poll }, `📊 ${poll.q}`)}
+        />
+      ) : null}
       {left < 300 ? <p className={left < 0 ? 'composer-limit is-over' : 'composer-limit'}>{t('msg.limit', { n: left })}</p> : null}
       {sending ? <p className="composer-status">{t('msg.uploading')}</p> : null}
     </div>

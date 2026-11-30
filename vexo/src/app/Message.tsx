@@ -4,7 +4,7 @@ import { Avatar } from '../components/Avatar';
 import { BadgeIcon } from '../components/Cosmetics';
 import { confirmDialog, Modal, openMenu, openPopover, closePopover, Tip, toastError, useAutoResize, isTouch, type MenuItem } from '../components/ui';
 import { deleteMessage, editMessage, loadFile, toggleReaction } from '../data/api';
-import type { Attachment, ChatTarget, Member, Message, UserProfile } from '../data/types';
+import type { Attachment, ChatTarget, Member, Message, ServerEmoji, UserProfile } from '../data/types';
 import { isEmojiOnly, QUICK_REACTIONS, replaceShortcodes } from '../lib/emoji';
 import { formatBytes } from '../lib/image';
 import { t, useT } from '../lib/i18n';
@@ -14,6 +14,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { messageMenuItems, openMessageSheet } from './MessageSheet';
 import { prefs } from '../lib/prefs';
 import { ProfileCard } from './Profile';
+import { EmojiGlyph, firstLink, GifView, LinkPreview, PollCard, StickerView, VoicePlayer, YouTubeEmbed, youTubeId } from './RichMessage';
 
 export interface MsgEnv {
   target: ChatTarget;
@@ -31,6 +32,8 @@ export interface MsgEnv {
   resolveOutgoing: (text: string) => { content: string; mentions: string[]; everyone: boolean };
   bookmarks: Set<string>;
   where: string;
+  /** The server's own emoji, for reactions. */
+  emojis: ServerEmoji[];
 }
 
 function FileImage({ a, onOpen }: { a: Attachment; onOpen: (src: string) => void }) {
@@ -111,7 +114,7 @@ export function Lightbox({ src, onClose }: { src: string | null; onClose: () => 
 function ReactionChip({ emoji, users, env, msg }: { emoji: string; users: string[]; env: MsgEnv; msg: Message }) {
   const mine = users.includes(env.me);
   const names = users.slice(0, 6).map((u) => (u === env.me ? t('c.you') : env.nameOf(u)));
-  const label = `${emoji} ${names.join(', ')}${users.length > 6 ? ` +${users.length - 6}` : ''}`;
+  const label = `${emoji.replace(/^<:([^:]+):.*$/, ':$1:')} ${names.join(', ')}${users.length > 6 ? ` +${users.length - 6}` : ''}`;
   return (
     <Tip label={label}>
       <button
@@ -121,7 +124,9 @@ function ReactionChip({ emoji, users, env, msg }: { emoji: string; users: string
         aria-label={label}
         onClick={() => toggleReaction(env.target, msg.id, emoji, !mine).catch(toastError)}
       >
-        <span className="reaction-emoji">{emoji}</span>
+        <span className="reaction-emoji">
+          <EmojiGlyph e={emoji} lookup={env.md.emoji} size={18} />
+        </span>
         <span className="reaction-count">{users.length}</span>
       </button>
     </Tip>
@@ -210,6 +215,7 @@ function MessageImpl({
     openPopover(
       anchor,
       <EmojiPicker
+        custom={env.emojis}
         onPick={(emo) => {
           closePopover();
           const has = (msg.reactions[emo] ?? []).includes(env.me);
@@ -300,7 +306,10 @@ function MessageImpl({
 
   const jumbo = !msg.replyTo && isEmojiOnly(msg.content) && msg.attachments.length === 0;
   const images = msg.attachments.filter((a) => a.mime.startsWith('image/'));
-  const files = msg.attachments.filter((a) => !a.mime.startsWith('image/'));
+  const voices = msg.attachments.filter((a) => a.mime.startsWith('audio/'));
+  const files = msg.attachments.filter((a) => !a.mime.startsWith('image/') && !a.mime.startsWith('audio/'));
+  const yt = msg.content ? youTubeId(msg.content) : null;
+  const link = msg.content && !yt ? firstLink(msg.content) : null;
   const linkImages = extractImageUrls(msg.content);
   const reactions = Object.entries(msg.reactions).filter(([, u]) => u.length > 0);
 
@@ -392,6 +401,14 @@ function MessageImpl({
         {files.map((a) => (
           <FileCard key={a.id} a={a} />
         ))}
+        {voices.map((a) => (
+          <VoicePlayer key={a.id} a={a} />
+        ))}
+        {msg.sticker ? <StickerView code={msg.sticker} /> : null}
+        {msg.gif ? <GifView gif={msg.gif} onOpen={onImage} /> : null}
+        {msg.poll ? <PollCard msg={msg} target={env.target} me={env.me} /> : null}
+        {yt ? <YouTubeEmbed id={yt} /> : null}
+        {link ? <LinkPreview url={link} /> : null}
         {reactions.length ? (
           <div className="reactions">
             {reactions.map(([emo, users]) => (

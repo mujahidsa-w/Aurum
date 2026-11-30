@@ -41,6 +41,13 @@ export default {
     if (req.method === 'GET' && pathname === '/') {
       return json({ service: 'vexo-push', ready: !!env.FIREBASE_SERVICE_ACCOUNT || env.EMULATOR === '1' });
     }
+    if (req.method === 'GET' && pathname === '/preview') {
+      try {
+        return json(await preview(req, env));
+      } catch (e) {
+        return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
+      }
+    }
     if (req.method === 'GET' && pathname === '/turn') {
       try {
         return json(await turn(req, env));
@@ -240,6 +247,85 @@ async function turn(req, env) {
   const body = await res.json();
   const list = Array.isArray(body.iceServers) ? body.iceServers : body.iceServers ? [body.iceServers] : [];
   return { iceServers: list.filter((s) => s && s.urls) };
+}
+
+// ---------- link previews ----------
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const decode = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) =>
+    e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENTITIES[e.toLowerCase()] ?? m,
+  );
+const attr = (tag, name) => {
+  const m = new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+  return m ? m[2] ?? m[3] ?? m[4] ?? '' : '';
+};
+
+/** Title, description and picture of a web page, for the card under a link. */
+export function parsePreview(html, pageUrl) {
+  const head = html.slice(0, (html.search(/<\/head>/i) + 1 || 200000) + 7);
+  const meta = {};
+  for (const tag of head.match(/<meta\s[^>]*>/gi) || []) {
+    const key = (attr(tag, 'property') || attr(tag, 'name')).toLowerCase();
+    const content = attr(tag, 'content');
+    if (key && content && !(key in meta)) meta[key] = decode(content).trim();
+  }
+  const titleTag = /<title[^>]*>([^<]*)<\/title>/i.exec(head)?.[1];
+  const abs = (u) => {
+    try {
+      const x = new URL(u, pageUrl);
+      return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : '';
+    } catch {
+      return '';
+    }
+  };
+  const color = meta['theme-color'] || '';
+  return {
+    url: pageUrl,
+    title: clip(meta['og:title'] || meta['twitter:title'] || decode(titleTag || '').trim(), 200),
+    description: clip(meta['og:description'] || meta['twitter:description'] || meta.description || '', 300),
+    image: abs(meta['og:image'] || meta['og:image:url'] || meta['twitter:image'] || ''),
+    site: clip(meta['og:site_name'] || new URL(pageUrl).hostname.replace(/^www\./, ''), 80),
+    color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : '',
+  };
+}
+
+async function preview(req, env) {
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'sign-in-required');
+  await verifyIdToken(auth.slice(7), env);
+  let target;
+  try {
+    target = new URL(new URL(req.url).searchParams.get('url') || '');
+  } catch {
+    throw new HttpError(400, 'bad-url');
+  }
+  if (!/^https?:$/.test(target.protocol)) throw new HttpError(400, 'bad-url');
+  if (env.EMULATOR !== '1' && (/^(localhost|[\d.]+|\[.*\])$/i.test(target.hostname) || target.hostname.endsWith('.local'))) throw new HttpError(400, 'bad-url');
+  const res = await fetch(target.href, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VexoBot/1.0; link previews)', Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en,ar;q=0.8' },
+    redirect: 'follow',
+  });
+  const type = res.headers.get('content-type') || '';
+  if (!res.ok || !/html/i.test(type) || !res.body) return { url: target.href, title: '', description: '', image: '', site: '', color: '' };
+  // Read at most 300 KB; the page head is near the start.
+  const reader = res.body.getReader();
+  const parts = [];
+  let size = 0;
+  while (size < 300000) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    size += value.length;
+    if (new TextDecoder().decode(value).match(/<\/head>/i)) break;
+  }
+  reader.cancel().catch(() => {});
+  const bytes = new Uint8Array(size);
+  let off = 0;
+  for (const p of parts) {
+    bytes.set(p.subarray(0, Math.min(p.length, size - off)), off);
+    off += p.length;
+  }
+  return parsePreview(new TextDecoder().decode(bytes), res.url || target.href);
 }
 
 const CALL_TEXT = {

@@ -165,5 +165,25 @@ assert.deepEqual(await turn.json(), { iceServers: [] });
 assert.equal((await worker.default.fetch(new Request('https://push.test/turn'), env)).status, 401);
 ok('relay servers: signed-in only, empty until set up');
 
+// link previews
+const page = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(`<!doctype html><html><head><title>Fallback &amp; title</title>
+    <meta property="og:title" content="Vexo &#8212; chat">
+    <meta name="description" content="Talk with friends">
+    <meta property="og:image" content="/cover.png"><meta name="theme-color" content="#ff8a4c">
+    </head><body>${'x'.repeat(5000)}</body></html>`);
+});
+await new Promise((r) => page.listen(9997, r));
+const pv = await (await worker.default.fetch(new Request(`https://push.test/preview?url=${encodeURIComponent('http://127.0.0.1:9997/post')}`, { headers: { Authorization: `Bearer ${A.token}` } }), env)).json();
+assert.equal(pv.title, 'Vexo — chat');
+assert.equal(pv.description, 'Talk with friends');
+assert.equal(pv.image, 'http://127.0.0.1:9997/cover.png');
+assert.equal(pv.color, '#ff8a4c');
+assert.equal((await worker.default.fetch(new Request(`https://push.test/preview?url=javascript:alert(1)`, { headers: { Authorization: `Bearer ${A.token}` } }), env)).status, 400);
+assert.equal((await worker.default.fetch(new Request(`https://push.test/preview?url=${encodeURIComponent('http://localhost/x')}`, { headers: { Authorization: `Bearer ${A.token}` } }), { ...env, EMULATOR: '' })).status, 401);
+page.close();
+ok('link previews: title, description, picture and colour; bad links refused');
+
 fcm.close();
 console.log(`\n${pass} checks passed`);
