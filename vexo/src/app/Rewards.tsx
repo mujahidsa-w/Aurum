@@ -145,10 +145,10 @@ export function QuestsPage() {
     const id = setInterval(() => tick((x) => x + 1), 60000);
     return () => clearInterval(id);
   }, []);
-  if (w === undefined) {
+  if (w === undefined || w === null) {
     return (
       <Page icon={<Target size={22} className="chat-title-icon" aria-hidden />} title={t('eco.quests')}>
-        <Spinner />
+        {w === null ? <p className="form-error">{t('err.rules')}</p> : <Spinner />}
       </Page>
     );
   }
@@ -319,6 +319,7 @@ export function ShopPage() {
   return (
     <Page icon={<ShoppingBag size={22} className="chat-title-icon" aria-hidden />} title={t('eco.shop')} coins={w?.coins}>
       <p className="rewards-lead">{t('eco.shopSub')}</p>
+      {w === null ? <p className="form-error">{t('err.rules')}</p> : null}
       {SECTIONS.map((sec) => (
         <section key={sec.type} className="rewards-section">
           <div className="rewards-head">

@@ -94,7 +94,7 @@ export function watchWallet(uid: string | null) {
     (s) => {
       if (!s.exists()) {
         if (!s.metadata.fromCache) {
-          setDoc(ref, { coins: 0, daily: 0, streak: 0, day: 0, msgs: 0, lastMsgAt: Timestamp.fromMillis(0), reacted: [], claimed: {}, done: [], owned: [], act: 'new' }).catch(() => {});
+          setDoc(ref, { coins: 0, daily: 0, streak: 0, day: 0, msgs: 0, lastMsgAt: Timestamp.fromMillis(0), reacted: [], claimed: {}, done: [], owned: [], act: 'new' }).catch(() => wallet$.set(null));
         }
         return;
       }
