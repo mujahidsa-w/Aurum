@@ -33,6 +33,7 @@ import {
 import { auth, db } from '../firebase';
 import { dmIdFor, normalizeUsername, randomId, USERNAME_RE } from '../lib/ids';
 import { compressImage, readAsDataUrl } from '../lib/image';
+import { forgetDevice, notifyPush } from '../lib/push';
 import { addReactionCount, recordMessage } from './economy';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
@@ -79,7 +80,11 @@ export async function refreshVerified() {
   session.set((s) => ({ ...s }));
   return !!auth.currentUser?.emailVerified;
 }
-export const logout = () => signOut(auth);
+export async function logout() {
+  // This phone or browser should stop getting the account's notifications.
+  await forgetDevice();
+  await signOut(auth);
+}
 
 export async function isUsernameFree(name: string) {
   const s = await getDoc(doc(db, 'usernames', name));
@@ -530,6 +535,8 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     retry.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
     await retry.commit();
   }
+  // Notifications for people whose Vexo is closed: everyone else in a DM, or who was mentioned or replied to.
+  if ((m.kind ?? 'default') === 'default' && (target.kind === 'dm' || notify.size > 0)) notifyPush(ref.path);
   markRead(target, Date.now() + 1000, true);
   clearTyping(target);
   if ((m.kind ?? 'default') === 'default') recordMessage(ref);

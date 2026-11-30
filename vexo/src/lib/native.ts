@@ -169,6 +169,14 @@ export function syncBackgroundAuth(user: { uid: string; refreshToken: string } |
   else runnerEvent('vexoAuth', { uid: user.uid, refreshToken: user.refreshToken, since: Date.now() });
 }
 
+let runnerPush: boolean | null = null;
+/** Android with push on: the background checker only keeps the badge, so nothing shows twice. */
+export function setRunnerPush(on: boolean) {
+  if (!isNative || runnerPush === on) return;
+  runnerPush = on;
+  runnerEvent('vexoPush', { on });
+}
+
 /** A notification at a set time, delivered by the phone even if Vexo is closed (reminders). */
 export async function scheduleNative(id: number, at: number, title: string, body: string, url: string) {
   if (!isNative) return;

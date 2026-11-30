@@ -7,6 +7,7 @@ on:
     paths:
       - 'vexo/**'
       - '!vexo/**/*.md'
+      - '!vexo/push/**'
       - '.github/workflows/vexo-android.yml'
 
 concurrency:
@@ -43,7 +44,19 @@ jobs:
             vexo/android/app/*.gradle*
 
       - name: Install and build the web app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          # Push notifications while Vexo is closed need Firebase's google-services.json
+          # (committed as android/app/google-services.json or saved as a repository secret).
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; fi
+          if [ -s android/app/google-services.json ]; then
+            grep -q '"com.mujahid.vexo"' android/app/google-services.json || { echo "::error::google-services.json is for another app; add an Android app with package com.mujahid.vexo in Firebase"; exit 1; }
+            export VITE_NATIVE_PUSH=1
+            echo "Push notifications: included"
+          else
+            echo "::notice::No google-services.json yet, so this APK has no push (notifications still arrive while Vexo runs, and every ~15 minutes in the background)."
+          fi
           npm ci
           npm run build
           npx cap sync android
@@ -61,6 +74,7 @@ jobs:
           "$BT/aapt2" dump badging Vexo.apk | grep -E "^package:|^application-label:|sdkVersion|targetSdkVersion|uses-permission"
           "$BT/apksigner" verify --print-certs Vexo.apk | head -3
           unzip -l Vexo.apk | grep -E "assets/public/(index.html|runners/background.js)|res/.*ic_stat_vexo"
+          if "$BT/aapt2" dump resources Vexo.apk | grep -q google_app_id; then echo "Push: included"; else echo "Push: not included"; fi
           ls -lh Vexo.apk
 
       - uses: actions/upload-artifact@v4

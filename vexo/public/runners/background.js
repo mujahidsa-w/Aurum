@@ -55,8 +55,20 @@ addEventListener('vexoSeen', function (resolve, reject, args) {
   }
 });
 
+// Android with push on: pushes already show new messages, so skip the checks.
+addEventListener('vexoPush', function (resolve, reject, args) {
+  try {
+    if (args && args.on) CapacitorKV.set('push', '1');
+    else CapacitorKV.remove('push');
+    resolve();
+  } catch (e) {
+    reject(e);
+  }
+});
+
 addEventListener('checkVexo', async function (resolve, reject) {
   try {
+    if (kv('push') === '1') return resolve();
     var refresh = kv('refresh');
     var uid = kv('uid');
     if (!refresh || !uid) return resolve();

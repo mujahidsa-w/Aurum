@@ -7,6 +7,7 @@ on:
     paths:
       - 'vexo/**'
       - '!vexo/**/*.md'
+      - '!vexo/push/**'
       - '.github/workflows/vexo-ios.yml'
 
 concurrency:

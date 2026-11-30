@@ -1,0 +1,334 @@
+// Vexo push sender: a free Cloudflare Worker.
+//
+// After someone sends a message, their app asks this Worker to notify the
+// people it concerns (everyone else in a DM, or whoever was mentioned or
+// replied to in a server). The Worker checks who is asking, reads the message
+// from Firestore, and sends a push through Firebase Cloud Messaging to each of
+// their phones and browsers, so notifications arrive even when Vexo is closed.
+//
+// One secret is needed: FIREBASE_SERVICE_ACCOUNT, the JSON key from
+// Firebase Console → Project settings → Service accounts → Generate new private key.
+// See README.md in this folder.
+
+const PROJECT = 'vexo-3d60f';
+const ROOT = `projects/${PROJECT}/databases/(default)/documents`;
+const ACCENT = '#ff8a4c';
+const MAX_SENDS = 40; // Cloudflare's free plan allows 50 outgoing requests per call.
+const FRESH_MS = 120000; // only messages sent in the last two minutes
+const ACTIVE_MS = 4 * 60000; // a browser that is open on Vexo right now is skipped
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Max-Age': '86400',
+};
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    const { pathname } = new URL(req.url);
+    if (req.method === 'GET' && pathname === '/') {
+      return json({ service: 'vexo-push', ready: !!env.FIREBASE_SERVICE_ACCOUNT || env.EMULATOR === '1' });
+    }
+    if (req.method !== 'POST' || pathname !== '/notify') return json({ error: 'not-found' }, 404);
+    try {
+      return json(await notify(req, env));
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      return json({ error: e instanceof Error ? e.message : String(e) }, status);
+    }
+  },
+};
+
+// ---------- base64url ----------
+const enc = new TextEncoder();
+function b64url(input) {
+  const bytes = typeof input === 'string' ? enc.encode(input) : new Uint8Array(input);
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64url(s) {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+const unb64json = (s) => JSON.parse(new TextDecoder().decode(unb64url(s)));
+
+// ---------- who is asking: a Firebase ID token ----------
+let googleKeys = { keys: [], until: 0 };
+async function signingKeys() {
+  if (googleKeys.until > Date.now()) return googleKeys.keys;
+  const res = await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com');
+  const body = await res.json();
+  const age = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') || '')?.[1] || 3600);
+  googleKeys = { keys: body.keys || [], until: Date.now() + age * 1000 };
+  return googleKeys.keys;
+}
+
+export async function verifyIdToken(token, env) {
+  const parts = token.split('.');
+  if (parts.length !== 3) throw new HttpError(401, 'bad-token');
+  let header, claims;
+  try {
+    header = unb64json(parts[0]);
+    claims = unb64json(parts[1]);
+  } catch {
+    throw new HttpError(401, 'bad-token');
+  }
+  const now = Date.now() / 1000;
+  if (claims.aud !== PROJECT || claims.iss !== `https://securetoken.google.com/${PROJECT}`) throw new HttpError(401, 'wrong-project');
+  if (!claims.sub || typeof claims.sub !== 'string' || claims.exp < now || claims.iat > now + 300) throw new HttpError(401, 'expired-token');
+  // The local emulator issues unsigned tokens; real ones are checked against Google's keys.
+  if (env.EMULATOR !== '1') {
+    if (header.alg !== 'RS256') throw new HttpError(401, 'bad-token');
+    const jwk = (await signingKeys()).find((k) => k.kid === header.kid);
+    if (!jwk) throw new HttpError(401, 'unknown-key');
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, unb64url(parts[2]), enc.encode(`${parts[0]}.${parts[1]}`));
+    if (!ok) throw new HttpError(401, 'bad-signature');
+  }
+  return claims.sub;
+}
+
+// ---------- the Worker's own access: the service account ----------
+let cached = { token: '', until: 0 };
+export async function accessToken(env) {
+  if (env.EMULATOR === '1') return 'owner';
+  if (cached.until > Date.now() + 60000) return cached.token;
+  if (!env.FIREBASE_SERVICE_ACCOUNT) throw new HttpError(503, 'not-configured: add the FIREBASE_SERVICE_ACCOUNT secret');
+  let sa;
+  try {
+    sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  } catch {
+    throw new HttpError(503, 'FIREBASE_SERVICE_ACCOUNT is not valid JSON');
+  }
+  if (sa.project_id && sa.project_id !== PROJECT) throw new HttpError(503, `service account is for ${sa.project_id}, not ${PROJECT}`);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: sa.private_key_id }))}.${b64url(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: now,
+      exp: now + 3600,
+    }),
+  )}`;
+  const der = Uint8Array.from(atob(String(sa.private_key).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(unsigned));
+  const res = await fetch(env.OAUTH_URL || 'https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${unsigned}.${b64url(sig)}`,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!body.access_token) throw new HttpError(503, `service account rejected: ${body.error_description || body.error || res.status}`);
+  cached = { token: body.access_token, until: Date.now() + (body.expires_in || 3600) * 1000 };
+  return cached.token;
+}
+
+// ---------- Firestore over REST ----------
+function value(v) {
+  if (!v || typeof v !== 'object') return undefined;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return Date.parse(v.timestampValue);
+  if ('nullValue' in v) return null;
+  if ('mapValue' in v) return fieldsOf(v.mapValue.fields);
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(value);
+  return undefined;
+}
+export const fieldsOf = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, value(v)]));
+
+function firestore(env, token) {
+  const base = `${env.FIRESTORE_URL || 'https://firestore.googleapis.com'}/v1/${ROOT}`;
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const check = async (res) => {
+    if (res.ok) return res.json();
+    throw new HttpError(502, `firestore ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  };
+  return {
+    async get(path) {
+      const res = await fetch(`${base}/${path}`, { headers });
+      if (res.status === 404) return null;
+      return fieldsOf((await check(res)).fields);
+    },
+    /** Several documents in one request: path → fields, or null when missing. */
+    async getAll(paths) {
+      const out = {};
+      if (!paths.length) return out;
+      const rows = await check(await fetch(`${base}:batchGet`, { method: 'POST', headers, body: JSON.stringify({ documents: paths.map((p) => `${ROOT}/${p}`) }) }));
+      for (const r of rows) {
+        if (r.found) out[r.found.name.slice(ROOT.length + 1)] = fieldsOf(r.found.fields);
+        else if (r.missing) out[r.missing.slice(ROOT.length + 1)] = null;
+      }
+      return out;
+    },
+    async commit(writes) {
+      if (writes.length) await check(await fetch(`${base}:commit`, { method: 'POST', headers, body: JSON.stringify({ writes }) }));
+    },
+  };
+}
+
+// ---------- abuse limits (per Worker instance) ----------
+const recent = new Map(); // message path → when it was handled
+const perUser = new Map(); // uid → [window start, count]
+function firstTime(path) {
+  const now = Date.now();
+  if (recent.size > 2000) for (const [k, t] of recent) if (now - t > FRESH_MS) recent.delete(k);
+  if (recent.has(path)) return false;
+  recent.set(path, now);
+  return true;
+}
+function allowed(uid) {
+  const now = Date.now();
+  const w = perUser.get(uid);
+  if (!w || now - w[0] > 60000) {
+    perUser.set(uid, [now, 1]);
+    if (perUser.size > 5000) perUser.clear();
+    return true;
+  }
+  w[1] += 1;
+  return w[1] <= 40;
+}
+
+// ---------- text ----------
+const nameOf = (u) => (u && (u.displayName || u.username)) || 'Vexo';
+export function plain(text) {
+  return String(text || '')
+    .replace(/\|\|[\s\S]+?\|\|/g, '▒▒▒')
+    .replace(/<@[A-Za-z0-9]+>/g, '@…')
+    .replace(/<#[A-Za-z0-9]+>/g, '#…')
+    .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, '$1')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+// ---------- the request ----------
+const PATH = /^(?:dms\/([A-Za-z0-9_-]{1,128})|servers\/([A-Za-z0-9_-]{1,128})\/channels\/([A-Za-z0-9_-]{1,128}))\/messages\/([A-Za-z0-9_-]{1,128})$/;
+
+async function notify(req, env) {
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'sign-in-required');
+  const uid = await verifyIdToken(auth.slice(7), env);
+  if (!allowed(uid)) throw new HttpError(429, 'slow-down');
+  const body = await req.json().catch(() => ({}));
+  const path = String(body.path || '');
+  const m = PATH.exec(path);
+  if (!m) throw new HttpError(400, 'bad-path');
+  if (!firstTime(path)) return { sent: 0, reason: 'already-sent' };
+  const [, dmId, sid, cid, mid] = m;
+
+  const fs = firestore(env, await accessToken(env));
+  const msg = await fs.get(path);
+  if (!msg) throw new HttpError(404, 'no-message');
+  if (msg.authorId !== uid) throw new HttpError(403, 'not-your-message');
+  if ((msg.kind || 'default') !== 'default') return { sent: 0, reason: 'system-message' };
+  if (!msg.createdAt || Date.now() - msg.createdAt > FRESH_MS) return { sent: 0, reason: 'too-old' };
+  const fallback = plain(msg.content) || (msg.attachments?.length ? '📎' : '…');
+
+  let recipients = [];
+  let title = '';
+  let text = '';
+  let url = '';
+  if (dmId) {
+    const docs = await fs.getAll([`dms/${dmId}`, `users/${uid}`]);
+    const dm = docs[`dms/${dmId}`];
+    if (!dm || !Array.isArray(dm.members) || !dm.members.includes(uid)) throw new HttpError(403, 'not-in-dm');
+    recipients = dm.members.filter((x) => typeof x === 'string' && x !== uid).slice(0, 10);
+    const who = nameOf(docs[`users/${uid}`]);
+    const snippet = (dm.lastMessageBy === uid && dm.lastSnippet) || fallback;
+    title = dm.type === 'group' ? dm.name || who : who;
+    text = dm.type === 'group' ? `${who}: ${snippet}` : snippet;
+    url = `/channels/@me/${dmId}`;
+  } else {
+    const candidates = [...new Set([...(Array.isArray(msg.mentions) ? msg.mentions : []), msg.replyTo?.authorId])]
+      .filter((x) => typeof x === 'string' && x && x !== uid)
+      .slice(0, 20);
+    if (!candidates.length) return { sent: 0, reason: 'nobody-to-notify' };
+    const docs = await fs.getAll([`servers/${sid}`, `servers/${sid}/channels/${cid}`, `users/${uid}`, ...candidates.map((r) => `users/${r}/inbox/${mid}`)]);
+    // Only people the sender's app actually notified (an inbox entry, checked by the rules).
+    recipients = candidates.filter((r) => docs[`users/${r}/inbox/${mid}`]?.authorId === uid);
+    const snippet = docs[`users/${recipients[0]}/inbox/${mid}`]?.snippet || fallback;
+    const channel = docs[`servers/${sid}/channels/${cid}`]?.name || '';
+    const server = docs[`servers/${sid}`]?.name || '';
+    title = `${nameOf(docs[`users/${uid}`])} (#${channel}${server ? `, ${server}` : ''})`;
+    text = plain(snippet) || fallback;
+    url = `/channels/${sid}/${cid}`;
+  }
+  if (!recipients.length) return { sent: 0, reason: 'nobody-to-notify' };
+
+  const docs = await fs.getAll(recipients.flatMap((r) => [`users/${r}`, `pushTokens/${r}`]));
+  const sends = [];
+  for (const r of recipients) {
+    const user = docs[`users/${r}`];
+    if (!user || user.status === 'dnd') continue;
+    for (const [deviceId, d] of Object.entries(docs[`pushTokens/${r}`]?.d || {})) {
+      if (!d || typeof d.token !== 'string' || !d.token) continue;
+      // A browser tab that is open on Vexo shows the message itself.
+      if (d.platform === 'web' && d.active && Date.now() - (d.at || 0) < ACTIVE_MS) continue;
+      sends.push({ uid: r, deviceId, token: d.token, platform: d.platform });
+    }
+  }
+
+  const payload = { title: clip(title, 120), body: clip(text, 240), url, tag: url };
+  const fcm = `${env.FCM_URL || 'https://fcm.googleapis.com'}/v1/projects/${PROJECT}/messages:send`;
+  const token = await accessToken(env);
+  const results = await Promise.all(
+    sends.slice(0, MAX_SENDS).map(async (s) => {
+      const message =
+        s.platform === 'android'
+          ? {
+              token: s.token,
+              notification: { title: payload.title, body: payload.body },
+              data: { url, tag: url },
+              android: {
+                priority: 'high',
+                ttl: '86400s',
+                notification: { channel_id: 'messages', icon: 'ic_stat_vexo', color: ACCENT, sound: 'default', default_vibrate_timings: true, notification_priority: 'PRIORITY_HIGH' },
+              },
+            }
+          : // Browsers and home-screen apps: Vexo's service worker shows it (public/sw.js).
+            { token: s.token, data: payload, webpush: { headers: { Urgency: 'high', TTL: '86400' } } };
+      const res = await fetch(fcm, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+      if (res.ok) return { ok: true };
+      const err = await res.json().catch(() => ({}));
+      const code = (err.error?.details || []).find((d) => d.errorCode)?.errorCode || err.error?.status || '';
+      const gone = res.status === 404 || code === 'UNREGISTERED' || (code === 'INVALID_ARGUMENT' && /registration token/i.test(err.error?.message || ''));
+      return { ok: false, gone, s, code };
+    }),
+  );
+
+  // Forget phones and browsers that no longer accept pushes.
+  const dead = new Map();
+  for (const r of results) if (!r.ok && r.gone) dead.set(r.s.uid, [...(dead.get(r.s.uid) || []), r.s.deviceId]);
+  await fs
+    .commit(
+      [...dead].map(([r, ids]) => ({
+        update: { name: `${ROOT}/pushTokens/${r}`, fields: {} },
+        updateMask: { fieldPaths: ids.map((id) => `d.\`${id.replace(/[`\\]/g, '')}\``) },
+        currentDocument: { exists: true },
+      })),
+    )
+    .catch(() => {});
+
+  return {
+    sent: results.filter((r) => r.ok).length,
+    failed: results.filter((r) => !r.ok).map((r) => r.code || 'error'),
+    removed: [...dead.values()].flat().length,
+  };
+}

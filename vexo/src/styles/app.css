@@ -2683,6 +2683,36 @@ html.is-native .user-panel {
 .verify-btn.is-strong:hover {
   background: #000;
 }
+/* Quieter variant: the notifications prompt. */
+.verify-bar.is-quiet {
+  flex-wrap: nowrap;
+  background: var(--bg-raised);
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+.verify-bar.is-quiet .verify-text {
+  flex: 1;
+  min-width: 0;
+}
+.verify-bar.is-quiet .verify-btn.is-strong {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.verify-bar.is-quiet .verify-btn.is-strong:hover {
+  background: var(--accent-hi);
+}
+.verify-bar.is-quiet .verify-x:hover {
+  background: var(--bg-hover);
+}
+.push-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.push-text svg {
+  flex: none;
+  color: var(--accent-text);
+}
 .auth-google-wait {
   margin-top: 10px;
   text-align: center;

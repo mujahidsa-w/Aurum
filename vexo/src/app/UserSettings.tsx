@@ -8,6 +8,7 @@ import { auth } from '../firebase';
 import { useT, type Key } from '../lib/i18n';
 import { prefs, setPref, type Theme } from '../lib/prefs';
 import { isNative, notificationPermission, platform, requestNotificationPermission } from '../lib/native';
+import { disablePush, enablePush, PUSH_URL, usePush } from '../lib/push';
 import { navigate } from '../lib/router';
 import { closeOverlay } from './state';
 
@@ -446,8 +447,38 @@ function LanguageTab() {
   );
 }
 
+/** Notifications that arrive while Vexo is closed (push), for this phone or browser. */
+function PushSwitch() {
+  const t = useT();
+  const state = usePush();
+  const [busy, setBusy] = useState(false);
+  if (state === 'unavailable') return null;
+  const sub =
+    state === 'install' ? t('push.install') : state === 'denied' ? t(isNative ? 'us.phoneDenied' : 'push.denied') : state === 'on' ? t('push.onSub') : t('push.sub');
+  return (
+    <Switch
+      checked={state === 'on'}
+      disabled={busy || state === 'install' || state === 'denied'}
+      onChange={async (v) => {
+        setBusy(true);
+        try {
+          const s = v ? await enablePush() : await disablePush();
+          if (v && s === 'off') toast(t('push.failed'), 'error');
+        } catch (e) {
+          toastError(e);
+        } finally {
+          setBusy(false);
+        }
+      }}
+      label={t('push.title')}
+      sub={sub}
+    />
+  );
+}
+
 function PhoneNotifications() {
   const t = useT();
+  const push = usePush();
   const [state, setState] = useState<'granted' | 'denied' | 'prompt' | null>(null);
   useEffect(() => {
     notificationPermission().then(setState);
@@ -457,7 +488,8 @@ function PhoneNotifications() {
       <div className="switch-text">
         <p className="switch-label">{t('us.phone')}</p>
         <p className="switch-sub">{state === 'granted' ? t('us.phoneOn') : state === 'denied' ? t('us.phoneDenied') : ''}</p>
-        <p className="switch-sub">{t(platform === 'android' ? 'us.phoneClosedAndroid' : 'us.phoneClosed')}</p>
+        {push === 'unavailable' ? <p className="switch-sub">{t(platform === 'android' ? 'us.phoneClosedAndroid' : 'us.phoneClosed')}</p> : null}
+        {platform === 'ios' && PUSH_URL ? <p className="switch-sub">{t('push.iosApp')}</p> : null}
       </div>
       {state === 'prompt' ? (
         <Button onClick={async () => setState((await requestNotificationPermission()) ? 'granted' : await notificationPermission())}>{t('us.phoneAllow')}</Button>
@@ -476,6 +508,9 @@ function NotificationsTab() {
       <section>
         <h2 className="settings-title">{t('us.notifications')}</h2>
         <PhoneNotifications />
+        <div className="settings-switches">
+          <PushSwitch />
+        </div>
       </section>
     );
   }
@@ -496,6 +531,7 @@ function NotificationsTab() {
           label={t('us.desktop')}
           sub={denied ? t('us.desktopBlocked') : t('us.desktopSub')}
         />
+        <PushSwitch />
         <Switch checked={p.notifySound} onChange={(v) => setPref('notifySound', v)} label={t('us.sounds')} sub={t('us.soundsSub')} />
       </div>
     </section>

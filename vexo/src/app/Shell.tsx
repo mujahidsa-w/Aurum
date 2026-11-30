@@ -1,4 +1,4 @@
-import { Compass, Plus, Settings } from 'lucide-react';
+import { BellRing, Compass, Plus, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
@@ -8,6 +8,7 @@ import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, use
 import { useMe, usePresence, useSession } from '../data/session';
 import type { DmChannel, Status } from '../data/types';
 import { useT } from '../lib/i18n';
+import { enablePush, syncPush, usePush } from '../lib/push';
 import { navigate, type Route } from '../lib/router';
 import { ChannelView, DmView } from './Chat';
 import { Discover } from './Discover';
@@ -25,6 +26,10 @@ export function Shell({ route }: { route: Route }) {
   useEffect(() => {
     watchWallet(meId);
     return () => watchWallet(null);
+  }, [meId]);
+  // Notifications while Vexo is closed: keep this device's push token current.
+  useEffect(() => {
+    if (meId) syncPush();
   }, [meId]);
   const lastRoute = useRef('');
 
@@ -81,6 +86,7 @@ export function Shell({ route }: { route: Route }) {
       </aside>
       <div className="main">
         <VerifyBanner />
+        <PushBanner />
         {main}
       </div>
       <button type="button" className="pane-scrim" aria-hidden tabIndex={-1} onClick={() => mobile$.set('main')} />
@@ -268,6 +274,67 @@ function UserPanel() {
 }
 
 /** Reminds email sign-ups to confirm their address. */
+const PUSH_ASKED = 'vexo:pushAsked';
+
+/** Asks once to turn on notifications that arrive while Vexo is closed. */
+function PushBanner() {
+  const t = useT();
+  const state = usePush();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(PUSH_ASKED) === '1' || localStorage.getItem('vexo:push') === '0';
+    } catch {
+      return true;
+    }
+  });
+  const [busy, setBusy] = useState(false);
+  if (hidden || (state !== 'off' && state !== 'install')) return null;
+  const dismiss = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(PUSH_ASKED, '1');
+    } catch {
+      /* ignore */
+    }
+  };
+  return (
+    <div className="verify-bar is-quiet" role="status">
+      <span className="verify-text push-text">
+        {state === 'install' ? <Share size={16} aria-hidden /> : <BellRing size={16} aria-hidden />}
+        {state === 'install' ? t('push.bannerInstall') : t('push.banner')}
+      </span>
+      <span className="verify-actions">
+        {state === 'off' ? (
+          <button
+            type="button"
+            className="verify-btn is-strong"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const s = await enablePush();
+                if (s === 'on') {
+                  toast(t('push.on'), 'success');
+                  dismiss();
+                } else if (s === 'denied') dismiss();
+              } catch (e) {
+                toastError(e);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t('push.turnOn')}
+          </button>
+        ) : null}
+        <button type="button" className="verify-x" aria-label={t('c.close')} onClick={dismiss}>
+          ×
+        </button>
+      </span>
+    </div>
+  );
+}
+
 function VerifyBanner() {
   const t = useT();
   const { user } = useSession();

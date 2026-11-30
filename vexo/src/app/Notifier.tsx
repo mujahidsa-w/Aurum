@@ -8,6 +8,7 @@ import { db } from '../firebase';
 import { t } from '../lib/i18n';
 import { isAppActive, isNative, nativeNotify } from '../lib/native';
 import { prefs } from '../lib/prefs';
+import { pushCovers } from '../lib/push';
 import { location$, navigate } from '../lib/router';
 
 let ctx: AudioContext | null = null;
@@ -53,6 +54,8 @@ function notify(title: string, body: string, url: string) {
   const p = prefs.get();
   const me = session.get().profile;
   if (me?.status === 'dnd') return;
+  // In the background with push on, the push itself is the notification.
+  if (pushCovers()) return;
   if (isNative) {
     // A real iPhone notification: banner, sound, and a tap opens the conversation.
     nativeNotify(title, body, url);
@@ -60,12 +63,16 @@ function notify(title: string, body: string, url: string) {
   }
   if (p.notifySound) ping();
   if (p.notifyDesktop && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
-    const n = new Notification(title, { body, icon: '/favicon.svg', tag: url });
-    n.onclick = () => {
-      window.focus();
-      navigate(url);
-      n.close();
-    };
+    try {
+      const n = new Notification(title, { body, icon: '/icon-192.png', tag: url });
+      n.onclick = () => {
+        window.focus();
+        navigate(url);
+        n.close();
+      };
+    } catch {
+      /* Home Screen apps only show notifications through the service worker */
+    }
   }
 }
 

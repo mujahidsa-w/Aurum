@@ -3,3 +3,5 @@ dist
 *.log
 .firebase
 .env.local
+.wrangler
+.dev.vars

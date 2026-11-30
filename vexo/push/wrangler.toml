@@ -1,0 +1,7 @@
+name = "vexo-push"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# The one secret, set with:
+#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT < path\to\key.json

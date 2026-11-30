@@ -398,5 +398,14 @@ service cloud.firestore {
         && msgPathOk(request.resource.data.message)
         && str(request.resource.data.reason, 300) && str(request.resource.data.snippet, 300);
     }
+
+    // Where to send push notifications: one entry per phone or browser, private to
+    // its owner. Only the push sender (with its own service account) reads them for others.
+    match /pushTokens/{userId} {
+      allow read, delete: if signedIn() && me() == userId;
+      allow create, update: if signedIn() && me() == userId
+        && request.resource.data.keys().hasOnly(['d'])
+        && request.resource.data.d is map && request.resource.data.d.size() <= 10;
+    }
   }
 }
