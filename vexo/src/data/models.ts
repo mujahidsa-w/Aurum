@@ -1,6 +1,8 @@
 import type { DocumentData } from 'firebase/firestore';
 import { toMillis } from '../lib/time';
 import type {
+  Bookmark,
+  Reminder,
   Ban,
   Channel,
   DmChannel,
@@ -29,6 +31,12 @@ export function toUser(id: string, d: DocumentData): UserProfile {
     lastActive: toMillis(d.lastActive),
     afk: !!d.afk,
     createdAt: toMillis(d.createdAt),
+    cosmetics: {
+      frame: s(d.cosmetics?.frame),
+      theme: s(d.cosmetics?.theme),
+      name: s(d.cosmetics?.name),
+      badge: s(d.cosmetics?.badge),
+    },
   };
 }
 
@@ -85,7 +93,25 @@ export function toMessage(id: string, d: DocumentData): Message {
     mentionsEveryone: !!d.mentionsEveryone,
     pinned: !!d.pinned,
     kind: d.kind === 'join' ? 'join' : 'default',
+    forwarded: d.forwarded && typeof d.forwarded === 'object' ? { authorId: s(d.forwarded.authorId), from: s(d.forwarded.from) } : null,
   };
+}
+
+export function toBookmark(id: string, d: DocumentData): Bookmark {
+  return {
+    id,
+    basePath: s(d.basePath),
+    serverId: typeof d.serverId === 'string' ? d.serverId : null,
+    channelId: s(d.channelId),
+    authorId: s(d.authorId),
+    snippet: s(d.snippet),
+    at: toMillis(d.at),
+    savedAt: toMillis(d.savedAt),
+  };
+}
+
+export function toReminder(id: string, d: DocumentData): Reminder {
+  return { id, due: typeof d.due === 'number' ? d.due : 0, url: s(d.url), snippet: s(d.snippet), nativeId: typeof d.nativeId === 'number' ? d.nativeId : 0 };
 }
 
 export function toDm(id: string, d: DocumentData): DmChannel {

@@ -2,7 +2,7 @@ import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, Search
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Avatar, GroupAvatar, ImagePick, ServerIcon } from '../components/Avatar';
 import { collection, query } from 'firebase/firestore';
-import { Button, confirmDialog, copyText, Field, Modal, TextArea, toastError } from '../components/ui';
+import { Button, confirmDialog, copyText, Field, Modal, TextArea, toast, toastError } from '../components/ui';
 import {
   addToGroup,
   avatarFromFile,
@@ -10,6 +10,8 @@ import {
   createGroupDm,
   createServer,
   deleteChannel,
+  forwardMessage,
+  reportMessage,
   getOrCreateInvite,
   joinServer,
   openDm,
@@ -25,11 +27,11 @@ import { useChannels, useDm, useDms, useMember, useMyServerIds, useRelationships
 import { useLiveDocs, useLiveQueries } from '../data/live';
 import { toChannel, toServer } from '../data/models';
 import { myUid, useMe } from '../data/session';
-import { dmTarget, type ChannelType } from '../data/types';
+import { dmTarget, type ChannelType, type ChatTarget, type Message } from '../data/types';
 import { db } from '../firebase';
 import { randomId } from '../lib/ids';
 import { publicOrigin } from '../lib/native';
-import { useT } from '../lib/i18n';
+import { useT, type Key } from '../lib/i18n';
 import { navigate } from '../lib/router';
 import { ProfileModal, BanHost } from './Profile';
 import { ServerSettings } from './ServerSettings';
@@ -53,6 +55,8 @@ export function Overlays() {
       {o?.kind === 'switcher' ? <QuickSwitcher /> : null}
       {o?.kind === 'userSettings' ? <UserSettings tab={o.tab} /> : null}
       {o?.kind === 'serverSettings' ? <ServerSettings serverId={o.serverId} tab={o.tab} /> : null}
+      {o?.kind === 'forward' ? <ForwardModal msg={o.msg} from={o.from} /> : null}
+      {o?.kind === 'report' ? <ReportModal target={o.target} msg={o.msg} snippet={o.snippet} /> : null}
       <BanHost />
     </>
   );
@@ -667,3 +671,134 @@ function useServers(ids: string[]) {
     .filter(Boolean) as { server: NonNullable<ReturnType<typeof toServer>>; channels: ReturnType<typeof toChannel>[] }[];
 }
 
+
+// ---------- Forward ----------
+function ForwardModal({ msg, from }: { msg: Message; from: string }) {
+  const t = useT();
+  const me = myUid();
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const serverIds = useMyServerIds() ?? [];
+  const servers = useServers(serverIds);
+  const dms = useDms() ?? [];
+  const users = useUsers([...new Set(dms.flatMap((d) => d.members.filter((m) => m !== me)))]);
+  const items = useMemo(() => {
+    const out: { key: string; label: string; sub?: string; icon: React.ReactNode; target: ChatTarget }[] = [];
+    for (const d of dms) {
+      const others = d.members.filter((m) => m !== me);
+      const label = d.type === 'dm' ? users[`users/${others[0]}`]?.displayName ?? '…' : d.name || others.map((o) => users[`users/${o}`]?.displayName).filter(Boolean).join(', ');
+      out.push({
+        key: d.id,
+        label,
+        icon: d.type === 'dm' ? <Avatar user={users[`users/${others[0]}`]} size={28} /> : <GroupAvatar ids={d.members} icon={d.icon} name={label} size={28} />,
+        target: dmTarget(d.id),
+      });
+    }
+    for (const sv of servers)
+      for (const c of sv.channels)
+        if (c.type === 'text')
+          out.push({ key: c.id, label: c.name, sub: sv.server.name, icon: <Hash size={20} />, target: { kind: 'channel', serverId: sv.server.id, channelId: c.id, basePath: `servers/${sv.server.id}/channels/${c.id}` } });
+    return out;
+  }, [dms, servers, users, me]);
+  const s = q.trim().toLowerCase();
+  const list = (s ? items.filter((i) => i.label.toLowerCase().includes(s) || i.sub?.toLowerCase().includes(s)) : items).slice(0, 40);
+  return (
+    <Modal open onClose={closeOverlay} title={t('msg.forwardTitle')} size="sm">
+      <label className="search-field">
+        <Search size={16} aria-hidden />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('msg.forwardSearch')} aria-label={t('msg.forwardSearch')} autoFocus />
+      </label>
+      <ul className="pick-list">
+        {list.map((i) => (
+          <li key={i.key}>
+            <div className="pick-row">
+              <span className="switcher-icon">{i.icon}</span>
+              <span className="pick-text">
+                <strong>{i.label}</strong>
+                {i.sub ? <span>{i.sub}</span> : null}
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={busy === i.key}
+                onClick={async () => {
+                  setBusy(i.key);
+                  try {
+                    await forwardMessage(i.target, msg, from);
+                    toast(t('msg.forwardDone', { name: i.label }), 'success');
+                    closeOverlay();
+                  } catch (e) {
+                    toastError(e);
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              >
+                {t('msg.forward')}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}
+
+// ---------- Report ----------
+function ReportModal({ target, msg, snippet }: { target: ChatTarget; msg: Message; snippet: string }) {
+  const t = useT();
+  const [reason, setReason] = useState<Key>('msg.reportSpam');
+  const [details, setDetails] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reasons: Key[] = ['msg.reportSpam', 'msg.reportAbuse', 'msg.reportNsfw', 'msg.reportOther'];
+  return (
+    <Modal
+      open
+      onClose={closeOverlay}
+      title={t('msg.reportTitle')}
+      sub={t('msg.reportSub')}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" onClick={closeOverlay}>
+            {t('c.cancel')}
+          </Button>
+          <Button
+            variant="danger"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await reportMessage(target, msg, snippet, `${reason.replace('msg.report', '')}${details ? ': ' + details : ''}`);
+                toast(t('msg.reportSent'), 'success');
+                closeOverlay();
+              } catch (e) {
+                toastError(e);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t('msg.reportSend')}
+          </Button>
+        </>
+      }
+    >
+      <blockquote className="report-quote" dir="auto">
+        {snippet}
+      </blockquote>
+      <div className="radio-cards">
+        {reasons.map((r) => (
+          <button key={r} type="button" role="radio" aria-checked={reason === r} className={reason === r ? 'radio-card is-on' : 'radio-card'} onClick={() => setReason(r)}>
+            <span>
+              <strong>{t(r)}</strong>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div style={{ marginTop: 14 }}>
+        <TextArea label={t('msg.reportDetails')} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={250} rows={2} />
+      </div>
+    </Modal>
+  );
+}

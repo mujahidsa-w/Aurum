@@ -12,6 +12,7 @@ export interface Prefs {
   notifySound: boolean;
   reduceMotion: boolean;
   showMembers: boolean;
+  doubleTap: string;
 }
 
 const KEY = 'vexo:prefs';
@@ -33,6 +34,7 @@ function load(): Prefs {
     notifySound: saved.notifySound ?? true,
     reduceMotion: saved.reduceMotion ?? false,
     showMembers: saved.showMembers ?? true,
+    doubleTap: saved.doubleTap ?? '❤️',
   };
 }
 

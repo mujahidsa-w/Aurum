@@ -1,3 +1,4 @@
+import type { ChatTarget, Message } from '../data/types';
 import { createStore } from '../lib/store';
 
 export type Overlay =
@@ -14,6 +15,8 @@ export type Overlay =
   | { kind: 'switcher' }
   | { kind: 'addFriend' }
   | { kind: 'customStatus' }
+  | { kind: 'forward'; target: ChatTarget; msg: Message; from: string }
+  | { kind: 'report'; target: ChatTarget; msg: Message; snippet: string }
   | null;
 
 export const overlay$ = createStore<Overlay>(null);

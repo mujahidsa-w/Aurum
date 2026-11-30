@@ -610,9 +610,87 @@ function TipHost() {
   );
 }
 
+// ---------- Bottom sheet (touch screens) ----------
+const sheet$ = createStore<{ content: ReactNode; key: number } | null>(null);
+let sheetKey = 0;
+export function openSheet(content: ReactNode) {
+  sheet$.set({ content, key: ++sheetKey });
+}
+export const closeSheet = () => sheet$.set(null);
+
+function SheetHost() {
+  const sh = sheet$.use();
+  const panel = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; dy: number } | null>(null);
+  useFocusTrap(panel, !!sh);
+  useEffect(() => {
+    if (!sh) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeSheet();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [sh]);
+  if (!sh) return null;
+  const move = (dy: number) => {
+    if (panel.current) panel.current.style.transform = dy > 0 ? `translateY(${dy}px)` : '';
+  };
+  return (
+    <Portal>
+      <div className="sheet-backdrop" onPointerDown={(e) => e.target === e.currentTarget && closeSheet()}>
+        <div ref={panel} key={sh.key} className="sheet" role="dialog" aria-modal="true" tabIndex={-1} data-autofocus>
+          <div
+            className="sheet-grip"
+            onPointerDown={(e) => {
+              drag.current = { y: e.clientY, dy: 0 };
+              (e.target as Element).setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!drag.current) return;
+              drag.current.dy = Math.max(0, e.clientY - drag.current.y);
+              move(drag.current.dy);
+            }}
+            onPointerUp={() => {
+              const d = drag.current;
+              drag.current = null;
+              if (d && d.dy > 70) closeSheet();
+              else move(0);
+            }}
+          >
+            <span />
+          </div>
+          <div className="sheet-body">{sh.content}</div>
+        </div>
+      </div>
+    </Portal>
+  );
+}
+
+export function SheetGroup({ children }: { children: ReactNode }) {
+  return <div className="sheet-group">{children}</div>;
+}
+
+export function SheetItem({ icon, label, onSelect, danger, chevron }: { icon: ReactNode; label: string; onSelect: () => void; danger?: boolean; chevron?: boolean }) {
+  return (
+    <button type="button" className={['sheet-item', danger && 'is-danger'].filter(Boolean).join(' ')} onClick={onSelect}>
+      <span className="sheet-item-icon" aria-hidden>
+        {icon}
+      </span>
+      <span className="sheet-item-label">{label}</span>
+      {chevron ? <span className="sheet-item-chev" aria-hidden>›</span> : null}
+    </button>
+  );
+}
+
+export const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
 export function Layers() {
   return (
     <>
+      <SheetHost />
       <PopoverHost />
       <MenuHost />
       <ConfirmHost />

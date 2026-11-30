@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setStatus } from '../data/api';
-import { channelKey, isUnread, useAllChannels, useDms, useInbox, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
+import { watchWallet } from '../data/economy';
+import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
 import { useMe, usePresence, useSession } from '../data/session';
 import type { DmChannel, Status } from '../data/types';
 import { useT } from '../lib/i18n';
@@ -11,7 +12,8 @@ import { navigate, type Route } from '../lib/router';
 import { ChannelView, DmView } from './Chat';
 import { Discover } from './Discover';
 import { FriendsPage } from './Friends';
-import { MentionsPage } from './Inbox';
+import { MentionsPage, SavedPage } from './Inbox';
+import { QuestsPage, ShopPage } from './Rewards';
 import { Overlays } from './Overlays';
 import { HomeSidebar, ServerSidebar } from './Sidebars';
 import { mobile$, openOverlay, overlay$ } from './state';
@@ -19,6 +21,11 @@ import { Notifier } from './Notifier';
 
 export function Shell({ route }: { route: Route }) {
   const mobile = mobile$.use();
+  const meId = useMe()?.id ?? null;
+  useEffect(() => {
+    watchWallet(meId);
+    return () => watchWallet(null);
+  }, [meId]);
   const lastRoute = useRef('');
 
   // On phones, navigating to a conversation shows it.
@@ -43,7 +50,20 @@ export function Shell({ route }: { route: Route }) {
   let main: React.ReactNode = null;
   if (route.name === 'home') {
     sidebar = <HomeSidebar activeDm={route.dmId} />;
-    main = route.dmId === 'mentions' ? <MentionsPage /> : route.dmId ? <DmView dmId={route.dmId} key={route.dmId} /> : <FriendsPage />;
+    main =
+      route.dmId === 'mentions' ? (
+        <MentionsPage />
+      ) : route.dmId === 'quests' ? (
+        <QuestsPage />
+      ) : route.dmId === 'shop' ? (
+        <ShopPage />
+      ) : route.dmId === 'saved' ? (
+        <SavedPage />
+      ) : route.dmId ? (
+        <DmView dmId={route.dmId} key={route.dmId} />
+      ) : (
+        <FriendsPage />
+      );
   } else if (route.name === 'server') {
     sidebar = <ServerSidebar serverId={route.serverId} channelId={route.channelId} />;
     main = <ChannelView serverId={route.serverId} channelId={route.channelId} key={route.serverId} />;
@@ -149,7 +169,7 @@ function ServerRail({ route }: { route: Route }) {
   const pending = rels.filter((r) => r.type === 'incoming').length;
 
   const unreadDms = useMemo(
-    () => dms.filter((d) => d.lastMessageBy && d.lastMessageBy !== me?.id && d.lastMessageAt > (reads?.[`dm:${d.id}`] ?? 0) + 500),
+    () => dms.filter((d) => isDmUnread(d, reads, me?.id ?? '')),
     [dms, reads, me?.id],
   );
 

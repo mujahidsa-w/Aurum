@@ -1,10 +1,11 @@
-import { AtSign, ChevronDown, Hash, Megaphone, Plus, Settings, UserPlus, Users, X } from 'lucide-react';
+import { AtSign, Bookmark, ChevronDown, Coins, ShoppingBag, Target, Hash, Megaphone, Plus, Settings, UserPlus, Users, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, GroupAvatar } from '../components/Avatar';
 import { confirmDialog, copyText, openMenu, Tip, toastError, type MenuItem } from '../components/ui';
 import { deleteChannel, forgetServer, leaveServer, markRead, markServerRead, reorderChannels, updateServer } from '../data/api';
 import {
+  isDmUnread,
   isUnread,
   permsFor,
   useChannels,
@@ -18,6 +19,7 @@ import {
   useUsers,
 } from '../data/hooks';
 import { myUid, useMe } from '../data/session';
+import { MSG_GOAL, progress, REACT_GOAL, useWallet } from '../data/economy';
 import type { Channel, DmChannel } from '../data/types';
 import { db } from '../firebase';
 import { t as tr, useT } from '../lib/i18n';
@@ -26,6 +28,23 @@ import { navigate } from '../lib/router';
 import { lastChannel, openOverlay, rememberChannel } from './state';
 
 // ---------- Home ----------
+function SideLink({ to, active, icon, label, badge, extra }: { to: string; active: boolean; icon: React.ReactNode; label: string; badge?: number; extra?: React.ReactNode }) {
+  return (
+    <a
+      href={`/channels/@me/${to}`}
+      className={['side-link', active && 'is-active'].filter(Boolean).join(' ')}
+      onClick={(e) => {
+        e.preventDefault();
+        navigate(`/channels/@me/${to}`);
+      }}
+    >
+      {icon}
+      <span className="side-link-label">{label}</span>
+      {badge ? <span className="badge">{badge}</span> : extra}
+    </a>
+  );
+}
+
 export function HomeSidebar({ activeDm }: { activeDm?: string }) {
   const t = useT();
   const dms = useDms();
@@ -33,6 +52,9 @@ export function HomeSidebar({ activeDm }: { activeDm?: string }) {
   const inbox = useInbox() ?? [];
   const reads = useReadStates();
   const pending = rels.filter((r) => r.type === 'incoming').length;
+  const wallet = useWallet();
+  const prog = progress(wallet);
+  const claimable = wallet ? (prog.checkedIn ? 0 : 1) + (prog.msgs >= MSG_GOAL && !prog.claimedMsgs ? 1 : 0) + (prog.reacted >= REACT_GOAL && !prog.claimedReact ? 1 : 0) : 0;
   const [hidden, setHidden] = useState<Record<string, number>>(() => {
     try {
       return JSON.parse(localStorage.getItem('vexo:closedDms') || '{}');
@@ -62,7 +84,7 @@ export function HomeSidebar({ activeDm }: { activeDm?: string }) {
       <div className="side-body">
         <a
           href="/channels/@me"
-          className={['side-link', !activeDm && 'is-active'].filter(Boolean).join(' ')}
+          className={['side-link', (!activeDm || activeDm === '') && 'is-active'].filter(Boolean).join(' ')}
           onClick={(e) => {
             e.preventDefault();
             navigate('/channels/@me');
@@ -84,6 +106,9 @@ export function HomeSidebar({ activeDm }: { activeDm?: string }) {
           <span className="side-link-label">{t('nav.inbox')}</span>
           {unreadMentions ? <span className="badge">{unreadMentions}</span> : null}
         </a>
+        <SideLink to="quests" active={activeDm === 'quests'} icon={<Target size={20} aria-hidden />} label={t('eco.quests')} badge={claimable || undefined} />
+        <SideLink to="shop" active={activeDm === 'shop'} icon={<ShoppingBag size={20} aria-hidden />} label={t('eco.shop')} extra={wallet ? <span className="side-coins"><Coins size={13} aria-hidden />{wallet.coins}</span> : null} />
+        <SideLink to="saved" active={activeDm === 'saved'} icon={<Bookmark size={20} aria-hidden />} label={t('eco.saved')} />
         <div className="side-section">
           <span>{t('nav.dms')}</span>
           <Tip label={t('nav.newDm')}>
@@ -103,7 +128,7 @@ export function HomeSidebar({ activeDm }: { activeDm?: string }) {
         ) : (
           <ul className="dm-list">
             {visible.map((d) => (
-              <DmRow key={d.id} dm={d} active={d.id === activeDm} unread={!!d.lastMessageBy && d.lastMessageBy !== myUid() && d.lastMessageAt > (reads?.[`dm:${d.id}`] ?? 0) + 500} onHide={() => hide(d.id)} />
+              <DmRow key={d.id} dm={d} active={d.id === activeDm} unread={isDmUnread(d, reads, myUid())} onHide={() => hide(d.id)} />
             ))}
           </ul>
         )}

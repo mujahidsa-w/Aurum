@@ -1,16 +1,18 @@
-import { CornerUpLeft, Download, FileText, MoreHorizontal, Pencil, Pin, Reply, SmilePlus, Trash2 } from 'lucide-react';
+import { CornerUpLeft, Download, FileText, Forward, MoreHorizontal, Pencil, Pin, Reply, SmilePlus } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Avatar } from '../components/Avatar';
-import { confirmDialog, copyText, Modal, openMenu, openPopover, closePopover, Tip, toastError, useAutoResize, type MenuItem } from '../components/ui';
-import { deleteMessage, editMessage, loadFile, setPinned, toggleReaction } from '../data/api';
+import { BadgeIcon } from '../components/Cosmetics';
+import { confirmDialog, Modal, openMenu, openPopover, closePopover, Tip, toastError, useAutoResize, isTouch, type MenuItem } from '../components/ui';
+import { deleteMessage, editMessage, loadFile, toggleReaction } from '../data/api';
 import type { Attachment, ChatTarget, Member, Message, UserProfile } from '../data/types';
 import { isEmojiOnly, QUICK_REACTIONS, replaceShortcodes } from '../lib/emoji';
 import { formatBytes } from '../lib/image';
-import { publicOrigin } from '../lib/native';
 import { t, useT } from '../lib/i18n';
 import { extractImageUrls, renderMarkdown, type MdContext } from '../lib/markdown';
 import { formatFull, formatStamp, formatTime } from '../lib/time';
 import { EmojiPicker } from './EmojiPicker';
+import { messageMenuItems, openMessageSheet } from './MessageSheet';
+import { prefs } from '../lib/prefs';
 import { ProfileCard } from './Profile';
 
 export interface MsgEnv {
@@ -27,6 +29,8 @@ export interface MsgEnv {
   onJump: (id: string) => void;
   serverId: string | null;
   resolveOutgoing: (text: string) => { content: string; mentions: string[]; everyone: boolean };
+  bookmarks: Set<string>;
+  where: string;
 }
 
 function FileImage({ a, onOpen }: { a: Attachment; onOpen: (src: string) => void }) {
@@ -216,36 +220,53 @@ function MessageImpl({
     );
   };
 
-  const remove = async (skip: boolean) => {
-    if (skip || (await confirmDialog({ title: tt('msg.delete'), body: tt('msg.deleteConfirm'), danger: true, confirmLabel: tt('c.delete') })))
-      deleteMessage(env.target, msg.id, msg.attachments, msg.authorId).catch(toastError);
-  };
+  const startEdit = () => setEditing(msg.id);
+  const menuItems = (): MenuItem[] =>
+    messageMenuItems(msg, env, startEdit, () => {
+      const el = document.querySelector(`[data-mid="${msg.id}"] .msg-tools`) ?? document.querySelector(`[data-mid="${msg.id}"]`);
+      if (el) react(el);
+    });
 
-  const menuItems = (): MenuItem[] => {
-    const items: MenuItem[] = [];
-    items.push({
-      label: tt('msg.react'),
-      icon: <SmilePlus size={16} />,
-      onSelect: () => {
-        const el = document.querySelector(`[data-mid="${msg.id}"] .msg-tools`) ?? document.querySelector(`[data-mid="${msg.id}"]`);
-        if (el) react(el);
-      },
-    });
-    if (msg.kind === 'default') items.push({ label: tt('msg.reply'), icon: <Reply size={16} />, onSelect: () => env.onReply(msg) });
-    if (isMe && msg.kind === 'default') items.push({ label: tt('msg.edit'), icon: <Pencil size={16} />, onSelect: () => setEditing(msg.id) });
-    if (env.canPin) items.push({ label: msg.pinned ? tt('msg.unpin') : tt('msg.pin'), icon: <Pin size={16} />, onSelect: () => setPinned(env.target, msg.id, !msg.pinned).catch(toastError) });
-    items.push({ separator: true });
-    if (msg.content) items.push({ label: tt('msg.copyText'), onSelect: () => copyText(msg.content.replace(/<@([A-Za-z0-9]+)>/g, (_, u) => '@' + env.nameOf(u))) });
-    items.push({
-      label: tt('msg.copyLink'),
-      onSelect: () => copyText(`${publicOrigin()}${env.serverId ? `/channels/${env.serverId}/${env.target.channelId}` : `/channels/@me/${env.target.channelId}`}?m=${msg.id}`),
-    });
-    items.push({ label: tt('msg.copyId'), onSelect: () => copyText(msg.id) });
-    if (isMe || env.canManage) {
-      items.push({ separator: true });
-      items.push({ label: tt('msg.delete'), icon: <Trash2 size={16} />, danger: true, onSelect: (e) => remove((e as MouseEvent).shiftKey) });
+  // Touch: long-press opens the action sheet, double-tap reacts.
+  const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> | null; fired: boolean } | null>(null);
+  const lastTap = useRef(0);
+  const touchStart = (e: React.TouchEvent) => {
+    if (editing || e.touches.length > 1) return;
+    const tch = e.touches[0];
+    const p = { x: tch.clientX, y: tch.clientY, timer: null as ReturnType<typeof setTimeout> | null, fired: false };
+    p.timer = setTimeout(() => {
+      p.fired = true;
+      p.timer = null;
+      navigator.vibrate?.(10);
+      openMessageSheet(msg, env, startEdit);
+    }, 430);
+    press.current = p;
+  };
+  const touchMove = (e: React.TouchEvent) => {
+    const p = press.current;
+    if (!p?.timer) return;
+    const tch = e.touches[0];
+    if (Math.abs(tch.clientX - p.x) > 10 || Math.abs(tch.clientY - p.y) > 10) {
+      clearTimeout(p.timer);
+      p.timer = null;
     }
-    return items;
+  };
+  const touchEnd = (e: React.TouchEvent) => {
+    const p = press.current;
+    if (!p) return;
+    if (p.timer) {
+      clearTimeout(p.timer);
+      p.timer = null;
+      if ((e.target as HTMLElement).closest('a,button,img,textarea,.md-spoiler,.md-mention')) return;
+      const now = Date.now();
+      if (now - lastTap.current < 300) {
+        lastTap.current = 0;
+        const emo = prefs.get().doubleTap;
+        const has = (msg.reactions[emo] ?? []).includes(env.me);
+        toggleReaction(env.target, msg.id, emo, !has).catch(toastError);
+        e.preventDefault();
+      } else lastTap.current = now;
+    } else if (p.fired) e.preventDefault();
   };
 
   if (msg.kind === 'join') {
@@ -289,11 +310,19 @@ function MessageImpl({
       data-mid={msg.id}
       onContextMenu={(e) => {
         if ((e.target as HTMLElement).closest('a,textarea')) return;
+        if (isTouch()) {
+          e.preventDefault();
+          return;
+        }
         openMenu(e, menuItems());
       }}
       onDoubleClick={(e) => {
-        if (isMe && !editing && !(e.target as HTMLElement).closest('a,button,textarea')) setEditing(msg.id);
+        if (!isTouch() && isMe && !editing && !(e.target as HTMLElement).closest('a,button,textarea')) setEditing(msg.id);
       }}
+      onTouchStart={touchStart}
+      onTouchMove={touchMove}
+      onTouchEnd={touchEnd}
+      onTouchCancel={() => press.current?.timer && clearTimeout(press.current.timer)}
     >
       {msg.replyTo ? (
         <div className="msg-reply">
@@ -317,11 +346,18 @@ function MessageImpl({
         </button>
       )}
       <div className="msg-body">
+        {msg.forwarded ? (
+          <p className="msg-forwarded">
+            <Forward size={13} aria-hidden /> {tt('msg.forwarded')}
+            {msg.forwarded.from ? <span className="msg-forwarded-from"> · {msg.forwarded.from}</span> : null}
+          </p>
+        ) : null}
         {grouped && !msg.replyTo ? null : (
           <header className="msg-head">
             <button type="button" className="msg-author" style={color ? { color } : undefined} onClick={(e) => showProfile(msg.authorId, e)}>
               {name}
             </button>
+            <BadgeIcon id={author?.cosmetics?.badge} />
             <time className="msg-time" dateTime={new Date(msg.createdAt).toISOString()} title={formatFull(msg.createdAt)}>
               {formatStamp(msg.createdAt, tt('c.today'), tt('c.yesterday'))}
             </time>

@@ -33,6 +33,7 @@ import {
 import { auth, db } from '../firebase';
 import { dmIdFor, normalizeUsername, randomId, USERNAME_RE } from '../lib/ids';
 import { compressImage, readAsDataUrl } from '../lib/image';
+import { addReactionCount, recordMessage } from './economy';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
 import { myUid, profileGate, session } from './session';
@@ -466,6 +467,7 @@ export interface OutgoingMessage {
   mentionsEveryone?: boolean;
   kind?: 'default' | 'join';
   inboxSnippet?: string;
+  forwarded?: { authorId: string; from: string } | null;
 }
 
 export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
@@ -484,6 +486,7 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     mentionsEveryone: !!m.mentionsEveryone,
     pinned: false,
     kind: m.kind ?? 'default',
+    ...(m.forwarded ? { forwarded: m.forwarded } : {}),
   });
   const parent = target.kind === 'channel' ? doc(db, 'servers', target.serverId!, 'channels', target.channelId) : doc(db, 'dms', target.channelId);
   if (target.kind === 'dm') {
@@ -527,8 +530,9 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     retry.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
     await retry.commit();
   }
-  markRead(target, Date.now() + 1000);
+  markRead(target, Date.now() + 1000, true);
   clearTyping(target);
+  if ((m.kind ?? 'default') === 'default') recordMessage(ref);
   return ref.id;
 }
 
@@ -543,7 +547,21 @@ export async function deleteMessage(target: ChatTarget, mid: string, attachments
 
 export async function toggleReaction(target: ChatTarget, mid: string, emoji: string, on: boolean) {
   const uid = myUid();
-  await updateDoc(doc(db, target.basePath, 'messages', mid), new FieldPath('reactions', emoji), on ? arrayUnion(uid) : arrayRemove(uid));
+  const ref = doc(db, target.basePath, 'messages', mid);
+  if (on) {
+    // Reactions also count toward today's quest, saved together with the reaction.
+    const batch = writeBatch(db);
+    batch.update(ref, new FieldPath('reactions', emoji), arrayUnion(uid));
+    if (addReactionCount(batch, ref.path, emoji)) {
+      try {
+        await batch.commit();
+        return;
+      } catch {
+        /* fall back to the reaction alone */
+      }
+    }
+  }
+  await updateDoc(ref, new FieldPath('reactions', emoji), on ? arrayUnion(uid) : arrayRemove(uid));
 }
 
 export const setPinned = (target: ChatTarget, mid: string, pinned: boolean) => updateDoc(doc(db, target.basePath, 'messages', mid), { pinned });
@@ -562,19 +580,28 @@ export function clearTyping(target: ChatTarget) {
 
 // ---------- read state ----------
 const readCache = new Map<string, number>();
+/** Conversations the user marked unread: do not mark them read again until they leave or send. */
+export const holdUnread = new Set<string>();
+const keyOf = (target: { serverId: string | null; channelId: string }) => (target.serverId ? `${target.serverId}:${target.channelId}` : `dm:${target.channelId}`);
 let readTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingReads: Record<string, number> = {};
 
-export function markRead(target: { serverId: string | null; channelId: string }, at = Date.now()) {
-  const key = target.serverId ? `${target.serverId}:${target.channelId}` : `dm:${target.channelId}`;
+export function markRead(target: { serverId: string | null; channelId: string }, at = Date.now(), force = false) {
+  const key = keyOf(target);
+  if (force) holdUnread.delete(key);
+  if (holdUnread.has(key)) return;
   if ((readCache.get(key) ?? 0) >= at) return;
   readCache.set(key, at);
   pendingReads[key] = at;
   if (readTimer) return;
   readTimer = setTimeout(() => {
     readTimer = null;
-    const data = { ...pendingReads };
-    for (const k of Object.keys(pendingReads)) delete pendingReads[k];
+    const data: Record<string, number | boolean> = {};
+    for (const k of Object.keys(pendingReads)) {
+      data[k] = pendingReads[k];
+      data[`${k}~u`] = false; // reading clears a "mark unread"
+      delete pendingReads[k];
+    }
     const uid = myUid();
     if (uid) setDoc(doc(db, 'readStates', uid), data, { merge: true }).catch(() => {});
   }, 600);
@@ -692,3 +719,51 @@ export async function blockUser(other: string) {
 export const unblockUser = (other: string) => deleteDoc(doc(db, 'users', myUid(), 'relationships', other));
 
 export { deleteField };
+
+// ---------- message actions ----------
+export async function markUnread(target: ChatTarget, msg: { createdAt: number }) {
+  const key = keyOf(target);
+  const at = msg.createdAt - 1;
+  holdUnread.add(key);
+  readCache.set(key, at);
+  delete pendingReads[key]; // a queued "read" must not land after this
+  await setDoc(doc(db, 'readStates', myUid()), { [key]: at, [`${key}~u`]: true }, { merge: true });
+}
+
+export async function forwardMessage(dest: ChatTarget, msg: { content: string; attachments: Attachment[]; authorId: string }, from: string) {
+  await sendMessage(dest, { content: msg.content, attachments: msg.attachments, forwarded: { authorId: msg.authorId, from: from.slice(0, 100) } });
+}
+
+export async function setBookmark(target: ChatTarget, msg: { id: string; authorId: string; createdAt: number }, snippet: string, on: boolean) {
+  const ref = doc(db, 'users', myUid(), 'bookmarks', msg.id);
+  if (!on) return deleteDoc(ref);
+  await setDoc(ref, {
+    basePath: target.basePath,
+    serverId: target.serverId,
+    channelId: target.channelId,
+    authorId: msg.authorId,
+    snippet: snippet.slice(0, 300),
+    at: msg.createdAt,
+    savedAt: serverTimestamp(),
+  });
+}
+
+export async function addReminder(url: string, snippet: string, due: number) {
+  const ref = doc(collection(db, 'users', myUid(), 'reminders'));
+  const nativeId = Math.floor(due % 2000000000);
+  await setDoc(ref, { due, url, snippet: snippet.slice(0, 300), nativeId, createdAt: serverTimestamp() });
+  return nativeId;
+}
+
+export const deleteReminder = (id: string) => deleteDoc(doc(db, 'users', myUid(), 'reminders', id));
+
+export async function reportMessage(target: ChatTarget, msg: { id: string; authorId: string }, snippet: string, reason: string) {
+  await setDoc(doc(collection(db, 'reports')), {
+    reporter: myUid(),
+    message: `${target.basePath}/messages/${msg.id}`,
+    authorId: msg.authorId,
+    snippet: snippet.slice(0, 300),
+    reason: reason.slice(0, 300),
+    at: serverTimestamp(),
+  });
+}

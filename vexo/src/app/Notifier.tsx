@@ -1,6 +1,8 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useRef } from 'react';
-import { useDms, useInbox } from '../data/hooks';
+import { deleteReminder } from '../data/api';
+import { useDms, useInbox, useReminders } from '../data/hooks';
+import { toast } from '../components/ui';
 import { myUid, session } from '../data/session';
 import { db } from '../firebase';
 import { t } from '../lib/i18n';
@@ -71,6 +73,26 @@ function notify(title: string, body: string, url: string) {
 export function Notifier() {
   const inbox = useInbox();
   const dms = useDms();
+  const reminders = useReminders();
+
+  // Reminders: in the apps the phone delivers them at the set time; on the web they fire here.
+  useEffect(() => {
+    if (!reminders?.length) return;
+    const check = () => {
+      const now = Date.now();
+      for (const r of reminders) {
+        if (r.due > now) continue;
+        if (!isNative && now - r.due < 6 * 3600000) {
+          toast(`${t('msg.reminderTitle')}: ${r.snippet}`, 'info');
+          notify(t('msg.reminderTitle'), r.snippet, r.url);
+        }
+        deleteReminder(r.id).catch(() => {});
+      }
+    };
+    check();
+    const id = setInterval(check, 15000);
+    return () => clearInterval(id);
+  }, [reminders]);
   const seenInbox = useRef<Set<string> | null>(null);
   const seenDm = useRef<Map<string, number> | null>(null);
 

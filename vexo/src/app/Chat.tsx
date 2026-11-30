@@ -2,7 +2,7 @@ import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, Pin, Searc
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
 import { Button, closePopover, openPopover, Spinner, Tip } from '../components/ui';
-import { markRead } from '../data/api';
+import { holdUnread, markRead } from '../data/api';
 import {
   channelKey,
   displayNameIn,
@@ -10,6 +10,7 @@ import {
   roleColor,
   topRole,
   useChannels,
+  useBookmarks,
   useDm,
   useMember,
   useMembers,
@@ -29,6 +30,7 @@ import { plainText, type MdContext } from '../lib/markdown';
 import { prefs, setPref } from '../lib/prefs';
 import { navigate } from '../lib/router';
 import { formatDay, formatStamp, isSameDay } from '../lib/time';
+import { nameColorOf } from '../components/Cosmetics';
 import { Composer, type ComposerHandle } from './Composer';
 import { Lightbox, MessageItem, type MsgEnv } from './Message';
 import { memberMenu, ProfileCard, showProfilePopover } from './Profile';
@@ -86,6 +88,7 @@ export function ChannelView({ serverId, channelId }: { serverId: string; channel
   return (
     <ChatPane
       key={channel.id}
+      where={`${server.name} · #${channel.name}`}
       target={target}
       server={server}
       people={people}
@@ -169,6 +172,7 @@ export function DmView({ dmId }: { dmId: string }) {
   return (
     <ChatPane
       key={dmId}
+      where={name}
       target={dmTarget(dmId)}
       server={null}
       people={people}
@@ -241,6 +245,7 @@ function ChatSkeleton() {
 
 // ---------- Shared pane ----------
 interface PaneProps {
+  where: string;
   target: ChatTarget;
   server: Server | null;
   people: Person[];
@@ -297,7 +302,7 @@ function ChatPane(props: PaneProps) {
   const userOf = useCallback((uid: string) => byId.get(uid)?.user ?? extraUsers[`users/${uid}`], [byId, extraUsers]);
   const memberOf = useCallback((uid: string) => byId.get(uid)?.member, [byId]);
   const nameOf = useCallback((uid: string) => byId.get(uid)?.name ?? extraUsers[`users/${uid}`]?.displayName ?? '…', [byId, extraUsers]);
-  const colorOf = useCallback((uid: string) => roleColor(server, byId.get(uid)?.member), [server, byId]);
+  const colorOf = useCallback((uid: string) => roleColor(server, byId.get(uid)?.member) ?? nameColorOf(byId.get(uid)?.user ?? extraUsers[`users/${uid}`]), [server, byId, extraUsers]);
 
   const resolveOutgoing = useCallback(
     (text: string) => {
@@ -363,8 +368,15 @@ function ChatPane(props: PaneProps) {
     [nameOf, props.channels, server, me],
   );
 
+  const bookmarkList = useBookmarks();
+  const bookmarks = useMemo(() => new Set((bookmarkList ?? []).map((b) => b.id)), [bookmarkList]);
+  // Leaving the conversation ends a "mark unread" hold.
+  useEffect(() => () => void holdUnread.delete(channelKey(target)), [target]);
+
   const env: MsgEnv = useMemo(
     () => ({
+      where: props.where,
+      bookmarks,
       target,
       me,
       canManage: props.canManage,
@@ -382,7 +394,7 @@ function ChatPane(props: PaneProps) {
       serverId: server?.id ?? null,
       resolveOutgoing,
     }),
-    [target, me, props.canManage, props.canPin, md, userOf, memberOf, nameOf, colorOf, onJump, server?.id, resolveOutgoing],
+    [target, me, props.canManage, props.canPin, md, userOf, memberOf, nameOf, colorOf, onJump, server?.id, resolveOutgoing, bookmarks, props.where],
   );
 
   // Unread marker: the read position when the conversation was opened.
@@ -773,7 +785,7 @@ function MemberList({ server, people, myMember, ownerId }: { server: Server | nu
 
 function MemberRow({ p, server, myMember, dim, owner }: { p: Person; server: Server | null; myMember: Member | null; dim?: boolean; owner: boolean }) {
   const t = useT();
-  const color = roleColor(server, p.member);
+  const color = roleColor(server, p.member) ?? nameColorOf(p.user);
   return (
     <li className={dim ? 'member is-offline' : 'member'}>
       <button

@@ -2,7 +2,7 @@ import { collection, limit, limitToLast, orderBy, query, where } from 'firebase/
 import { useMemo } from 'react';
 import { db } from '../firebase';
 import { useLiveDoc, useLiveDocs, useLiveQueries, useLiveQuery } from './live';
-import { toBan, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toServer, toUser } from './models';
+import { toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toUser } from './models';
 import { myUid, session } from './session';
 import type { Channel, ChatTarget, Member, Perm, Server, UserProfile } from './types';
 
@@ -169,7 +169,29 @@ export function channelKey(c: { serverId: string | null; channelId: string }) {
 }
 
 export function isUnread(ch: Channel, serverId: string, reads: Record<string, number> | null | undefined, uid: string) {
-  if (!ch.lastMessageAt || ch.lastMessageBy === uid) return false;
-  const r = reads?.[`${serverId}:${ch.id}`] ?? 0;
-  return ch.lastMessageAt > r + 500;
+  const key = `${serverId}:${ch.id}`;
+  if (!ch.lastMessageAt || (ch.lastMessageBy === uid && !markedUnread(reads, key))) return false;
+  const r = reads?.[key] ?? 0;
+  return ch.lastMessageAt > r + (markedUnread(reads, key) ? 0 : 500);
+}
+
+export function useBookmarks() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  return useLiveQuery(uid ? `bookmarks:${uid}` : null, () => query(collection(db, 'users', uid!, 'bookmarks'), orderBy('savedAt', 'desc'), limit(200)), toBookmark);
+}
+
+export function useReminders() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  return useLiveQuery(uid ? `reminders:${uid}` : null, () => query(collection(db, 'users', uid!, 'reminders')), toReminder);
+}
+
+/** True when the user chose "Mark unread" for this conversation and has not opened it since. */
+export function markedUnread(reads: Record<string, number> | null | undefined, key: string) {
+  return (reads as Record<string, unknown> | null | undefined)?.[`${key}~u`] === true;
+}
+
+export function isDmUnread(d: { id: string; lastMessageAt: number; lastMessageBy: string }, reads: Record<string, number> | null | undefined, uid: string) {
+  const key = `dm:${d.id}`;
+  if (!d.lastMessageBy || (d.lastMessageBy === uid && !markedUnread(reads, key))) return false;
+  return d.lastMessageAt > (reads?.[key] ?? 0) + (markedUnread(reads, key) ? 0 : 500);
 }

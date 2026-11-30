@@ -168,3 +168,14 @@ export function syncBackgroundAuth(user: { uid: string; refreshToken: string } |
   if (!user || !enabled) runnerEvent('vexoAuth', {});
   else runnerEvent('vexoAuth', { uid: user.uid, refreshToken: user.refreshToken, since: Date.now() });
 }
+
+/** A notification at a set time, delivered by the phone even if Vexo is closed (reminders). */
+export async function scheduleNative(id: number, at: number, title: string, body: string, url: string) {
+  if (!isNative) return;
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  const perm = await LocalNotifications.checkPermissions().catch(() => null);
+  if (perm?.display !== 'granted') return;
+  await LocalNotifications.schedule({
+    notifications: [{ id, title, body: body.slice(0, 180), extra: { url }, schedule: { at: new Date(at), allowWhileIdle: true }, sound: 'default' }],
+  }).catch(() => {});
+}

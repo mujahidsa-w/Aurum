@@ -2710,3 +2710,319 @@ html.is-native .user-panel {
     font-size: 16px !important;
   }
 }
+
+/* ---------- Bought cosmetics ---------- */
+.avatar.has-frame::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--size) * -0.1);
+  border-radius: 50%;
+  background: conic-gradient(from 200deg, var(--fa), var(--fb), var(--fa), var(--fb), var(--fa));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - max(2px, calc(var(--size) * 0.065))), #000 calc(100% - max(2px, calc(var(--size) * 0.065)) + 0.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - max(2px, calc(var(--size) * 0.065))), #000 calc(100% - max(2px, calc(var(--size) * 0.065)) + 0.5px));
+  pointer-events: none;
+}
+.badge-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+}
+.profile.has-theme {
+  background: linear-gradient(180deg, var(--pa) 0%, var(--pb) 100%);
+  --text: #eef2f5;
+  --text-2: #c7d0d8;
+  --text-3: #a3aeb8;
+  --line: rgba(255, 255, 255, 0.12);
+  --bg-active: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+.profile.has-theme .profile-avatar .avatar {
+  border-color: var(--pa);
+}
+.profile.has-theme .input {
+  background: rgba(0, 0, 0, 0.28);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #eef2f5;
+}
+
+/* ---------- Quests and shop ---------- */
+.side-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--warn);
+  font-variant-numeric: tabular-nums;
+}
+.coin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rewards-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px 48px;
+}
+.rewards-lead {
+  max-width: 60ch;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+.rewards-section {
+  margin-top: 24px;
+  max-width: 900px;
+}
+.rewards-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.rewards-head h2 {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+.rewards-head .muted {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.quest-list {
+  display: grid;
+  gap: 8px;
+}
+.quest {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--bg-side);
+  border: 1px solid var(--line);
+}
+.quest-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  flex: none;
+}
+.quest-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.quest-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.quest-bar {
+  position: relative;
+  display: block;
+  height: 8px;
+  max-width: 320px;
+  margin-top: 4px;
+  border-radius: 99px;
+  background: var(--bg-active);
+}
+.quest-bar i {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width var(--t-slow) var(--ease);
+}
+.quest-bar em {
+  position: absolute;
+  inset-inline-start: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-style: normal;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quest-action {
+  flex: none;
+}
+.quest-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--success);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+.shop-item {
+  position: relative;
+  display: grid;
+  border-radius: var(--r-lg);
+  background: var(--bg-side);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  transition: transform var(--t) var(--ease), border-color var(--t) var(--ease);
+}
+.shop-item:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+}
+.shop-item.is-on {
+  border-color: var(--accent);
+}
+.item-preview {
+  display: grid;
+  place-items: center;
+  height: 120px;
+  background: var(--bg-rail);
+}
+.item-preview.is-theme {
+  display: flex;
+  gap: 10px;
+  background: linear-gradient(180deg, var(--pa), var(--pb));
+  color: #eef2f5;
+}
+.item-theme-name,
+.item-name-sample,
+.item-badge-sample {
+  font-weight: 650;
+  font-size: var(--fs-lg);
+}
+.item-badge-sample {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.shop-item-foot {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+.shop-item-name {
+  font-weight: 600;
+}
+.shop-item-tag {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.rewards-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 32px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+@media (max-width: 768px) {
+  .rewards-body {
+    padding: 14px 12px 40px;
+  }
+  .quest {
+    flex-wrap: wrap;
+  }
+  .quest-action {
+    width: 100%;
+  }
+  .quest-action .btn {
+    width: 100%;
+  }
+  .shop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Message sheet (touch) ---------- */
+.sheet-reacts {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+}
+.sheet-react {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: var(--bg-side);
+  font-size: 26px;
+  color: var(--text-2);
+}
+.sheet-react:active {
+  background: var(--bg-active);
+  transform: scale(0.96);
+}
+.sheet-hint {
+  margin-top: -2px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.sheet-hint-edit {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.sheet-emoji .emoji-picker {
+  width: 100%;
+  max-width: none;
+  height: min(60dvh, 420px);
+}
+.msg-forwarded {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  font-style: italic;
+  color: var(--text-3);
+}
+.msg-forwarded-from {
+  font-style: normal;
+}
+.report-quote {
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--bg-input);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  max-height: 96px;
+  overflow: hidden;
+}
+@media (pointer: coarse) {
+  /* Long-press opens the action sheet instead of selecting text (Copy text is in the sheet). */
+  .msg {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .msg .edit-input {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}

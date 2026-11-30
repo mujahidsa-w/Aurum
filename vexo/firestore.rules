@@ -68,11 +68,21 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
       allow update: if signedIn() && me() == userId && validUser(request.resource.data)
         && (request.resource.data.username == resource.data.username
-            || getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId);
+            || getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId)
+        && (request.resource.data.get('cosmetics', {}) == resource.data.get('cosmetics', {})
+            || cosmeticsOwned(request.resource.data.cosmetics));
       allow delete: if signedIn() && me() == userId;
 
       // Mirror of the servers this user belongs to (drives the server rail).
       match /servers/{sid} {
+        allow read, write: if signedIn() && me() == userId;
+      }
+
+      // Saved (bookmarked) messages and reminders are private to their owner.
+      match /bookmarks/{id} {
+        allow read, write: if signedIn() && me() == userId;
+      }
+      match /reminders/{id} {
         allow read, write: if signedIn() && me() == userId;
       }
 
@@ -264,6 +274,129 @@ service cloud.firestore {
         allow read: if inDm(dmId);
         allow write: if inDm(dmId) && tid == me();
       }
+    }
+
+    // ---------- coins, quests and the profile shop ----------
+    // Every change to a wallet is one checked action; the client cannot set coins freely.
+    function day() { return math.floor(request.time.toMillis() / 86400000); }
+    function msgPathOk(p) { return p is string && p.matches('^(servers/[A-Za-z0-9]+/channels/[A-Za-z0-9]+|dms/[A-Za-z0-9_]+)/messages/[A-Za-z0-9]+$'); }
+    function docAfter(p) { return getAfter(path('/databases/' + database + '/documents/' + p)).data; }
+
+    function prices() {
+      return {
+        'frame_ember': 600, 'frame_ocean': 600, 'frame_mint': 500, 'frame_rose': 500, 'frame_gold': 900,
+        'theme_ember': 400, 'theme_sea': 400, 'theme_forest': 400, 'theme_sand': 400,
+        'name_ember': 250, 'name_sky': 250, 'name_mint': 250, 'name_gold': 350, 'name_rose': 250,
+        'badge_night': 150, 'badge_gamer': 150, 'badge_star': 300, 'badge_early': 200
+      };
+    }
+
+    function cosmeticsOwned(c) {
+      let owned = get(/databases/$(database)/documents/wallets/$(me())).data.owned;
+      return c is map && c.keys().hasOnly(['frame', 'theme', 'name', 'badge'])
+        && (c.get('frame', '') == '' || owned.hasAny([c.frame]))
+        && (c.get('theme', '') == '' || owned.hasAny([c.theme]))
+        && (c.get('name', '') == '' || owned.hasAny([c.name]))
+        && (c.get('badge', '') == '' || owned.hasAny([c.badge]));
+    }
+
+    function walletKeys() {
+      return ['coins', 'daily', 'streak', 'day', 'msgs', 'lastMsg', 'lastMsgAt', 'reacted', 'lastReact', 'lastEmoji',
+              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt'];
+    }
+
+    function wCheckin(b, a) {
+      let t = day();
+      return a.act == 'checkin' && changed().hasOnly(['coins', 'daily', 'streak', 'act'])
+        && b.daily < t && a.daily == t
+        && a.streak == (b.daily == t - 1 ? b.streak + 1 : 1)
+        && a.coins == b.coins + 20 + (a.streak > 7 ? 30 : (a.streak - 1) * 5);
+    }
+
+    function wMsg(b, a) {
+      let t = day();
+      return a.act == 'msg' && changed().hasOnly(['msgs', 'day', 'lastMsg', 'lastMsgAt', 'reacted', 'act'])
+        && msgPathOk(a.lastMsg)
+        && docAfter(a.lastMsg).authorId == me()
+        && docAfter(a.lastMsg).createdAt == a.lastMsgAt
+        && a.lastMsgAt > b.lastMsgAt
+        && request.time < a.lastMsgAt + duration.value(5, 'm')
+        && a.day == t
+        && a.msgs == (b.day == t ? b.msgs + 1 : 1)
+        && a.reacted == (b.day == t ? b.reacted : []);
+    }
+
+    function wReact(b, a) {
+      let t = day();
+      return a.act == 'react' && changed().hasOnly(['reacted', 'lastReact', 'lastEmoji', 'msgs', 'day', 'act'])
+        && msgPathOk(a.lastReact) && a.lastEmoji is string
+        && docAfter(a.lastReact).reactions[a.lastEmoji].hasAny([me()])
+        && a.day == t
+        && a.msgs == (b.day == t ? b.msgs : 0)
+        && a.reacted.size() <= 10
+        && (b.day == t
+            ? (!b.reacted.hasAny([a.lastReact]) && a.reacted.size() == b.reacted.size() + 1
+               && a.reacted.hasAll(b.reacted) && a.reacted.hasAll([a.lastReact]))
+            : a.reacted == [a.lastReact]);
+    }
+
+    function wQuest(b, a) {
+      let t = day();
+      let keys = a.claimed.diff(b.claimed).affectedKeys();
+      return a.act == 'quest' && changed().hasOnly(['coins', 'claimed', 'act']) && b.day == t
+        && ((keys.hasOnly(['daily_msgs']) && b.claimed.get('daily_msgs', 0) < t && a.claimed.daily_msgs == t
+              && b.msgs >= 10 && a.coins == b.coins + 40)
+          || (keys.hasOnly(['daily_react']) && b.claimed.get('daily_react', 0) < t && a.claimed.daily_react == t
+              && b.reacted.size() >= 5 && a.coins == b.coins + 25));
+    }
+
+    function newDone(b, a, id) {
+      return !b.done.hasAny([id]) && a.done.hasAll([id]);
+    }
+
+    function wOnce(b, a) {
+      let profile = get(/databases/$(database)/documents/users/$(me())).data;
+      return a.act == 'once' && changed().hasOnly(['coins', 'done', 'proof', 'act'])
+        && a.done.size() == b.done.size() + 1 && a.done.hasAll(b.done)
+        && ((newDone(b, a, 'once_profile') && profile.avatar != null && profile.about.size() > 0 && a.coins == b.coins + 100)
+          || (newDone(b, a, 'once_friend') && a.proof is string
+              && get(relPath(me(), a.proof)).data.type == 'friend' && a.coins == b.coins + 75)
+          || (newDone(b, a, 'once_server') && a.proof is string
+              && exists(memberPath(a.proof, me())) && a.coins == b.coins + 50)
+          || (newDone(b, a, 'once_verify') && request.auth.token.email_verified == true && a.coins == b.coins + 50));
+    }
+
+    function wBuy(b, a) {
+      return a.act == 'buy' && changed().hasOnly(['coins', 'owned', 'item', 'act'])
+        && a.item is string && prices().keys().hasAny([a.item])
+        && !b.owned.hasAny([a.item])
+        && a.owned.size() == b.owned.size() + 1 && a.owned.hasAll(b.owned) && a.owned.hasAll([a.item])
+        && a.coins == b.coins - prices()[a.item] && a.coins >= 0;
+    }
+
+    match /wallets/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(walletKeys())
+        && request.resource.data.coins == 0 && request.resource.data.daily == 0 && request.resource.data.streak == 0
+        && request.resource.data.day == 0 && request.resource.data.msgs == 0 && request.resource.data.reacted == []
+        && request.resource.data.claimed == {} && request.resource.data.done == [] && request.resource.data.owned == []
+        && request.resource.data.lastMsgAt == timestamp.value(0);
+      allow update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(walletKeys())
+        && (wCheckin(resource.data, request.resource.data)
+          || wMsg(resource.data, request.resource.data)
+          || wReact(resource.data, request.resource.data)
+          || wQuest(resource.data, request.resource.data)
+          || wOnce(resource.data, request.resource.data)
+          || wBuy(resource.data, request.resource.data));
+    }
+
+    // Reports go to the developer (readable only from the Firebase console).
+    match /reports/{id} {
+      allow create: if signedIn() && request.resource.data.reporter == me()
+        && msgPathOk(request.resource.data.message)
+        && str(request.resource.data.reason, 300) && str(request.resource.data.snippet, 300);
     }
   }
 }

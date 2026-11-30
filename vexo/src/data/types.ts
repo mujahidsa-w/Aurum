@@ -15,6 +15,7 @@ export interface UserProfile {
   lastActive: number;
   afk: boolean;
   createdAt: number;
+  cosmetics: { frame: string; theme: string; name: string; badge: string };
 }
 
 export type Perm = 'admin' | 'manageServer' | 'manageChannels' | 'manageRoles' | 'kick' | 'ban' | 'manageMessages';
@@ -96,7 +97,27 @@ export interface Message {
   mentionsEveryone: boolean;
   pinned: boolean;
   kind: 'default' | 'join';
+  forwarded: { authorId: string; from: string } | null;
   pending?: boolean;
+}
+
+export interface Bookmark {
+  id: string; // message id
+  basePath: string;
+  serverId: string | null;
+  channelId: string;
+  authorId: string;
+  snippet: string;
+  at: number;
+  savedAt: number;
+}
+
+export interface Reminder {
+  id: string;
+  due: number;
+  url: string;
+  snippet: string;
+  nativeId: number;
 }
 
 export interface DmChannel {
