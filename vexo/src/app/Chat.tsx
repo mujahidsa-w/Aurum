@@ -1,4 +1,4 @@
-import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Pin, Search, Timer, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { ArrowDown, AtSign, ChevronLeft, Crown, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Pin, Search, Timer, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
 import { Button, closePopover, openMenu, openPopover, Spinner, Tip } from '../components/ui';
@@ -39,6 +39,7 @@ import { nameColorOf, nameFxOf } from '../components/Cosmetics';
 import { Composer, type ComposerHandle } from './Composer';
 import { Lightbox, MessageItem, type MsgEnv } from './Message';
 import { SpaceHome } from './SpaceHome';
+import { ScheduledPills } from './SendLater';
 import { memberMenu, ProfileCard, showProfilePopover } from './Profile';
 import { useDmTitle } from './Sidebars';
 import { DmCallArea, DmCallButtons, VoiceChannelStage } from './Call';
@@ -332,7 +333,7 @@ export function DmView({ dmId }: { dmId: string }) {
               {t(`ttl.${ttl}` as Key)}
             </span>
           ) : null}
-          {dm.type === 'dm' && other?.customStatus ? <p className="chat-topic">{other.customStatus}</p> : null}
+          {dm.type === 'dm' ? <DmPresence user={other} /> : null}
         </>
       }
       headerExtra={
@@ -395,6 +396,19 @@ export function DmView({ dmId }: { dmId: string }) {
       }
       hasSide
     />
+  );
+}
+
+/** Under a DM's name: their custom status, or whether they are online. */
+function DmPresence({ user }: { user: UserProfile | null | undefined }) {
+  const t = useT();
+  const now = now$.use();
+  const p = presenceOf(user, now);
+  if (!user) return null;
+  return (
+    <p className={`chat-topic chat-presence is-${p}`} dir="auto">
+      {user.customStatus || t(`status.${p}` as Key)}
+    </p>
   );
 }
 
@@ -721,14 +735,19 @@ function ChatPane(props: PaneProps) {
 
   return (
     <div
-      className={['chat', sideOpen && 'has-side', props.isThread && 'is-thread'].filter(Boolean).join(' ')}
+      className={['chat', sideOpen && 'has-side', props.isThread && 'is-thread', target.kind === 'dm' && props.people.length <= 2 && 'is-pair'].filter(Boolean).join(' ')}
       onDragEnter={(e) => {
         if (e.dataTransfer.types.includes('Files') && !props.disabledReason) setDragging(true);
       }}
     >
-      <header className="chat-header">
-        <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
-          <MenuIcon size={22} />
+      <header className={['chat-header', target.kind === 'dm' && 'is-dm'].filter(Boolean).join(' ')}>
+        <button
+          type="button"
+          className="icon-btn mobile-only chat-back"
+          aria-label={t('c.back')}
+          onClick={() => (target.kind === 'dm' ? navigate('/channels/@me/messages') : mobile$.set('nav'))}
+        >
+          <ChevronLeft size={24} className="flip-rtl" />
         </button>
         <div className="chat-heading">{props.title}</div>
         <div className="chat-tools">
@@ -738,7 +757,7 @@ function ChatPane(props: PaneProps) {
             <Tip label={t('nav.members')}>
               <button
                 type="button"
-                className={['icon-btn', showMembers && 'is-active'].filter(Boolean).join(' ')}
+                className={['icon-btn members-btn', showMembers && 'is-active'].filter(Boolean).join(' ')}
                 aria-label={t('nav.members')}
                 aria-pressed={showMembers}
                 onClick={() => {
@@ -763,7 +782,7 @@ function ChatPane(props: PaneProps) {
             )}
           </label>
           <Tip label={t('nav.inbox')}>
-            <button type="button" className="icon-btn" aria-label={t('nav.inbox')} onClick={() => navigate('/channels/@me/mentions')}>
+            <button type="button" className="icon-btn inbox-btn" aria-label={t('nav.inbox')} onClick={() => navigate('/channels/@me/mentions')}>
               <AtSign size={20} />
             </button>
           </Tip>
@@ -790,7 +809,13 @@ function ChatPane(props: PaneProps) {
               ) : (
                 props.welcome
               )}
+              {target.ttl ? (
+                <p className="info-pill">
+                  <Timer size={13} aria-hidden /> {t('ttl.on', { time: t(`ttl.${target.ttl}` as Key) })}
+                </p>
+              ) : null}
               {rows}
+              {!search ? <ScheduledPills target={target} /> : null}
             </div>
           </div>
           {!atBottom && !search ? (
@@ -872,7 +897,7 @@ function PinsButton({ target, env }: { target: ChatTarget; env: MsgEnv }) {
   const t = useT();
   return (
     <Tip label={t('nav.pins')}>
-      <button type="button" className="icon-btn" aria-label={t('nav.pins')} onClick={(e) => openPopover(e.currentTarget, <PinsPanel target={target} env={env} />, 'bottom', 'end')}>
+      <button type="button" className="icon-btn pins-btn" aria-label={t('nav.pins')} onClick={(e) => openPopover(e.currentTarget, <PinsPanel target={target} env={env} />, 'bottom', 'end')}>
         <Pin size={20} />
       </button>
     </Tip>

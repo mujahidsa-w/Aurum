@@ -25,6 +25,7 @@ export const MOMENT_BGS = [
 const viewer$ = createStore<{ authorId: string; space: string | null } | null>(null);
 const composer$ = createStore<{ space: string | null } | null>(null);
 export const openMoments = (authorId: string, space: string | null = null) => viewer$.set({ authorId, space });
+export const openNewMoment = (space: string | null = null) => composer$.set({ space });
 
 /** A row of people with moments. With `space`, only that space's. */
 export function MomentsStrip({ space = null }: { space?: string | null }) {
@@ -35,15 +36,26 @@ export function MomentsStrip({ space = null }: { space?: string | null }) {
   return (
     <div className="moments-strip" role="list" aria-label={t('mo.title')}>
       <div role="listitem" className="moment-bubble is-add">
-        <button type="button" onClick={() => (mine ? openMoments(mine.authorId, space) : composer$.set({ space }))} aria-label={mine ? t('mo.yours') : t('mo.add')}>
-          <span className={mine ? 'moment-ring is-seen' : 'moment-ring is-empty'}>
-            <Avatar user={me} size={52} noFrame />
-          </span>
-          <span className="moment-name">{mine ? t('mo.yours') : t('mo.addShort')}</span>
-        </button>
-        <button type="button" className="moment-plus" aria-label={t('mo.add')} onClick={() => composer$.set({ space })}>
-          <Plus size={14} />
-        </button>
+        {mine ? (
+          <>
+            <button type="button" onClick={() => openMoments(mine.authorId, space)} aria-label={t('mo.yours')}>
+              <span className="moment-ring is-seen">
+                <Avatar user={me} size={46} noFrame />
+              </span>
+              <span className="moment-name">{t('mo.you')}</span>
+            </button>
+            <button type="button" className="moment-plus" aria-label={t('mo.add')} onClick={() => composer$.set({ space })}>
+              <Plus size={14} />
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => composer$.set({ space })} aria-label={t('mo.add')}>
+            <span className="moment-ring is-empty">
+              <Plus size={24} aria-hidden />
+            </span>
+            <span className="moment-name">{t('mo.you')}</span>
+          </button>
+        )}
       </div>
       {groups
         .filter((g) => g.authorId !== me?.id)
@@ -60,7 +72,7 @@ function StripPerson({ group, space }: { group: MomentGroup; space: string | nul
     <div role="listitem" className="moment-bubble">
       <button type="button" onClick={() => openMoments(group.authorId, space)} aria-label={user?.displayName ?? '…'}>
         <span className={group.unseen ? 'moment-ring' : 'moment-ring is-seen'}>
-          <Avatar user={user} size={52} noFrame />
+          <Avatar user={user} size={46} noFrame />
         </span>
         <span className="moment-name">{user?.displayName ?? '…'}</span>
       </button>

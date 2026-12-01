@@ -13,7 +13,7 @@ import { PollModal } from './RichMessage';
 import { canRecord, RecordingBar, useRecorder } from './VoiceRecorder';
 import { composerInsert$ } from './state';
 import { haptic } from '../lib/haptics';
-import { scheduleFrom, ScheduledBar, SendLaterModal } from './SendLater';
+import { scheduleFrom, SendLaterModal } from './SendLater';
 
 export interface ComposerHandle {
   addFiles: (files: File[]) => void;
@@ -283,7 +283,6 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   const left = 4000 - value.length;
   return (
     <div className="composer" ref={root}>
-      <ScheduledBar target={target} />
       {suggest ? (
         <div className="suggest" role="listbox">
           {suggest.items.map((s, i) => (
@@ -387,7 +386,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
             e.target.value = '';
           }}
         />
-        <textarea
+        <div className="composer-pill">
+          <textarea
           ref={ta}
           className="composer-input"
           rows={1}
@@ -480,6 +480,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         >
           <Smile size={22} />
         </button>
+        </div>
         {!value.trim() && !files.length && canRecord() ? (
           <button type="button" className="composer-btn composer-mic" aria-label={t('vm.record')} title={t('vm.record')} disabled={sending} onClick={record}>
             <Mic size={22} />

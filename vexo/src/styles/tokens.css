@@ -313,3 +313,40 @@
   --mention-pill: rgba(217, 162, 31, 0.16);
   --mention-pill-text: #8a6208;
 }
+
+/* Vexo 2.0 design: cards on deep ink, cyan for live, purple for focus. */
+:root,
+:root[data-theme='dark'] {
+  --card: #13151b;
+  --card-2: #1c2029;
+  --card-line: rgba(255, 255, 255, 0.06);
+  --muted: #a3a9b6;
+  --faint: #8a91a0;
+  --soft: #c9cdd6;
+  --cyan: #5cc8ff;
+  --cyan-ink: #04131c;
+  --cyan-card: #0f161d;
+  --cyan-tile: #12293a;
+  --green: #4ade9a;
+  --gold: #f5c451;
+  --purple: #9b7bff;
+}
+:root[data-theme='midnight'] {
+  --card: #0e1014;
+  --card-2: #16191f;
+}
+:root[data-theme='light'] {
+  --card: #ffffff;
+  --card-2: #eef1f5;
+  --card-line: rgba(20, 36, 52, 0.08);
+  --muted: #5b6672;
+  --faint: #7a8591;
+  --soft: #3a4550;
+  --cyan: #0a84c6;
+  --cyan-ink: #ffffff;
+  --cyan-card: #eaf6fd;
+  --cyan-tile: #d4ecfa;
+  --green: #17a36a;
+  --gold: #b7860b;
+  --purple: #6d4fe0;
+}

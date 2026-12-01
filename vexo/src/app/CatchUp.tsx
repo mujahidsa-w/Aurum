@@ -1,9 +1,11 @@
 // Home: everything you missed across your spaces in one place, with moments,
 // who is live right now and your recent conversations.
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
-import { AtSign, CornerUpLeft, Flame, Menu as MenuIcon, PartyPopper, Sun } from 'lucide-react';
+import { Bell, Menu as MenuIcon, PartyPopper, Search, Sun, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, ServerIcon } from '../components/Avatar';
+import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
+import { toast, toastError } from '../components/ui';
+import { joinRoom, voiceRoom } from '../lib/call';
 import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMyServerIds, useReadStates, useServer, useUser } from '../data/hooks';
 import { toMessage } from '../data/models';
 import { myUid, now$, useMe } from '../data/session';
@@ -14,9 +16,10 @@ import { plainText } from '../lib/markdown';
 import { navigate } from '../lib/router';
 import { formatRelative } from '../lib/time';
 import { useDmTitle } from './Sidebars';
-import { LiveRoom } from './SpaceHome';
+import { useRoomPeers } from './Call';
+import { SquareButton } from './PhonePages';
 import { MomentsStrip } from './Moments';
-import { mobile$ } from './state';
+import { mobile$, openOverlay } from './state';
 
 const DAY = 86400000;
 
@@ -32,7 +35,8 @@ export function CatchUp() {
   const inbox = useInbox() ?? [];
   const uid = myUid();
 
-  const missedMentions = inbox.filter((i) => i.serverId && i.at > (reads?.[channelKey({ serverId: i.serverId, channelId: i.channelId })] ?? 0)).slice(0, 6);
+  const unreadInbox = inbox.filter((i) => i.at > (reads?.[i.serverId ? channelKey({ serverId: i.serverId, channelId: i.channelId }) : `dm:${i.channelId}`] ?? 0));
+  const missedMentions = unreadInbox.filter((i) => i.serverId).slice(0, 6);
   const unreadBySpace = sids
     .map((sid) => ({ sid, rooms: (chans[`channels:${sid}`] ?? []).filter((c) => c.type !== 'voice' && isUnread(c, sid, reads, uid)) }))
     .filter((x) => x.rooms.length);
@@ -42,7 +46,7 @@ export function CatchUp() {
 
   return (
     <div className="catchup">
-      <header className="chat-header">
+      <header className="chat-header catchup-bar">
         <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
           <MenuIcon size={22} />
         </button>
@@ -52,23 +56,31 @@ export function CatchUp() {
         </div>
       </header>
       <div className="catchup-scroll">
-        <div className="catchup-greet">
-          <Avatar user={me} size={44} />
-          <div>
+        <div className="today-head">
+          <span className="today-avatar">
+            <Avatar user={me} size={42} noFrame />
+          </span>
+          <div className="today-hello">
             <span>{greet}</span>
             <strong>{me?.displayName ?? ''}</strong>
           </div>
+          <SquareButton label={t('c.search')} onClick={() => openOverlay({ kind: 'switcher' })}>
+            <Search size={20} />
+          </SquareButton>
+          <SquareButton label={t('nav.inbox')} onClick={() => navigate('/channels/@me/mentions')} dot={unreadInbox.length > 0}>
+            <Bell size={20} />
+          </SquareButton>
         </div>
         <MomentsStrip />
         <div className="catchup-live">
           {voice.map(({ sid, c }) => (
-            <LiveRoomIn key={`${sid}:${c.id}`} sid={sid} channel={c} />
+            <LiveCardIn key={`${sid}:${c.id}`} sid={sid} channel={c} />
           ))}
         </div>
-        <section className="home-card catchup-missed">
-          <div className="catchup-missed-head">
+        <section className="today-section">
+          <div className="today-section-head">
             <h2>{t('cu.missed')}</h2>
-            {count ? <span className="badge is-muted">{t('cu.things', { n: count })}</span> : null}
+            {count ? <span className="today-count">{t('cu.things', { n: count })}</span> : null}
           </div>
           {count === 0 ? (
             <p className="catchup-done">
@@ -92,9 +104,41 @@ export function CatchUp() {
   );
 }
 
-function LiveRoomIn({ sid, channel }: { sid: string; channel: Channel }) {
+/** "Live now": a voice room with people in it, and a button to join. */
+function LiveCardIn({ sid, channel }: { sid: string; channel: Channel }) {
+  const t = useT();
   const server = useServer(sid);
-  return server ? <LiveRoom server={server} channel={channel} withSpace /> : null;
+  const peers = useRoomPeers(`servers/${sid}/channels/${channel.id}`);
+  if (!server || !peers?.length) return null;
+  return (
+    <div className="live-card">
+      <span className="live-card-icon" aria-hidden>
+        <Volume2 size={22} />
+      </span>
+      <span className="live-card-text">
+        <span className="live-card-kicker">
+          {t('home.liveNow')} · {t('home.listening', { n: peers.length })}
+        </span>
+        <strong>{channel.name}</strong>
+        <span className="live-card-where">{server.name}</span>
+      </span>
+      <button
+        type="button"
+        className="live-card-join"
+        onClick={() => {
+          navigate(`/channels/${sid}/${channel.id}`);
+          joinRoom(voiceRoom(sid, channel.id, `${channel.name} / ${server.name}`)).then((err) => err && toast(t('call.unsupported'), 'error'), toastError);
+        }}
+      >
+        {t('home.join')}
+      </button>
+    </div>
+  );
+}
+
+function SpaceTile({ sid, size = 36 }: { sid: string | null; size?: number }) {
+  const server = useServer(sid);
+  return server ? <ServerIcon name={server.name} icon={server.icon} id={server.id} size={size} /> : <span className="space-tile-blank" style={{ width: size, height: size }} />;
 }
 
 function MissedMention({ item }: { item: InboxItem }) {
@@ -107,15 +151,14 @@ function MissedMention({ item }: { item: InboxItem }) {
     <li>
       <button type="button" className="missed-item" onClick={() => navigate(url)}>
         <span className="missed-icon">
-          <Avatar user={author} size={36} noFrame />
-          <span className={reply ? 'missed-kind is-reply' : 'missed-kind'}>{reply ? <CornerUpLeft size={11} /> : <AtSign size={11} />}</span>
+          <SpaceTile sid={item.serverId} />
         </span>
         <span className="missed-text">
           <span className="missed-line">
-            <strong>{author?.displayName ?? '…'}</strong> {reply ? t('cu.replied') : t('cu.mentioned')} · {server?.name ?? ''} · {formatRelative(item.at)}
+            <b className={reply ? 'tag-reply' : 'tag-mention'}>{reply ? t('cu.replied') : t('cu.mentioned')}</b> · {server?.name ?? ''} · {formatRelative(item.at)}
           </span>
           <span className="missed-snippet" dir="auto">
-            {item.snippet}
+            {author?.displayName ?? '…'}: <span>{item.snippet}</span>
           </span>
         </span>
       </button>
@@ -132,17 +175,19 @@ function UnreadSpace({ sid, rooms }: { sid: string; rooms: Channel[] }) {
     <li>
       <button type="button" className="missed-item" onClick={() => navigate(`/channels/${sid}/${first.id}`)}>
         <span className="missed-icon">
-          <ServerIcon name={server.name} icon={server.icon} id={server.id} size={36} />
+          <SpaceTile sid={sid} />
         </span>
         <span className="missed-text">
           <span className="missed-line">
-            <strong>{server.name}</strong> · {t('cu.newIn', { n: rooms.length })}
+            <b className="tag-new">{rooms.length === 1 ? t('cu.newIn1') : t('cu.newIn', { n: rooms.length })}</b> · {server.name}
           </span>
           <span className="missed-snippet">
-            {rooms
-              .slice(0, 4)
-              .map((r) => `#${r.name}`)
-              .join('  ')}
+            <span>
+              {rooms
+                .slice(0, 4)
+                .map((r) => `#${r.name}`)
+                .join('  ')}
+            </span>
           </span>
         </span>
       </button>
@@ -159,17 +204,14 @@ function TopReacted({ sid, channel, msg }: { sid: string; channel: Channel; msg:
     <li>
       <button type="button" className="missed-item" onClick={() => navigate(`/channels/${sid}/${channel.id}?m=${msg.id}`)}>
         <span className="missed-icon">
-          <Avatar user={author} size={36} noFrame />
-          <span className="missed-kind is-hot">
-            <Flame size={11} />
-          </span>
+          <SpaceTile sid={sid} />
         </span>
         <span className="missed-text">
           <span className="missed-line">
-            <strong>{t('cu.top')}</strong> · {server?.name ?? ''} · {t('cu.reactions', { n })}
+            <b className="tag-top">{t('cu.top')}</b> · {server?.name ?? ''} · {t('cu.reactions', { n })}
           </span>
           <span className="missed-snippet" dir="auto">
-            {author?.displayName ?? '…'}: {plainText(msg.content, () => '…').slice(0, 140) || '📎'}
+            {author?.displayName ?? '…'}: <span>{plainText(msg.content, () => '…').slice(0, 140) || '📎'}</span>
           </span>
         </span>
       </button>
@@ -232,8 +274,13 @@ function RecentDms() {
   if (!dms?.length) return null;
   const list = [...dms].sort((a, b) => Number(isDmUnread(b, reads, uid)) - Number(isDmUnread(a, reads, uid)) || b.lastMessageAt - a.lastMessageAt).slice(0, 5);
   return (
-    <section className="home-card">
-      <h3 className="home-card-title">{t('nav.dms')}</h3>
+    <section className="today-section">
+      <div className="today-section-head">
+        <h2>{t('tab.messages')}</h2>
+        <button type="button" className="today-more" onClick={() => navigate('/channels/@me/messages')}>
+          {t('pp.seeAll')}
+        </button>
+      </div>
       <ul className="catchup-dms">
         {list.map((d) => (
           <DmLine key={d.id} dm={d} unread={isDmUnread(d, reads, uid)} />
@@ -243,26 +290,33 @@ function RecentDms() {
   );
 }
 
-function DmLine({ dm, unread }: { dm: DmChannel; unread: boolean }) {
+/** A conversation in a list: who, the last message, when, and whether it is new. */
+export function DmLine({ dm, unread }: { dm: DmChannel; unread: boolean }) {
   const { name, other } = useDmTitle(dm);
   const t = useT();
   const gone = dm.ttl > 0;
   return (
     <li>
       <button type="button" className={unread ? 'catchup-dm is-unread' : 'catchup-dm'} onClick={() => navigate(`/channels/@me/${dm.id}`)}>
-        <Avatar user={other} size={40} status />
-        <span className="missed-text">
-          <span className="missed-line">
-            <strong>{name}</strong>
-          </span>
-          <span className="missed-snippet" dir="auto">
-            {gone ? t('ttl.title') : dm.lastSnippet || '…'}
-          </span>
+        {dm.type === 'dm' ? <Avatar user={other} size={48} status noFrame /> : <GroupAvatar ids={dm.members} icon={dm.icon} name={name} size={48} />}
+        <span className="dm-line-text">
+          <strong>{name}</strong>
+          <span className="dm-line-snippet">{gone ? t('ttl.title') : dm.lastSnippet || '…'}</span>
         </span>
-        <time>{formatRelative(dm.lastMessageAt)}</time>
-        {unread ? <span className="home-room-dot" aria-label={t('rail.new')} /> : null}
+        <span className="dm-line-side">
+          <time>{shortWhen(dm.lastMessageAt)}</time>
+          {unread ? <span className="count-dot" aria-label={t('rail.new')} /> : null}
+        </span>
       </button>
     </li>
   );
 }
 
+/** A time today, "yesterday", or a short date. */
+function shortWhen(ms: number) {
+  const d = new Date(ms);
+  const lang = document.documentElement.lang || 'en';
+  if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === new Date(Date.now() - 86400000).toDateString()) return new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-1, 'day');
+  return d.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+}

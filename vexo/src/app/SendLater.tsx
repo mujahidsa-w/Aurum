@@ -186,3 +186,24 @@ export function ScheduledSender() {
   }, [list]);
   return null;
 }
+
+/** At the end of a conversation: each message waiting to go out, as a dashed pill. */
+export function ScheduledPills({ target }: { target: ChatTarget }) {
+  const t = useT();
+  const all = useScheduled();
+  const here = useMemo(() => (all ?? []).filter((s) => s.basePath === target.basePath), [all, target.basePath]);
+  if (!here.length) return null;
+  return (
+    <div className="scheduled-pills">
+      {here.map((s) => (
+        <button key={s.id} type="button" className="scheduled-pill" onClick={(e) => openPopover(e.currentTarget, <ScheduledList items={[s]} />, 'top', 'end')}>
+          <Clock size={14} aria-hidden />
+          <span className="scheduled-pill-text" dir="auto">
+            «{s.snippet || s.content}»
+          </span>
+          <span className="scheduled-pill-when">{t('later.sendsAt', { when: whenLabel(s.sendAt) })}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

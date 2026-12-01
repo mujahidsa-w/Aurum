@@ -14,6 +14,7 @@ import { ChannelView, DmView } from './Chat';
 import { Discover } from './Discover';
 import { FriendsPage } from './Friends';
 import { CatchUp } from './CatchUp';
+import { MePage, MessagesPage, SpacesPage } from './PhonePages';
 import { MentionsPage, SavedPage } from './Inbox';
 import { QuestsPage, ShopPage } from './Rewards';
 import { Overlays } from './Overlays';
@@ -48,7 +49,7 @@ export function Shell({ route }: { route: Route }) {
   useSwipePanes(shellRef);
   // On phones the tab bar shows on top-level pages, not inside a conversation.
   const phone = useMedia('(max-width: 768px)');
-  const inConversation = (route.name === 'home' && !!route.dmId && !['mentions', 'quests', 'shop', 'saved', 'friends'].includes(route.dmId)) || (route.name === 'server' && mobile === 'main' && route.channelId !== 'home');
+  const inConversation = (route.name === 'home' && !!route.dmId && !PAGES.includes(route.dmId)) || (route.name === 'server' && mobile === 'main' && route.channelId !== 'home');
   const tabbar = phone && !inConversation;
 
   // On phones, navigating to a conversation shows it.
@@ -84,6 +85,12 @@ export function Shell({ route }: { route: Route }) {
         <SavedPage />
       ) : route.dmId === 'friends' ? (
         <FriendsPage />
+      ) : route.dmId === 'spaces' ? (
+        <SpacesPage />
+      ) : route.dmId === 'messages' ? (
+        <MessagesPage />
+      ) : route.dmId === 'you' ? (
+        <MePage />
       ) : route.dmId ? (
         <DmView dmId={route.dmId} key={route.dmId} />
       ) : (
@@ -123,16 +130,23 @@ export function Shell({ route }: { route: Route }) {
 }
 
 /** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
+/** Pages under /channels/@me that are not conversations. */
+const PAGES = ['mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
+
 function TabBar({ route, pane }: { route: Route; pane: string }) {
   const t = useT();
   const me = useMe();
-  const homeRoute = route.name === 'home';
-  const active = pane === 'nav' ? (homeRoute ? 'messages' : 'spaces') : homeRoute ? 'home' : 'spaces';
+  const page = route.name === 'home' ? route.dmId ?? '' : '';
+  const active = pane === 'nav' ? '' : route.name === 'server' || route.name === 'discover' || page === 'spaces' ? 'spaces' : page === 'messages' || page === 'friends' ? 'messages' : page === 'you' ? 'me' : route.name === 'home' && !page ? 'home' : '';
+  const go = (to: string) => () => {
+    mobile$.set('main');
+    navigate(to);
+  };
   const tabs = [
-    { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: () => (navigate('/channels/@me'), mobile$.set('main')) },
-    { id: 'spaces', label: t('tab.spaces'), icon: <Layers size={22} />, go: () => mobile$.set('nav') },
-    { id: 'messages', label: t('tab.messages'), icon: <MessageCircle size={22} />, go: () => (navigate('/channels/@me'), mobile$.set('nav')) },
-    { id: 'me', label: t('tab.me'), icon: <Avatar user={me} size={24} noFrame />, go: () => openOverlay({ kind: 'userSettings', tab: 'profile' }) },
+    { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: go('/channels/@me') },
+    { id: 'spaces', label: t('tab.spaces'), icon: <Layers size={22} />, go: go('/channels/@me/spaces') },
+    { id: 'messages', label: t('tab.messages'), icon: <MessageCircle size={22} />, go: go('/channels/@me/messages') },
+    { id: 'me', label: t('tab.me'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/you') },
   ];
   return (
     <nav className="tabbar" aria-label={t('tab.label')}>

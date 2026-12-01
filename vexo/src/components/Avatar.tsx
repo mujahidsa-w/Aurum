@@ -50,15 +50,17 @@ export function Avatar({
   const dot = Math.max(8, Math.round(size * 0.3));
   const ring = size >= 28 && !noFrame ? frameVars(user) : undefined;
   const fx = size >= 28 && !noFrame ? effectOf(user) : null;
+  // Only a live status gets a dot: offline people have none.
+  const showDot = !!status && presence !== 'offline';
   return (
     <span
-      className={['avatar', status && 'has-status', ring && 'has-frame', fx?.className, className].filter(Boolean).join(' ')}
+      className={['avatar', showDot && 'has-status', ring && 'has-frame', fx?.className, className].filter(Boolean).join(' ')}
       style={{ '--size': `${size}px`, '--hue': hueFor(id), '--cut': `${dot / 2 + 2}px`, ...ring, ...fx?.style } as CSSProperties}
     >
       <span className="avatar-img" aria-hidden={!!label || undefined}>
         {img ? <img src={img} alt="" draggable={false} /> : <span className="avatar-initials">{user ? initials(label) : ''}</span>}
       </span>
-      {status ? <StatusDot presence={presence} size={dot} /> : null}
+      {showDot ? <StatusDot presence={presence} size={dot} /> : null}
     </span>
   );
 }

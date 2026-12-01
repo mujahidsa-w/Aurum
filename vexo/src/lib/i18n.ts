@@ -876,6 +876,17 @@ const en = {
   'wt.playing': 'Playing for everyone',
   'wt.paused': 'Paused',
   'wt.on': 'Watching: {title}',
+  'pp.noSpaces': 'You are not in any space yet. Make one, or find one to join.',
+  'pp.coins': '{n} coins',
+  'pp.focusSetup': 'Set quiet hours that switch on by themselves',
+  'pp.addGames': 'Add your games',
+  'pp.status': 'Right now',
+  'pp.myMoments': 'My latest moments',
+  'pp.editProfile': 'Edit profile',
+  'pp.seeAll': 'See all',
+  'later.sendsAt': 'sends {when}',
+  'cu.newIn1': 'new messages in 1 room',
+  'mo.you': 'You',
 };
 
 export type Key = keyof typeof en;
@@ -1736,6 +1747,17 @@ const ar: Record<Key, string> = {
   'wt.playing': 'يعمل عند الجميع',
   'wt.paused': 'متوقف مؤقتاً',
   'wt.on': 'يُعرض: {title}',
+  'pp.noSpaces': 'لست في أي مساحة بعد. أنشئ واحدة أو ابحث عن مساحة تنضم إليها.',
+  'pp.coins': '{n} عملة',
+  'pp.focusSetup': 'حدّد أوقات هدوء تعمل تلقائياً',
+  'pp.addGames': 'أضف ألعابك',
+  'pp.status': 'الآن',
+  'pp.myMoments': 'لحظاتي الأخيرة',
+  'pp.editProfile': 'تعديل الملف الشخصي',
+  'pp.seeAll': 'عرض الكل',
+  'later.sendsAt': 'تُرسل {when}',
+  'cu.newIn1': 'رسائل جديدة في غرفة واحدة',
+  'mo.you': 'لحظتك',
 };
 
 const dicts = { en, ar };

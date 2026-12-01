@@ -404,6 +404,9 @@ function MessageImpl({
             <time className="msg-time" dateTime={new Date(msg.createdAt).toISOString()} title={formatFull(msg.createdAt)}>
               {formatStamp(msg.createdAt, tt('c.today'), tt('c.yesterday'))}
             </time>
+            <time className="msg-time-short" dateTime={new Date(msg.createdAt).toISOString()} title={formatFull(msg.createdAt)}>
+              {formatTime(msg.createdAt)}
+            </time>
             {msg.pinned ? <Pin size={12} className="msg-pin" aria-label={tt('msg.pinned')} /> : null}
             {msg.scheduled ? (
               <span className="msg-ttl" title={tt('later.sentLater')}>
