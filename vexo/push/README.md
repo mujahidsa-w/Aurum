@@ -42,6 +42,14 @@ Messaging, so messages arrive while the phone is locked or Vexo is closed.
 - يتحقق من هوية من يطلب (رمز Firebase) وأن الرسالة رسالته وأُرسلت قبل أقل من دقيقتين.
 - يقرأ الرسالة والمستلمين من Firestore، ويتخطى من وضعه «عدم الإزعاج»، والمتصفح المفتوح على Vexo الآن.
 - يرسل إلى كل جهاز مسجّل في `pushTokens/{uid}`، ويحذف الأجهزة التي لم تعد تقبل الإشعارات.
+- يحترم أوضاع التركيز (من ملف المستخدم) والمساحات المكتومة (`userSettings/{uid}.muted`).
+- **إرسال لاحقاً:** مؤقّت كل دقيقة (`[triggers] crons` في `wrangler.toml`) يرسل الرسائل المجدولة
+  التي حان وقتها من مجموعة `scheduled`، حتى لو كان تطبيق الكاتب مغلقاً. بعد أي تحديث لهذا الملف
+  أعد النشر: `npx -y wrangler deploy`.
+
+Send later: a one-minute cron trigger sends due messages from `scheduled` as their author (after checking they may
+still post there), with one commit that also removes the entry, so the author's open app and the Worker never both
+send it. Redeploy with `npx -y wrangler deploy` to pick up the trigger.
 
 The free plan covers 100,000 requests a day, far more than a small community needs.
 
