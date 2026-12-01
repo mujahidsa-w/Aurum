@@ -4,17 +4,16 @@
 // and in public/fx/CREDITS.md.
 import { useEffect, useRef } from 'react';
 
-export type Legend = 'storm' | 'wolf' | 'eagle' | 'volcano' | 'tiger' | 'lion';
-export const LEGENDS: Legend[] = ['storm', 'wolf', 'eagle', 'volcano', 'tiger', 'lion'];
+export type Legend = 'storm' | 'wolf' | 'eagle' | 'tiger' | 'lion';
+export const LEGENDS: Legend[] = ['storm', 'wolf', 'eagle', 'tiger', 'lion'];
 export const isLegend = (fx: string | undefined): fx is Legend => !!fx && (LEGENDS as string[]).includes(fx);
 
 /** Who filmed each clip, under which licence, and where it comes from. */
 export const LEGEND_CREDITS: Record<Legend, { by: string; license: string; url: string }> = {
-  storm: { by: '', license: '', url: '' },
-  wolf: { by: '', license: '', url: '' },
-  eagle: { by: '', license: '', url: '' },
-  volcano: { by: '', license: '', url: '' },
-  tiger: { by: '', license: '', url: '' },
+  storm: { by: 'GalaxyDoge72 · MrNousia', license: 'CC BY-SA 4.0 · CC BY 3.0', url: 'https://commons.wikimedia.org/wiki/File:LightningStrike240FPS.webm' },
+  wolf: { by: 'Yellowstone National Park · Damien Vicart', license: 'public domain · CC BY 3.0', url: 'https://commons.wikimedia.org/wiki/File:Vicart_-_loups.webm' },
+  eagle: { by: 'U.S. Fish and Wildlife Service', license: 'public domain', url: 'https://commons.wikimedia.org/wiki/File:Bald_Eagle_(Haliaeetus_leucocephalus)_in_USA.webm' },
+  tiger: { by: 'Brian Gratwicke', license: 'CC BY 2.0', url: 'https://commons.wikimedia.org/wiki/File:Sumatran_tiger_(Panthera_tigris_sumatrae)_vocalising.webm' },
   lion: { by: 'ZDF / Terra X', license: 'CC BY 4.0', url: 'https://commons.wikimedia.org/wiki/File:Die_Lebensr%C3%A4ume_der_L%C3%B6wen.webm' },
 };
 

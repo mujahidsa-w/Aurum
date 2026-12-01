@@ -51,7 +51,11 @@ export const ITEMS: ShopItem[] = [
   { id: 'badge_gamer', type: 'badge', price: 150, en: 'Gamer', ar: 'لاعب', icon: 'gamepad' },
   { id: 'badge_early', type: 'badge', price: 200, en: 'Early member', ar: 'عضو مبكر', icon: 'sparkles' },
   { id: 'badge_star', type: 'badge', price: 300, en: 'Star', ar: 'نجم', icon: 'star' },
-  // Legendary: real filmed footage (src/components/Legend.tsx). More arrive as their clips are ready.
+  // Legendary: real filmed footage (src/components/Legend.tsx).
+  { id: 'effect_storm', type: 'effect', price: 4500, en: 'Storm', ar: 'العاصفة', fx: 'storm', colors: ['#a78bfa', '#e0e7ff'], rarity: 'legendary' },
+  { id: 'effect_wolf', type: 'effect', price: 5000, en: 'Wolf', ar: 'الذئب', fx: 'wolf', colors: ['#94a3b8', '#f1f5f9'], rarity: 'legendary' },
+  { id: 'effect_eagle', type: 'effect', price: 5500, en: 'Eagle', ar: 'النسر', fx: 'eagle', colors: ['#60a5fa', '#fef3c7'], rarity: 'legendary' },
+  { id: 'effect_tiger', type: 'effect', price: 6500, en: 'Tiger', ar: 'النمر', fx: 'tiger', colors: ['#f97316', '#fde68a'], rarity: 'legendary' },
   { id: 'effect_lion', type: 'effect', price: 8000, en: 'Lion', ar: 'الأسد', fx: 'lion', colors: ['#f59e0b', '#fde68a'], rarity: 'legendary' },
   // Animated avatar effects
   { id: 'effect_pulse', type: 'effect', price: 700, en: 'Pulse', ar: 'نبض', fx: 'pulse', colors: ['#ff7a45', '#ffb08a'] },
