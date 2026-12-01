@@ -19,6 +19,7 @@ import {
   sendMessage,
   setNick,
   slugChannel,
+  typingSlug,
   updateChannel,
   updateProfile,
   updateServer,
@@ -275,9 +276,11 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
       setCat(existing.categoryId);
     }
   }, [existing]);
+  const finalName = name.replace(/-+$/, '');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!finalName) return;
+    const name = slugChannel(finalName);
     setBusy(true);
     try {
       const tagList = type === 'forum' ? [...new Set(tags.split(/[,،]/).map((x) => x.trim().slice(0, 24)).filter(Boolean))].slice(0, 20) : [];
@@ -327,7 +330,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
             </Button>
           ) : null}
           <Button variant="ghost" onClick={closeOverlay}>{t('c.cancel')}</Button>
-          <Button type="submit" form="channel-form" loading={busy} disabled={!name.trim()}>
+          <Button type="submit" form="channel-form" loading={busy} disabled={!finalName}>
             {existing ? t('c.save') : t('c.create')}
           </Button>
         </>
@@ -347,7 +350,7 @@ function ChannelModal({ serverId, channelId, categoryId }: { serverId: string; c
             </label>
           ))}
         </fieldset>
-        <Field label={t('ch.name')} value={name} onChange={(e) => setName(slugChannel(e.target.value) + (e.target.value.endsWith(' ') || e.target.value.endsWith('-') ? '-' : ''))} placeholder={t('ch.namePlaceholder')} lead={type === 'announcement' ? <Megaphone size={16} /> : type === 'voice' ? <Volume2 size={16} /> : <Hash size={16} />} maxLength={100} autoFocus />
+        <Field label={t('ch.name')} value={name} onChange={(e) => setName(typingSlug(e.target.value))} placeholder={t('ch.namePlaceholder')} lead={type === 'announcement' ? <Megaphone size={16} /> : type === 'voice' ? <Volume2 size={16} /> : <Hash size={16} />} maxLength={100} autoFocus />
         <TextArea label={t('ch.topic')} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={t('ch.topicPlaceholder')} maxLength={1024} rows={2} />
         {type === 'forum' ? <Field label={t('ch.tags')} hint={t('ch.tagsHint')} value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t('ch.tagsPlaceholder')} maxLength={400} /> : null}
         {server && server.categories.length ? (

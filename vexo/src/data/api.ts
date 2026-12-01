@@ -437,6 +437,17 @@ export const unbanMember = (sid: string, uid: string) => deleteDoc(doc(db, 'serv
 export const transferOwnership = (sid: string, uid: string) => updateDoc(doc(db, 'servers', sid), { ownerId: uid });
 
 // ---------- channels ----------
+/** While typing a room name: the same rules as slugChannel, but it may be empty and end in a dash. */
+export function typingSlug(name: string) {
+  return name
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^\p{L}\p{N}-]/gu, '')
+    .replace(/-+/g, '-')
+    .replace(/^-/, '')
+    .slice(0, 100);
+}
+
 export function slugChannel(name: string) {
   return (
     name

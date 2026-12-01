@@ -61,6 +61,25 @@ const SP = process.argv[2] || require('os').tmpdir();
       await A.waitForURL((u) => !u.toString().includes('/t/'));
     });
 
+    await step('room name: it can be cleared while typing, spaces become dashes', async () => {
+      await A.locator('.category-add').first().click();
+      const input = A.getByLabel('Room name');
+      await input.click();
+      await input.pressSequentially('My Room');
+      assert((await input.inputValue()) === 'my-room', `typed: ${await input.inputValue()}`);
+      for (let i = 0; i < 8; i++) await input.press('Backspace');
+      assert((await input.inputValue()) === '', `after deleting: "${await input.inputValue()}"`);
+      assert(await A.getByRole('button', { name: 'Create', exact: true }).isDisabled(), 'create should wait for a name');
+      await input.pressSequentially('غرفة الأخبار ');
+      assert((await input.inputValue()) === 'غرفة-الأخبار-', `arabic: ${await input.inputValue()}`);
+      const before = A.url();
+      await A.getByRole('button', { name: 'Create', exact: true }).click();
+      await A.waitForURL((u) => u.toString() !== before);
+      await A.locator('.channel-link', { hasText: 'غرفة-الأخبار' }).waitFor();
+      const chs = await H.list(`servers/${sid}/channels`);
+      assert(chs.some((c) => c.name === 'غرفة-الأخبار'), JSON.stringify(chs.map((c) => c.name)));
+    });
+
     await step('forum: create it with tags, post, and filter by tag', async () => {
       await A.locator('.category-add').first().click();
       await A.getByText('Forum', { exact: true }).click();
