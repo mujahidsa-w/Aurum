@@ -4,8 +4,8 @@ name: Vexo website, rules and push sender
 # Firebase, and the push sender on Cloudflare. Nothing to run by hand.
 #
 # One-time setup (repository Settings → Secrets and variables → Actions):
-#   FIREBASE_SERVICE_ACCOUNT  the JSON key of a Firebase service account that has the
-#                             "Firebase Admin" and "Service Usage Consumer" roles
+#   FIREBASE_SERVICE_ACCOUNT  the JSON key of a Firebase service account with the
+#                             "Firebase Admin" role
 #   CLOUDFLARE_API_TOKEN      a Cloudflare API token from the "Edit Cloudflare Workers" template
 #   CLOUDFLARE_ACCOUNT_ID     your Cloudflare account ID
 # A part whose secret is missing is skipped with a note, so nothing fails before setup.
@@ -49,7 +49,7 @@ jobs:
           npm ci
           npm run build
 
-      - name: Publish rules, indexes and the website
+      - name: Publish the rules and the website
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
@@ -59,7 +59,11 @@ jobs:
           fi
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-key.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
-          npx -y firebase-tools@14 deploy --only firestore:rules,firestore:indexes,hosting --project vexo-3d60f --non-interactive --force
+          # The APIs are on already; telling firebase-tools so means the key does not
+          # also need permission to look them up (Service Usage).
+          mkdir -p ~/.config/configstore
+          echo '{"apiEnablementCache":{"vexo-3d60f":{"firestore.googleapis.com":true,"firebaserules.googleapis.com":true,"firebasehosting.googleapis.com":true,"cloudresourcemanager.googleapis.com":true,"firebase.googleapis.com":true}}}' > ~/.config/configstore/firebase-tools.json
+          npx -y firebase-tools@14 deploy --only firestore:rules,hosting --project vexo-3d60f --non-interactive
           rm -f "$RUNNER_TEMP/firebase-key.json"
           echo "### Published to https://vexo-3d60f.web.app" >> "$GITHUB_STEP_SUMMARY"
 
