@@ -358,7 +358,7 @@ export interface Preview {
   color: string;
 }
 const previews = new Map<string, Promise<Preview | null>>();
-function fetchPreview(url: string): Promise<Preview | null> {
+export function fetchPreview(url: string): Promise<Preview | null> {
   let p = previews.get(url);
   if (p) return p;
   p = (async () => {

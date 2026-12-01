@@ -28,6 +28,7 @@ import { t as tr, useT } from '../lib/i18n';
 import { publicOrigin } from '../lib/native';
 import { navigate } from '../lib/router';
 import { VoiceChannelPeople } from './Call';
+import { WatchLine } from './Watch';
 import { EventsRow, WelcomeModal, wasWelcomed } from './Community';
 import { lastChannel, openOverlay, rememberChannel } from './state';
 
@@ -465,6 +466,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                             </Tip>
                           ) : null}
                         </span>
+                        {voice ? <WatchLine serverId={serverId} channelId={c.id} /> : null}
                         {voice ? <VoiceChannelPeople basePath={`servers/${serverId}/channels/${c.id}`} /> : null}
                       </li>
                     );

@@ -5,9 +5,10 @@ const { BASE, RUN, step, assert } = H;
 const SP = process.argv[2] || require('os').tmpdir();
 
 (async () => {
-  const b = await chromium.launch({ channel: 'chromium' });
-  const A = await (await b.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
-  const B = await (await b.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  const b = await chromium.launch({ channel: 'chromium', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const ctx = () => b.newContext({ viewport: { width: 1400, height: 900 }, permissions: ['microphone', 'camera'] });
+  const A = await (await ctx()).newPage();
+  const B = await (await ctx()).newPage();
   H.watch(A, 'A');
   H.watch(B, 'B');
   H.shootOnFail(A, SP + '/shots');
@@ -268,6 +269,50 @@ const SP = process.argv[2] || require('os').tmpdir();
       // friends moved to their own page
       await B.goto(`${BASE}/channels/@me/friends`);
       await B.locator('.side-link.is-active', { hasText: 'Friends' }).waitFor();
+    });
+
+    await step('watch together: start a video in a voice room; pause, queue and skip reach everyone', async () => {
+      const channels = await H.list(`servers/${sid}/channels`);
+      let voice = channels.find((c) => c.type === 'voice');
+      if (!voice) {
+        await H.put(`servers/${sid}/channels/lounge`, { name: 'lounge', type: 'voice', topic: '', categoryId: null, position: 5, lastMessageAt: new Date(0), lastMessageBy: '' });
+        voice = { id: 'lounge', name: 'lounge' };
+      }
+      for (const P of [A, B]) {
+        await P.goto(`${BASE}/channels/${sid}/${voice.id}`);
+        await P.getByRole('button', { name: 'Join voice' }).click();
+        await P.locator('.watch-open').waitFor({ timeout: 15000 });
+      }
+      await A.locator('.watch-open').click();
+      await A.getByLabel('Paste a YouTube link').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+      await A.getByRole('button', { name: 'Watch', exact: true }).click();
+      await A.locator('.watch .watch-now').waitFor({ timeout: 10000 });
+      await B.locator('.watch .watch-now').waitFor({ timeout: 10000 });
+      const st = await H.get(`servers/${sid}/channels/${voice.id}/watch/state`);
+      assert(st.videoId === 'dQw4w9WgXcQ' && st.playing === true && st.by === ali, JSON.stringify(st));
+      await B.locator('.watch-status', { hasText: 'Playing for everyone' }).waitFor();
+      // Bea pauses for everyone
+      await B.getByRole('button', { name: 'Pause for everyone' }).click();
+      await A.locator('.watch-status', { hasText: 'Paused' }).waitFor({ timeout: 8000 });
+      // Ali queues another video, Bea sees it and skips to it
+      await A.locator('.watch .watch-add input').fill('https://youtu.be/9bZkp7q19f0');
+      await A.getByRole('button', { name: 'Add to queue' }).click();
+      await B.locator('.watch-queue li').first().waitFor({ timeout: 8000 });
+      await B.getByRole('button', { name: 'Next video' }).click();
+      for (let i = 0; i < 20; i++) {
+        if ((await H.get(`servers/${sid}/channels/${voice.id}/watch/state`))?.videoId === '9bZkp7q19f0') break;
+        await B.waitForTimeout(300);
+      }
+      const st2 = await H.get(`servers/${sid}/channels/${voice.id}/watch/state`);
+      assert(st2.videoId === '9bZkp7q19f0' && st2.queue.length === 0 && st2.playing, JSON.stringify(st2));
+      await A.locator('.watch-queue').waitFor({ state: 'detached', timeout: 8000 });
+      await A.screenshot({ path: `${SP}/shots/v2-watch.png` });
+      // the sidebar says what is on
+      await B.locator('.watch-line').waitFor();
+      await A.getByRole('button', { name: 'Stop watching' }).click();
+      await B.locator('.watch-open').waitFor({ timeout: 8000 });
+      await A.locator('.voice-bar-leave').click().catch(() => {});
+      await B.locator('.voice-bar-leave').click().catch(() => {});
     });
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);

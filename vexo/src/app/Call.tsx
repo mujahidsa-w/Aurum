@@ -1,4 +1,5 @@
 import { collection, query } from 'firebase/firestore';
+import { WatchPanel } from './Watch';
 import {
   HeadphoneOff,
   Headphones,
@@ -489,7 +490,13 @@ export function VoiceChannelStage({ serverId, channelId, title }: { serverId: st
   const room = voiceRoom(serverId, channelId, title);
   const here = useCall((s) => s.room?.basePath === room.basePath);
   const peers = useRoomPeers(here ? null : room.basePath);
-  if (here) return <LiveStage />;
+  if (here)
+    return (
+      <div className="voice-live">
+        <WatchPanel serverId={serverId} channelId={channelId} />
+        <LiveStage />
+      </div>
+    );
   return (
     <div className="voice-lobby">
       <span className="voice-lobby-icon" aria-hidden>

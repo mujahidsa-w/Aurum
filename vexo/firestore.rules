@@ -72,6 +72,12 @@ service cloud.firestore {
         && d.type in ['description', 'candidate'] && str(d.payload, 30000) && d.seq is int;
     }
 
+    function validWatch(d) {
+      return d.keys().hasOnly(['videoId', 'title', 'playing', 'pos', 'at', 'by', 'queue'])
+        && (d.videoId == null || (d.videoId is string && d.videoId.matches('^[A-Za-z0-9_-]{11}$')))
+        && str(d.title, 200) && d.playing is bool && d.pos is number && d.pos >= 0 && d.at is number
+        && d.by == me() && d.queue is list && d.queue.size() <= 20;
+    }
     function validPoll(p) {
       return p is map && p.keys().hasOnly(['q', 'options', 'multi', 'endsAt'])
         && str(p.q, 300) && p.q.size() > 0
@@ -415,6 +421,13 @@ service cloud.firestore {
           allow read: if isMember(sid) && resource.data.to == me();
           allow create: if isMember(sid) && signalOk();
           allow delete: if isMember(sid) && (resource.data.to == me() || resource.data.from == me());
+        }
+        // Watch together: what plays in a voice room. Anyone in the space can steer it.
+        match /watch/{wid} {
+          allow read: if isMember(sid);
+          allow create, update: if isMember(sid) && wid == 'state' && validWatch(request.resource.data)
+            && get(/databases/$(database)/documents/servers/$(sid)/channels/$(cid)).data.type == 'voice';
+          allow delete: if isMember(sid);
         }
       }
     }
