@@ -329,7 +329,7 @@ function MessageImpl({
 
   return (
     <article
-      className={['msg', grouped && !msg.replyTo ? 'is-grouped' : 'is-head', mentioned && 'is-mentioned', highlight && 'is-highlight', editing && 'is-editing', msg.pinned && 'is-pinned', fresh && 'is-fresh'].filter(Boolean).join(' ')}
+      className={['msg', grouped && !msg.replyTo ? 'is-grouped' : 'is-head', mentioned && 'is-mentioned', highlight && 'is-highlight', editing && 'is-editing', msg.pinned && 'is-pinned', fresh && 'is-fresh', isMe && msg.kind === 'default' && 'is-mine'].filter(Boolean).join(' ')}
       data-mid={msg.id}
       onContextMenu={(e) => {
         if ((e.target as HTMLElement).closest('a,textarea')) return;

@@ -5095,3 +5095,344 @@ html.is-native .user-panel {
     animation: none;
   }
 }
+
+/* ===================== Vexo 2.0 look ===================== */
+/* Floating islands on deep ink (wider than a phone). */
+@media (min-width: 769px) {
+  .shell {
+    gap: 10px;
+    padding: 10px;
+    background: var(--bg-ink);
+  }
+  .rail,
+  .sidebar,
+  .main {
+    border-radius: 20px;
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .main {
+    background: var(--bg-main);
+  }
+  .chat-side {
+    border-inline-start: 1px solid var(--line);
+  }
+}
+
+/* The spaces column: names and status beside each icon on wide screens. */
+.rail-label,
+.rail-brand,
+.rail-heading {
+  display: none;
+}
+@media (min-width: 1280px) {
+  :root {
+    --rail-w: 232px;
+  }
+  .rail-scroll {
+    align-items: stretch;
+    padding: 14px 10px;
+    gap: 2px;
+  }
+  .rail-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 8px 12px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .rail-heading {
+    display: block;
+    margin: 6px 10px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-3);
+  }
+  .rail-item {
+    justify-content: stretch;
+  }
+  .rail-item > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .rail-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px;
+    border-radius: 14px;
+    text-align: start;
+    transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  }
+  .rail-btn .server-icon,
+  .rail-btn .avatar {
+    --size: 38px !important;
+  }
+  .rail-btn .server-icon,
+  .rail-btn .avatar-img {
+    border-radius: 12px;
+  }
+  .rail-home,
+  .rail-action {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    flex: none;
+  }
+  .rail-item.is-active .rail-btn::after,
+  .rail-btn:hover::after {
+    display: none;
+  }
+  .rail-btn:hover {
+    background: var(--bg-hover);
+  }
+  .rail-item.is-active .rail-btn {
+    background: var(--bg-active);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  :root[dir='rtl'] .rail-item.is-active .rail-btn {
+    box-shadow: inset -3px 0 0 var(--accent);
+  }
+  .rail-label {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .rail-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .rail-item:not(.is-active):not(.is-unread) .rail-name {
+    font-weight: 500;
+    color: var(--text-2);
+  }
+  .rail-sub {
+    font-size: 11px;
+    color: var(--text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rail-item.is-unread .rail-sub {
+    color: var(--accent-text);
+  }
+  .rail-dot {
+    bottom: auto;
+    top: 50%;
+    translate: 0 -50%;
+    inset-inline-end: 12px;
+    border: 0;
+  }
+  .rail-badge {
+    bottom: auto;
+    top: 50%;
+    translate: 0 -50%;
+    inset-inline-end: 10px;
+    border: 0;
+  }
+  .rail-sep {
+    width: auto;
+    height: 1px;
+    margin: 8px 8px 4px;
+    background: var(--line);
+  }
+  .rail-skel {
+    width: 100%;
+    height: 50px;
+  }
+}
+
+/* Space cover above the rooms. */
+.space-cover {
+  position: relative;
+  flex: none;
+  height: 84px;
+  overflow: hidden;
+  background: hsl(var(--hue) 40% 16%);
+}
+.space-cover i {
+  position: absolute;
+  border-radius: 50%;
+  background: hsl(var(--hue) 45% 24%);
+}
+.space-cover i:nth-child(1) {
+  width: 170px;
+  height: 170px;
+  top: -80px;
+  inset-inline-end: -30px;
+}
+.space-cover i:nth-child(2) {
+  width: 96px;
+  height: 96px;
+  border-radius: 28px;
+  rotate: 18deg;
+  bottom: -46px;
+  inset-inline-start: 22px;
+  background: hsl(var(--hue) 50% 30%);
+}
+:root[data-theme='light'] .space-cover {
+  background: hsl(var(--hue) 55% 86%);
+}
+:root[data-theme='light'] .space-cover i {
+  background: hsl(var(--hue) 55% 78%);
+}
+.space-head {
+  flex: none;
+  position: relative;
+  margin-top: -28px;
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.space-head .server-icon {
+  border: 4px solid var(--bg-side);
+  border-radius: 16px;
+  box-sizing: content-box;
+}
+.space-head .server-header-btn {
+  margin-top: 6px;
+  padding-inline: 4px;
+  height: 32px;
+}
+.space-head .server-header-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+.space-meta {
+  margin: 0;
+  padding-inline: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Message bubbles (cozy display; compact keeps the flat list). */
+/* Bubble corners use the page direction, not the text's (a message's own text can be either). */
+:root:not([data-density='compact']) .msg-content {
+  width: fit-content;
+  max-width: min(100%, 680px);
+  padding: 8px 13px;
+  border-radius: 18px;
+  background: var(--bg-bubble);
+  box-sizing: border-box;
+}
+:root[dir='ltr']:not([data-density='compact']) .msg.is-head:not(.is-mine) .msg-content {
+  border-top-left-radius: 6px;
+}
+:root[dir='rtl']:not([data-density='compact']) .msg.is-head:not(.is-mine) .msg-content {
+  border-top-right-radius: 6px;
+}
+:root:not([data-density='compact']) .msg-content.is-jumbo {
+  padding: 0;
+  background: none;
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-content {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+:root[dir='ltr']:not([data-density='compact']) .msg.is-mine.is-head .msg-content {
+  border-top-right-radius: 6px;
+}
+:root[dir='rtl']:not([data-density='compact']) .msg.is-mine.is-head .msg-content {
+  border-top-left-radius: 6px;
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-content.is-jumbo {
+  background: none;
+  color: inherit;
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-content a,
+:root:not([data-density='compact']) .msg.is-mine .msg-content .md-mention,
+:root:not([data-density='compact']) .msg.is-mine .msg-content .msg-edited {
+  color: inherit;
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-content .md-mention {
+  background: rgba(0, 0, 0, 0.14);
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-content code {
+  background: rgba(0, 0, 0, 0.18);
+  color: inherit;
+}
+/* Your own messages sit on the far side, without your picture and name. */
+:root:not([data-density='compact']) .msg.is-mine .msg-avatar,
+:root:not([data-density='compact']) .msg.is-mine .msg-head .msg-author {
+  visibility: hidden;
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-head {
+  justify-content: flex-end;
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+:root:not([data-density='compact']) .msg.is-mine .reactions {
+  justify-content: flex-end;
+}
+:root:not([data-density='compact']) .msg.is-mine.is-highlight .msg-content,
+:root:not([data-density='compact']) .msg.is-highlight .msg-content {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Phones: floating tab bar */
+.tabbar {
+  display: none;
+}
+@media (max-width: 768px) {
+  .tabbar {
+    position: fixed;
+    z-index: 40;
+    inset-inline: 14px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 6px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--bg-float) 92%, transparent);
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.7);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .tab {
+    min-width: 64px;
+    height: 54px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: 16px;
+    color: var(--text-3);
+    font-size: 11px;
+    font-weight: 500;
+    transition: color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  }
+  .tab:active {
+    transform: scale(0.92);
+  }
+  .tab.is-on {
+    color: var(--accent-text);
+    font-weight: 700;
+  }
+  .tab.is-on .avatar {
+    box-shadow: 0 0 0 2px var(--bg-float), 0 0 0 4px var(--accent);
+    border-radius: 50%;
+  }
+  /* Room for the bar under the page and the drawer. */
+  .shell.has-tabbar .main,
+  .shell.has-tabbar .sidebar-scroll,
+  .shell.has-tabbar .rail-scroll {
+    padding-bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+  .shell.has-tabbar .user-panel,
+  .shell.has-tabbar .voice-bar {
+    display: none;
+  }
+}

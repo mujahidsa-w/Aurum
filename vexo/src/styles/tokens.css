@@ -2,14 +2,17 @@
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg-rail: #0c1014;
-  --bg-side: #11161b;
-  --bg-main: #161c22;
-  --bg-raised: #1d242b;
-  --bg-input: #222a32;
-  --bg-float: #1a2128;
-  --bg-hover: rgba(210, 226, 240, 0.055);
-  --bg-active: rgba(210, 226, 240, 0.095);
+  /* Vexo 2.0: deep ink behind floating islands. */
+  --bg-ink: #0a0b0f;
+  --bg-rail: #13151b;
+  --bg-side: #13151b;
+  --bg-main: #15171e;
+  --bg-raised: #1c2029;
+  --bg-input: #1c2029;
+  --bg-float: #191c24;
+  --bg-bubble: #1f232d;
+  --bg-hover: rgba(226, 232, 245, 0.05);
+  --bg-active: rgba(226, 232, 245, 0.09);
   --bg-overlay: rgba(5, 8, 11, 0.74);
   --line: rgba(210, 226, 240, 0.075);
   --line-strong: rgba(210, 226, 240, 0.14);
@@ -60,12 +63,14 @@
 
 :root[data-theme='midnight'] {
   color-scheme: dark;
-  --bg-rail: #000000;
-  --bg-side: #050709;
-  --bg-main: #090c0f;
-  --bg-raised: #10151a;
-  --bg-input: #141a20;
-  --bg-float: #0e1317;
+  --bg-ink: #000000;
+  --bg-rail: #0b0d10;
+  --bg-side: #0b0d10;
+  --bg-main: #0d0f13;
+  --bg-raised: #15181d;
+  --bg-input: #15181d;
+  --bg-float: #111418;
+  --bg-bubble: #181b21;
   --bg-hover: rgba(210, 226, 240, 0.05);
   --bg-active: rgba(210, 226, 240, 0.085);
   --line: rgba(210, 226, 240, 0.07);
@@ -76,12 +81,14 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg-rail: #e1e6ea;
-  --bg-side: #eef1f4;
-  --bg-main: #fbfcfd;
+  --bg-ink: #e2e7ec;
+  --bg-rail: #f6f8fa;
+  --bg-side: #f6f8fa;
+  --bg-main: #ffffff;
   --bg-raised: #ffffff;
-  --bg-input: #eceff2;
+  --bg-input: #eef1f4;
   --bg-float: #ffffff;
+  --bg-bubble: #eef1f5;
   --bg-hover: rgba(20, 36, 52, 0.05);
   --bg-active: rgba(20, 36, 52, 0.09);
   --bg-overlay: rgba(16, 24, 32, 0.5);

@@ -81,12 +81,12 @@ const REACT = 'Add reaction';
     });
 
     await step('server emoji: upload in settings, use in a message and as a reaction', async () => {
-      await A.getByRole('button', { name: 'Add a server' }).click();
+      await A.getByRole('button', { name: 'Add a space' }).click();
       await A.getByRole('button', { name: 'Start from scratch' }).click();
       await A.getByRole('button', { name: 'Create', exact: true }).click();
       await A.waitForURL(/channels\/(?!@me)[^/]+\/[^/]+$/);
       await A.locator('.server-header-btn').click();
-      await A.getByText('Server settings').click();
+      await A.getByText('Space settings').click();
       await A.getByText('Emoji', { exact: true }).first().click();
       await A.locator('input[type=file][accept*="image/gif"]').last().setInputFiles(path.join(__dirname, '../../public/icon-192.png'));
       await A.getByText('Added 1 emoji.').waitFor({ timeout: 10000 });

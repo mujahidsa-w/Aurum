@@ -91,14 +91,14 @@ const SP = process.argv[2] || require('os').tmpdir();
 
     let sid, cid;
     await step('voice channel: create it, Ali clicks it and is connected', async () => {
-      await A.getByRole('button', { name: 'Add a server' }).click();
+      await A.getByRole('button', { name: 'Add a space' }).click();
       await A.getByRole('button', { name: 'Start from scratch' }).click();
       await A.getByRole('button', { name: 'Create', exact: true }).click();
       await A.waitForURL(/channels\/(?!@me)[^/]+\/[^/]+$/);
       sid = A.url().split('/channels/')[1].split('/')[0];
       await A.locator('.category-add').first().click();
       await A.getByText('Voice', { exact: true }).click();
-      await A.getByLabel('Channel name').fill('lounge');
+      await A.getByLabel('Room name').fill('lounge');
       const before = A.url();
       await A.getByRole('button', { name: 'Create', exact: true }).click();
       await A.waitForURL((u) => u.toString() !== before);
@@ -112,7 +112,7 @@ const SP = process.argv[2] || require('os').tmpdir();
     await step('Bea joins the voice channel from its lobby and they connect', async () => {
       await H.addMember(sid, bea);
       await B.goto(`${BASE}/channels/${sid}/${cid}`);
-      await B.getByText('1 in the channel now').waitFor({ timeout: 10000 });
+      await B.getByText('1 in the room now').waitFor({ timeout: 10000 });
       await B.getByRole('button', { name: 'Join voice' }).click();
       await B.waitForFunction(() => document.querySelectorAll('.stage .tile').length === 2 && !document.querySelector('.tile-connecting'), null, { timeout: 20000 });
       await A.waitForFunction(() => document.querySelectorAll('.voice-people .voice-person').length === 2, null, { timeout: 10000 });

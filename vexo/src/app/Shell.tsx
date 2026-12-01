@@ -1,4 +1,4 @@
-import { BellRing, Compass, Plus, Settings, Share } from 'lucide-react';
+import { BellRing, Compass, Home, Layers, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
@@ -21,6 +21,7 @@ import { mobile$, openOverlay, overlay$ } from './state';
 import { Notifier } from './Notifier';
 import { CallAudio, IncomingCalls, VoiceBar } from './Call';
 import { useSwipePanes } from './useSwipePanes';
+import { useMedia } from './Community';
 
 export function Shell({ route }: { route: Route }) {
   const mobile = mobile$.use();
@@ -36,6 +37,10 @@ export function Shell({ route }: { route: Route }) {
   const lastRoute = useRef('');
   const shellRef = useRef<HTMLDivElement>(null);
   useSwipePanes(shellRef);
+  // On phones the tab bar shows on top-level pages, not inside a conversation.
+  const phone = useMedia('(max-width: 768px)');
+  const inConversation = (route.name === 'home' && !!route.dmId && !['mentions', 'quests', 'shop', 'saved'].includes(route.dmId)) || (route.name === 'server' && mobile === 'main');
+  const tabbar = phone && !inConversation;
 
   // On phones, navigating to a conversation shows it.
   const key = JSON.stringify(route);
@@ -82,7 +87,7 @@ export function Shell({ route }: { route: Route }) {
   }
 
   return (
-    <div className="shell" data-pane={mobile} ref={shellRef}>
+    <div className={['shell', tabbar && 'has-tabbar'].filter(Boolean).join(' ')} data-pane={mobile} ref={shellRef}>
       <ServerRail route={route} />
       <aside className="sidebar">
         <div className="sidebar-scroll">{sidebar}</div>
@@ -99,12 +104,38 @@ export function Shell({ route }: { route: Route }) {
       <Notifier />
       <IncomingCalls />
       <CallAudio />
+      {tabbar ? <TabBar route={route} pane={mobile} /> : null}
     </div>
+  );
+}
+
+/** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
+function TabBar({ route, pane }: { route: Route; pane: string }) {
+  const t = useT();
+  const me = useMe();
+  const homeRoute = route.name === 'home';
+  const active = pane === 'nav' ? (homeRoute ? 'messages' : 'spaces') : homeRoute ? 'home' : 'spaces';
+  const tabs = [
+    { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: () => (navigate('/channels/@me'), mobile$.set('main')) },
+    { id: 'spaces', label: t('tab.spaces'), icon: <Layers size={22} />, go: () => mobile$.set('nav') },
+    { id: 'messages', label: t('tab.messages'), icon: <MessageCircle size={22} />, go: () => (navigate('/channels/@me'), mobile$.set('nav')) },
+    { id: 'me', label: t('tab.me'), icon: <Avatar user={me} size={24} noFrame />, go: () => openOverlay({ kind: 'userSettings', tab: 'profile' }) },
+  ];
+  return (
+    <nav className="tabbar" aria-label={t('tab.label')}>
+      {tabs.map((x) => (
+        <button key={x.id} type="button" className={x.id === active ? 'tab is-on' : 'tab'} aria-current={x.id === active ? 'page' : undefined} onClick={x.go}>
+          {x.icon}
+          <span>{x.label}</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
 function RailItem({
   label,
+  sub,
   active,
   unread,
   badge,
@@ -114,6 +145,8 @@ function RailItem({
   variant,
 }: {
   label: string;
+  /** A second line under the name on wide screens: status, unread, members. */
+  sub?: string;
   active?: boolean;
   unread?: boolean;
   badge?: number;
@@ -127,6 +160,10 @@ function RailItem({
       <Tip label={label} side="right">
         <button type="button" className="rail-btn" onClick={onClick} onContextMenu={onContextMenu} aria-label={label} aria-current={active ? 'page' : undefined}>
           {children}
+          <span className="rail-label" aria-hidden>
+            <span className="rail-name">{label}</span>
+            {sub ? <span className="rail-sub">{sub}</span> : null}
+          </span>
         </button>
       </Tip>
       {badge ? <span className="badge rail-badge">{badge > 99 ? '99+' : badge}</span> : unread ? <span className="rail-dot" aria-hidden /> : null}
@@ -142,6 +179,7 @@ function RailServer({ sid, active, unread, mentions }: { sid: string; active: bo
   return (
     <RailItem
       label={server.name}
+      sub={mentions ? t('rail.mentions', { n: mentions }) : unread ? t('rail.new') : t('rail.members', { n: server.memberCount })}
       active={active}
       unread={unread}
       badge={mentions}
@@ -159,12 +197,13 @@ function RailServer({ sid, active, unread, mentions }: { sid: string; active: bo
 }
 
 function RailDm({ dm, count }: { dm: DmChannel; count: number }) {
+  const t = useT();
   const me = useMe();
   const otherId = dm.members.find((m) => m !== me?.id) ?? '';
   const other = useUser(dm.type === 'dm' ? otherId : null);
   const name = dm.type === 'group' ? dm.name || 'Group' : other?.displayName ?? '…';
   return (
-    <RailItem label={name} badge={count} unread onClick={() => navigate(`/channels/@me/${dm.id}`)}>
+    <RailItem label={name} sub={t('rail.newDm')} badge={count} unread onClick={() => navigate(`/channels/@me/${dm.id}`)}>
       {dm.type === 'dm' ? <Avatar user={other} size={48} /> : <ServerIcon name={name} icon={dm.icon} id={dm.id} size={48} />}
     </RailItem>
   );
@@ -206,15 +245,31 @@ function ServerRail({ route }: { route: Route }) {
   return (
     <nav className="rail" aria-label="Servers">
       <div className="rail-scroll">
-        <RailItem label={t('nav.home')} active={homeActive} badge={pending || undefined} onClick={() => navigate('/channels/@me')}>
+        <div className="rail-brand" aria-hidden>
+          <Logo size={26} />
+          <span>Vexo</span>
+        </div>
+        <RailItem
+          label={t('nav.home')}
+          sub={pending ? t('rail.requests', { n: pending }) : unreadDms.length ? t('rail.dms', { n: unreadDms.length }) : t('rail.homeSub')}
+          active={homeActive}
+          badge={pending || undefined}
+          onClick={() => navigate('/channels/@me')}
+        >
           <span className="rail-home">
             <Logo size={28} />
+          </span>
+        </RailItem>
+        <RailItem label={t('rail.search')} sub="Ctrl K" variant="action" onClick={() => overlay$.set({ kind: 'switcher' })}>
+          <span className="rail-action">
+            <Search size={20} />
           </span>
         </RailItem>
         {unreadDms.slice(0, 5).map((d) => (
           <RailDm key={d.id} dm={d} count={1} />
         ))}
         <div className="rail-sep" role="separator" />
+        <p className="rail-heading">{t('rail.spaces')}</p>
         {ids.map((sid) => (
           <RailServer key={sid} sid={sid} active={route.name === 'server' && route.serverId === sid} unread={serverState[sid]?.unread ?? false} mentions={serverState[sid]?.mentions ?? 0} />
         ))}

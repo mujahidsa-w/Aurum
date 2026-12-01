@@ -15,7 +15,7 @@ const SP = process.argv[2] || require('os').tmpdir();
     await H.register(A, `ma${RUN}@t.dev`, 'Ali', `ma_${RUN}`);
     await H.register(B, `mb${RUN}@t.dev`, 'Bea', `mb_${RUN}`);
     const bea = await H.uidOf(B);
-    await A.getByRole('button', { name: 'Add a server' }).click();
+    await A.getByRole('button', { name: 'Add a space' }).click();
     await A.getByRole('button', { name: 'Start from scratch' }).click();
     await A.getByRole('button', { name: 'Create', exact: true }).click();
     await A.waitForURL(/channels\/(?!@me)[^/]+\/[^/]+$/);
@@ -64,7 +64,7 @@ const SP = process.argv[2] || require('os').tmpdir();
     await step('forum: create it with tags, post, and filter by tag', async () => {
       await A.locator('.category-add').first().click();
       await A.getByText('Forum', { exact: true }).click();
-      await A.getByLabel('Channel name').fill('ideas');
+      await A.getByLabel('Room name').fill('ideas');
       await A.getByLabel('Post tags').fill('feature, bug');
       const before = A.url();
       await A.getByRole('button', { name: 'Create', exact: true }).click();
@@ -109,11 +109,11 @@ const SP = process.argv[2] || require('os').tmpdir();
 
     await step('welcome screen: set it up, a new member sees it once', async () => {
       await A.locator('.server-header-btn').click();
-      await A.getByText('Server settings').click();
+      await A.getByText('Space settings').click();
       await A.getByText('Welcome screen', { exact: true }).first().click();
       await A.getByRole('switch', { name: 'Show the welcome screen to new members' }).click();
-      await A.getByLabel('What is this server about?').fill('A place to plan games.');
-      await A.getByRole('button', { name: 'Add a channel' }).click();
+      await A.getByLabel('What is this space about?').fill('A place to plan games.');
+      await A.getByRole('button', { name: 'Add a room' }).click();
       await A.getByLabel('What happens there').fill('Say hi');
       await A.getByRole('button', { name: 'Save changes', exact: true }).click();
       await A.getByText('Welcome screen saved.').waitFor();

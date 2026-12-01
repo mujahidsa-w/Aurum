@@ -1,7 +1,7 @@
 import { AtSign, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
-import { useEffect, useMemo, useState } from 'react';
-import { Avatar, GroupAvatar } from '../components/Avatar';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Avatar, GroupAvatar, hueFor, ServerIcon } from '../components/Avatar';
 import { confirmDialog, copyText, openMenu, Tip, toast, toastError, type MenuItem } from '../components/ui';
 import { deleteChannel, forgetServer, leaveServer, markRead, markServerRead, reorderChannels, updateServer } from '../data/api';
 import {
@@ -367,11 +367,17 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
   return (
     <div className="side-server">
       {welcome && server.welcome?.enabled && channels ? <WelcomeModal server={server} channels={channels} onClose={() => setWelcome(false)} /> : null}
-      <div className="side-header">
+      <div className="space-cover" style={{ '--hue': hueFor(server.id) } as CSSProperties} aria-hidden>
+        <i />
+        <i />
+      </div>
+      <div className="space-head">
+        <ServerIcon name={server.name} icon={server.icon} id={server.id} size={52} />
         <button type="button" className="server-header-btn" onClick={headerMenu} aria-haspopup="menu">
           <span className="server-header-name">{server.name}</span>
           <ChevronDown size={18} aria-hidden />
         </button>
+        <p className="space-meta">{t('rail.members', { n: server.memberCount })}</p>
       </div>
       <div className="side-body channels">
         {channels ? <EventsRow server={server} channels={channels} canManage={perms.has('manageServer')} /> : null}
