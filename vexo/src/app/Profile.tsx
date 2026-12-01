@@ -1,8 +1,9 @@
 import { Crown, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Avatar } from '../components/Avatar';
-import { Aura, auraOf, BadgeIcon, BannerArt, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
-import { Button, closePopover, confirmDialog, copyText, Field, Modal, openMenu, openPopover, Tip, toast, toastError, type MenuItem } from '../components/ui';
+import { Aura, auraOf, BadgeIcon, BannerArt, legendOf, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
+import { LegendScene } from '../components/Legend';
+import { Button, closePopover, confirmDialog, copyText, Field, isTouch, Modal, openMenu, openPopover, Portal, Tip, toast, toastError, type MenuItem } from '../components/ui';
 import { banMember, blockUser, kickMember, logMod, timeoutMember, openDm, removeRelationship, requestFriend, sendMessage, setMemberRoles, unblockUser, acceptFriend } from '../data/api';
 import { displayNameIn, permsFor, roleColor, useMember, useRelationshipMap, useServer, useUser } from '../data/hooks';
 import { myUid, usePresence } from '../data/session';
@@ -71,16 +72,22 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
   const color = roleColor(server, member) ?? nameColorOf(user);
   const theme = themeVars(user);
   const aura = auraOf(user);
+  const legend = legendOf(user);
 
   return (
     <div
-      className={['profile', full && 'is-full', (theme || aura) && 'has-theme', aura && 'has-aura'].filter(Boolean).join(' ')}
+      className={['profile', full && 'is-full', (theme || aura) && 'has-theme', aura && 'has-aura', legend && 'has-legend'].filter(Boolean).join(' ')}
       style={{ '--banner': user.bannerColor, ...theme, ...aura?.style } as CSSProperties}
     >
-      <Aura user={user} />
-      <div className="profile-banner">
-        <BannerArt user={user} image={user.banner} />
-      </div>
+      {/* A legendary effect is real footage behind the whole card; otherwise the background effect. */}
+      {legend ? (
+        <div className="profile-legend">
+          <LegendScene fx={legend} />
+        </div>
+      ) : (
+        <Aura user={user} />
+      )}
+      <div className="profile-banner">{legend ? null : <BannerArt user={user} image={user.banner} />}</div>
       <div className="profile-top">
         <span className="profile-avatar">
           <Avatar user={user} size={full ? 104 : 84} status />
@@ -244,6 +251,7 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
 }
 
 export function ProfileModal({ userId, serverId, onClose }: { userId: string; serverId?: string | null; onClose: () => void }) {
+  if (onPhone()) return <ProfileSheet userId={userId} serverId={serverId ?? null} onClose={onClose} />;
   return (
     <Modal open onClose={onClose} bare size="sm" className="profile-modal">
       <ProfileCard userId={userId} serverId={serverId} onClose={onClose} full />
@@ -309,7 +317,80 @@ export function memberMenu(e: React.MouseEvent, opts: { server: Server; member: 
 }
 
 export function showProfilePopover(anchor: Element, userId: string, serverId: string | null, side: 'left' | 'right' = 'left') {
-  openPopover(anchor, <ProfileCard userId={userId} serverId={serverId} onClose={closePopover} />, side);
+  if (onPhone()) sheet$.set({ userId, serverId, key: ++sheetKey });
+  else openPopover(anchor, <ProfileCard userId={userId} serverId={serverId} onClose={closePopover} />, side);
+}
+
+// ---------- On phones: someone's profile comes up over half the screen ----------
+const onPhone = () => isTouch() || window.matchMedia('(max-width: 720px)').matches;
+const sheet$ = createStore<{ userId: string; serverId: string | null; key: number } | null>(null);
+let sheetKey = 0;
+const closeProfileSheet = () => sheet$.set(null);
+
+export function ProfileSheetHost() {
+  const s = sheet$.use();
+  return s ? <ProfileSheet key={s.key} userId={s.userId} serverId={s.serverId} onClose={closeProfileSheet} /> : null;
+}
+
+/** Half the screen; drag the handle (or scroll the card) up for all of it, down to close. */
+function ProfileSheet({ userId, serverId, onClose }: { userId: string; serverId: string | null; onClose: () => void }) {
+  const t = useT();
+  const panel = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; dy: number } | null>(null);
+  const [tall, setTall] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.menu,.modal-backdrop')) return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  const shift = (dy: number) => {
+    if (panel.current) panel.current.style.transform = dy ? `translateY(${dy}px)` : '';
+  };
+  return (
+    <Portal>
+      <div className="psheet-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div ref={panel} className={tall ? 'psheet is-tall' : 'psheet'} role="dialog" aria-modal="true" aria-label={t('pf.viewProfile')}>
+          <div
+            className="psheet-grip"
+            onPointerDown={(e) => {
+              drag.current = { y: e.clientY, dy: 0 };
+              (e.target as Element).setPointerCapture?.(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!drag.current) return;
+              drag.current.dy = e.clientY - drag.current.y;
+              shift(Math.max(drag.current.dy, tall ? 0 : -24));
+            }}
+            onPointerUp={() => {
+              const d = drag.current;
+              drag.current = null;
+              shift(0);
+              if (!d) return;
+              if (d.dy < -40) setTall(true);
+              else if (d.dy > 70) {
+                if (tall) setTall(false);
+                else onClose();
+              } else if (Math.abs(d.dy) < 6) setTall((v) => !v);
+            }}
+          >
+            <span />
+          </div>
+          <div
+            className="psheet-body"
+            onScroll={(e) => {
+              if (!tall && e.currentTarget.scrollTop > 24) setTall(true);
+            }}
+          >
+            <ProfileCard userId={userId} serverId={serverId} onClose={onClose} full />
+          </div>
+        </div>
+      </div>
+    </Portal>
+  );
 }
 
 // Ban needs a reason, so it gets its own tiny dialog.

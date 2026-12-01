@@ -375,8 +375,22 @@ export function DmView({ dmId }: { dmId: string }) {
       placeholder={ttl ? t('ttl.placeholder', { time: t(`ttl.${ttl}` as Key) }) : t('msg.placeholder', { name: dm.type === 'dm' ? `@${other?.displayName ?? ''}` : name })}
       title={
         <>
-          {dm.type === 'dm' ? <Avatar user={other} size={26} status /> : <GroupAvatar ids={dm.members} icon={dm.icon} name={name} size={26} />}
-          <h1 className="chat-title">{name}</h1>
+          {dm.type === 'dm' ? (
+            <button type="button" className="chat-who-avatar" aria-label={t('pf.viewProfile')} onClick={(e) => showProfilePopover(e.currentTarget, others[0], null, 'right')}>
+              <Avatar user={other} size={26} status />
+            </button>
+          ) : (
+            <GroupAvatar ids={dm.members} icon={dm.icon} name={name} size={26} />
+          )}
+          <h1 className="chat-title">
+            {dm.type === 'dm' ? (
+              <button type="button" className="chat-who" onClick={(e) => showProfilePopover(e.currentTarget, others[0], null, 'right')}>
+                {name}
+              </button>
+            ) : (
+              name
+            )}
+          </h1>
           {ttl ? (
             <span className="ttl-pill" title={t('ttl.on', { time: t(`ttl.${ttl}` as Key) })}>
               <Timer size={13} aria-hidden />

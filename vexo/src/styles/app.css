@@ -8360,3 +8360,147 @@ html.is-native .user-panel {
 .item-credit:hover {
   text-decoration: underline;
 }
+
+/* ===================== A legendary profile: footage behind the whole card ===================== */
+.profile.has-legend {
+  color-scheme: dark;
+  --text: #f5f7fa;
+  --text-2: #d0d7de;
+  --text-3: #a3adb8;
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.24);
+  --bg-active: rgba(255, 255, 255, 0.16);
+  --bg-hover: rgba(255, 255, 255, 0.1);
+  --bg-raised: rgba(255, 255, 255, 0.12);
+  --bg-input: rgba(10, 12, 16, 0.55);
+  --bg-float: #0b0c10;
+  background: #0b0c10;
+  color: var(--text);
+}
+.profile-legend {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+/* the footage shows clearly at the top and darkens behind the words */
+.profile-legend .lg-scene::after {
+  background: linear-gradient(180deg, rgba(6, 7, 10, 0) 0%, rgba(6, 7, 10, 0.1) 22%, rgba(6, 7, 10, 0.62) 48%, rgba(6, 7, 10, 0.86) 72%, rgba(6, 7, 10, 0.94) 100%);
+}
+.profile.has-legend .profile-banner {
+  background: transparent;
+  height: 150px;
+}
+.profile.has-legend.is-full .profile-banner {
+  height: 190px;
+}
+.profile.has-legend .profile-avatar .avatar {
+  border-color: transparent;
+}
+.profile.has-legend .profile-name,
+.profile.has-legend .profile-username,
+.profile.has-legend .profile-status {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+}
+
+/* ===================== Phones: a profile over half the screen ===================== */
+.psheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(5, 8, 11, 0.5);
+  animation: fade-in var(--t) var(--ease);
+}
+.psheet {
+  position: relative;
+  width: min(100%, 560px);
+  height: 56dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 24px 24px 0 0;
+  background: var(--bg-float);
+  box-shadow: var(--shadow-modal);
+  animation: sheet-up var(--t-slow) var(--ease);
+  transition: height 0.34s var(--ease), transform var(--t) var(--ease);
+}
+.psheet.is-tall {
+  height: calc(100dvh - 40px - env(safe-area-inset-top));
+}
+.psheet-grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+}
+.psheet-grip span {
+  width: 42px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.psheet-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.psheet .profile {
+  width: 100%;
+  min-height: 100%;
+  border-radius: 0;
+}
+
+/* ===================== Your page: the footage behind the top of it ===================== */
+.me-page {
+  position: relative;
+}
+.me-legend {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 380px;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 52%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 52%, transparent 100%);
+}
+.me-legend .lg-scene::after {
+  background: linear-gradient(180deg, rgba(6, 7, 10, 0) 40%, rgba(6, 7, 10, 0.35));
+}
+.me-page.has-legend .me-banner {
+  background: transparent;
+  height: 230px;
+}
+.me-page.has-legend .me-avatar .avatar {
+  border-color: transparent;
+}
+/* In a DM the person's picture and name open their profile */
+.chat-who,
+.chat-who-avatar {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  border-radius: 8px;
+}
+.chat-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-who-avatar {
+  border-radius: 50%;
+}

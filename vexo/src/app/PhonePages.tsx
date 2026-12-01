@@ -1,6 +1,7 @@
 // The pages behind the phone tab bar: your spaces, your messages, and you.
 import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
+import { LegendScene } from '../components/Legend';
 import { RankList } from '../components/Ranks';
 import { Avatar, hueFor, ServerIcon } from '../components/Avatar';
 import { BadgeIcon, BannerArt, legendOf, nameColorOf, nameFxOf } from '../components/Cosmetics';
@@ -160,9 +161,14 @@ export function MePage() {
   const focus = activeFocus(me.focus, me.tz, now) ?? me.focus[0] ?? null;
   const nameColor = nameColorOf(me);
   return (
-    <div className="phone-page me-page">
+    <div className={legendOf(me) ? 'phone-page me-page has-legend' : 'phone-page me-page'}>
+      {legendOf(me) ? (
+        <div className="me-legend">
+          <LegendScene fx={legendOf(me)!} />
+        </div>
+      ) : null}
       <div className="me-banner" style={{ '--banner': me.bannerColor, '--hue': hueFor(me.id) } as CSSProperties}>
-        {legendOf(me) || me.banner ? (
+        {legendOf(me) ? null : me.banner ? (
           <BannerArt user={me} image={me.banner} />
         ) : (
           <>

@@ -33,7 +33,7 @@ import { randomId } from '../lib/ids';
 import { publicOrigin } from '../lib/native';
 import { useT, type Key } from '../lib/i18n';
 import { navigate } from '../lib/router';
-import { ProfileModal, BanHost } from './Profile';
+import { ProfileModal, BanHost, ProfileSheetHost } from './Profile';
 import { ServerSettings } from './ServerSettings';
 import { orderChannels } from './Sidebars';
 import { closeOverlay, overlay$ } from './state';
@@ -61,6 +61,7 @@ export function Overlays() {
       {o?.kind === 'forward' ? <ForwardModal msg={o.msg} from={o.from} /> : null}
       {o?.kind === 'report' ? <ReportModal target={o.target} msg={o.msg} snippet={o.snippet} /> : null}
       <BanHost />
+      <ProfileSheetHost />
     </>
   );
 }
