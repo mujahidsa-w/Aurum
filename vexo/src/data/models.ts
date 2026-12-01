@@ -33,6 +33,7 @@ export function toUser(id: string, d: DocumentData): UserProfile {
     xp: typeof d.xp === 'number' ? d.xp : 0,
     streak: typeof d.streak === 'number' ? d.streak : 0,
     streakDay: typeof d.streakDay === 'number' ? d.streakDay : 0,
+    bestStreak: Math.max(typeof d.bestStreak === 'number' ? d.bestStreak : 0, typeof d.streak === 'number' ? d.streak : 0),
     games: Array.isArray(d.games) ? d.games.filter((x: unknown): x is string => typeof x === 'string').map((x: string) => x.slice(0, 32)).slice(0, 6) : [],
   };
 }

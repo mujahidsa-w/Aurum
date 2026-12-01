@@ -161,6 +161,7 @@ const SP = process.argv[2] || require('os').tmpdir();
       await P.locator('.chat-back').click();
       const link = P.locator('.channel', { hasText: 'general' });
       await link.waitFor();
+      await link.click({ trial: true }); // waits until the drawer has finished sliding in
       const box = await link.boundingBox();
       const cdp = await P.context().newCDPSession(P);
       const pt = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

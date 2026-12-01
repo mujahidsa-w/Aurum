@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, ImagePick, Logo } from '../components/Avatar';
-import { Aura, auraOf, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
+import { Aura, auraOf, BannerArt, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
 import { Button, confirmDialog, Field, Kbd, Modal, Switch, TextArea, toast, toastError } from '../components/ui';
 import { avatarFromFile, bannerFromFile, changePassword, changeUsername, deleteAccount, logout, updateProfile } from '../data/api';
 import { session, useMe } from '../data/session';
@@ -337,7 +337,9 @@ function ProfileTab() {
             style={{ '--banner': preview.bannerColor, ...themeVars(me), ...auraOf(me)?.style } as CSSProperties}
           >
             <Aura user={me} />
-            <div className="profile-banner">{preview.banner ? <img src={preview.banner} alt="" /> : null}</div>
+            <div className="profile-banner">
+              <BannerArt user={me} image={preview.banner} />
+            </div>
             <div className="profile-top">
               <span className="profile-avatar">
                 <Avatar user={preview} size={84} status />

@@ -25,6 +25,8 @@ export interface UserProfile {
   xp: number;
   streak: number;
   streakDay: number;
+  /** The longest check-in streak (for the streak badge). */
+  bestStreak: number;
   /** Favourite games, shown on the profile. */
   games: string[];
 }

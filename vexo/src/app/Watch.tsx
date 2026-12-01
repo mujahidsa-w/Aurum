@@ -10,6 +10,7 @@ import { myUid } from '../data/session';
 import { db } from '../firebase';
 import { useT, t as tr } from '../lib/i18n';
 import { fetchPreview, youTubeId } from './RichMessage';
+import { PUSH_URL } from '../lib/push';
 
 export interface WatchItem {
   id: string;
@@ -100,6 +101,67 @@ function loadApi() {
     setTimeout(() => resolve(!!window.YT?.Player), 15000);
   });
   return apiReady;
+}
+
+// ---------- the player page on the push sender ----------
+// YouTube shows "error 153" inside apps, which have no https address. The push sender
+// serves a small page with the YouTube player; this side drives it with messages.
+const YT_PAGE = PUSH_URL ? `${PUSH_URL}/yt` : '';
+const YT_ORIGIN = YT_PAGE ? new URL(YT_PAGE).origin : '';
+
+class RemotePlayer implements YTPlayer {
+  time = 0;
+  dur = 0;
+  st = -1;
+  vid = '';
+  at = Date.now();
+  constructor(private frame: HTMLIFrameElement) {}
+  private send(m: Record<string, unknown>) {
+    this.frame.contentWindow?.postMessage({ vexoYT: 1, ...m }, YT_ORIGIN);
+  }
+  update(m: { time?: number; duration?: number; state?: number; id?: string }) {
+    if (typeof m.time === 'number') this.time = m.time;
+    if (typeof m.duration === 'number') this.dur = m.duration;
+    if (typeof m.state === 'number') this.st = m.state;
+    if (typeof m.id === 'string' && m.id) this.vid = m.id;
+    this.at = Date.now();
+  }
+  loadVideoById(id: string, start = 0) {
+    this.vid = id;
+    this.time = start;
+    this.send({ cmd: 'load', id, t: start });
+  }
+  cueVideoById(id: string, start = 0) {
+    this.vid = id;
+    this.time = start;
+    this.send({ cmd: 'cue', id, t: start });
+  }
+  playVideo() {
+    this.send({ cmd: 'play' });
+  }
+  pauseVideo() {
+    this.send({ cmd: 'pause' });
+  }
+  seekTo(t: number) {
+    this.time = t;
+    this.at = Date.now();
+    this.send({ cmd: 'seek', t });
+  }
+  getCurrentTime() {
+    return this.time + (this.st === 1 ? (Date.now() - this.at) / 1000 : 0);
+  }
+  getDuration() {
+    return this.dur;
+  }
+  getPlayerState() {
+    return this.st;
+  }
+  getVideoData() {
+    return { video_id: this.vid };
+  }
+  destroy() {
+    this.frame.remove();
+  }
 }
 
 const fmt = (sec: number) => {
@@ -208,8 +270,48 @@ function Player({ state, serverId, channelId }: { state: WatchState; serverId: s
   const [, tick] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  // Create the player once.
+  // Create the player once: the push sender's player page when there is one.
   useEffect(() => {
+    if (!YT_PAGE || !host.current) return;
+    const s = stateRef.current;
+    const frame = document.createElement('iframe');
+    frame.className = 'watch-iframe';
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.title = 'YouTube';
+    frame.src = `${YT_PAGE}?v=${encodeURIComponent(s.videoId ?? '')}&t=${Math.floor(expectedPos(s))}&tap=${encodeURIComponent(t('wt.tapToJoin'))}`;
+    host.current.appendChild(frame);
+    const remote = new RemotePlayer(frame);
+    player.current = remote;
+    const failed = setTimeout(() => setReady((r) => (r ? r : false)), 15000);
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== YT_ORIGIN || e.source !== frame.contentWindow) return;
+      const m = e.data as { vexoYT?: number; type?: string; state?: number; time?: number; duration?: number; id?: string };
+      if (!m || !m.vexoYT) return;
+      remote.update(m);
+      if (m.type === 'ready') {
+        clearTimeout(failed);
+        setReady(true);
+      } else if (m.type === 'error') setReady(false);
+      else if (m.type === 'state' && m.state === 0) {
+        const cur = stateRef.current;
+        // The person who started it moves on; anyone else after a short wait.
+        setTimeout(() => playNext(serverId, channelId, cur.videoId).catch(() => {}), cur.by === myUid() ? 0 : 2500);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      clearTimeout(failed);
+      window.removeEventListener('message', onMessage);
+      remote.destroy();
+      player.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverId, channelId]);
+
+  // Without a push sender: YouTube's own script in this page (works on the website).
+  useEffect(() => {
+    if (YT_PAGE) return;
     let alive = true;
     loadApi().then((ok) => {
       if (!alive) return;
@@ -256,11 +358,11 @@ function Player({ state, serverId, channelId }: { state: WatchState; serverId: s
       const d = p.getDuration();
       if (d && d !== duration) setDuration(d);
       if (Math.abs(p.getCurrentTime() - want) > 1.5) p.seekTo(want, true);
-      const playing = p.getPlayerState() === window.YT!.PlayerState.PLAYING;
-      if (s.playing && !playing) {
+      const playing = p.getPlayerState() === 1;
+      if (s.playing && !playing && p.getPlayerState() !== 3) {
         p.playVideo();
-        // Browsers can refuse to start sound without a tap.
-        setTimeout(() => setBlocked(stateRef.current.playing && player.current?.getPlayerState() !== window.YT!.PlayerState.PLAYING), 1500);
+        // Browsers can refuse to start sound without a tap (the player page shows its own button).
+        if (!YT_PAGE) setTimeout(() => setBlocked(stateRef.current.playing && player.current?.getPlayerState() !== 1), 1500);
       } else if (!s.playing && playing) p.pauseVideo();
       if (s.playing && playing) setBlocked(false);
     };

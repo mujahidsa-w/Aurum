@@ -1,6 +1,7 @@
 import { BellRing, Compass, Home, Layers, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
+import { cheerRanks } from '../components/Ranks';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -40,6 +41,10 @@ export function Shell({ route }: { route: Route }) {
   useEffect(() => {
     if (wallet && meProfile) syncStats(wallet, meProfile);
   }, [wallet, meProfile]);
+  // A badge that just moved up a tier gets a cheer.
+  useEffect(() => {
+    if (meProfile) cheerRanks(meProfile);
+  }, [meProfile]);
   // Notifications while Vexo is closed: keep this device's push token current.
   useEffect(() => {
     if (meId) syncPush();

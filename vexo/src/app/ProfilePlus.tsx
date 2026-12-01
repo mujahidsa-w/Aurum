@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from 'react';
 import { levelOf, today } from '../data/economy';
 import type { UserProfile } from '../data/types';
 import { useT } from '../lib/i18n';
+import { RankRow } from '../components/Ranks';
 
 /** Accounts made before 2027 wear the early member badge. */
 const EARLY_UNTIL = Date.UTC(2027, 0, 1);
@@ -23,6 +24,7 @@ export function ProfileExtras({ user }: { user: UserProfile }) {
         <div className="level-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-label={t('lv.level', { n: level })}>
           <i style={{ '--p': `${Math.round(progress * 100)}%` } as CSSProperties} />
         </div>
+        <RankRow user={user} />
         {streak || early ? (
           <div className="profile-badges">
             {streak ? (

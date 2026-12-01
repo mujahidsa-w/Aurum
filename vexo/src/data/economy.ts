@@ -16,7 +16,7 @@ import { myUid } from './session';
 
 export type ItemType = 'frame' | 'theme' | 'name' | 'badge' | 'effect' | 'aura';
 /** Animated effects: avatar effects, profile auras and name styles. */
-export type Fx = 'aurora' | 'pulse' | 'orbit' | 'flame' | 'stars' | 'starfield' | 'snow' | 'waves' | 'embers' | 'rainbow' | 'glow' | 'shimmer';
+export type Fx = 'aurora' | 'pulse' | 'orbit' | 'flame' | 'stars' | 'starfield' | 'snow' | 'waves' | 'embers' | 'rainbow' | 'glow' | 'shimmer' | 'lion' | 'dragon' | 'phoenix' | 'wolf' | 'galaxy' | 'thunder';
 export interface ShopItem {
   id: string;
   type: ItemType;
@@ -27,6 +27,8 @@ export interface ShopItem {
   color?: string;
   icon?: 'moon' | 'gamepad' | 'star' | 'sparkles';
   fx?: Fx;
+  /** Legendary effects: a drawn creature around the avatar and a scene on the profile. */
+  rarity?: 'legendary';
 }
 
 export const ITEMS: ShopItem[] = [
@@ -48,6 +50,13 @@ export const ITEMS: ShopItem[] = [
   { id: 'badge_gamer', type: 'badge', price: 150, en: 'Gamer', ar: 'لاعب', icon: 'gamepad' },
   { id: 'badge_early', type: 'badge', price: 200, en: 'Early member', ar: 'عضو مبكر', icon: 'sparkles' },
   { id: 'badge_star', type: 'badge', price: 300, en: 'Star', ar: 'نجم', icon: 'star' },
+  // Legendary effects (avatar + profile scene)
+  { id: 'effect_thunder', type: 'effect', price: 4500, en: 'Thunder god', ar: 'إله الرعد', fx: 'thunder', colors: ['#38bdf8', '#f0f9ff'], rarity: 'legendary' },
+  { id: 'effect_wolf', type: 'effect', price: 5000, en: 'Moon wolf', ar: 'ذئب القمر', fx: 'wolf', colors: ['#93c5fd', '#e0f2fe'], rarity: 'legendary' },
+  { id: 'effect_lion', type: 'effect', price: 6000, en: 'Golden lion', ar: 'الأسد الذهبي', fx: 'lion', colors: ['#ffb02e', '#fff1b8'], rarity: 'legendary' },
+  { id: 'effect_phoenix', type: 'effect', price: 7000, en: 'Phoenix', ar: 'العنقاء', fx: 'phoenix', colors: ['#f97316', '#fde68a'], rarity: 'legendary' },
+  { id: 'effect_galaxy', type: 'effect', price: 7500, en: 'Galaxy', ar: 'المجرّة', fx: 'galaxy', colors: ['#a78bfa', '#f0abfc'], rarity: 'legendary' },
+  { id: 'effect_dragon', type: 'effect', price: 8000, en: 'Shadow dragon', ar: 'تنين الظل', fx: 'dragon', colors: ['#7c3aed', '#22d3ee'], rarity: 'legendary' },
   // Animated avatar effects
   { id: 'effect_pulse', type: 'effect', price: 700, en: 'Pulse', ar: 'نبض', fx: 'pulse', colors: ['#ff7a45', '#ffb08a'] },
   { id: 'effect_aurora', type: 'effect', price: 900, en: 'Aurora', ar: 'شفق', fx: 'aurora', colors: ['#5cc8ff', '#9b7bff'] },
@@ -88,6 +97,8 @@ export interface Wallet {
   claimed: Record<string, number>;
   done: string[];
   owned: string[];
+  /** The longest check-in streak so far (older wallets start from the current one). */
+  best: number;
   /** Every coin ever earned: your level. Old wallets start from the coins they hold. */
   earned: number;
 }
@@ -131,6 +142,7 @@ export function watchWallet(uid: string | null) {
         done: d.done ?? [],
         owned: d.owned ?? [],
         earned: typeof d.earned === 'number' ? d.earned : d.coins ?? 0,
+        best: Math.max(d.best ?? 0, d.streak ?? 0),
       });
     },
     () => wallet$.set(null),
@@ -158,7 +170,7 @@ export async function checkIn() {
   const t = today();
   if (w.daily === t) return;
   const streak = w.daily === t - 1 ? w.streak + 1 : 1;
-  await updateDoc(walletRef(), { coins: w.coins + checkinReward(streak), earned: w.earned + checkinReward(streak), daily: t, streak, act: 'checkin' });
+  await updateDoc(walletRef(), { coins: w.coins + checkinReward(streak), earned: w.earned + checkinReward(streak), daily: t, streak, best: Math.max(w.best, streak), act: 'checkin' });
   return checkinReward(streak);
 }
 
@@ -248,12 +260,12 @@ export function levelOf(xp: number) {
 
 /** Copy level and streak to your public profile when they change. */
 let lastStats = '';
-export function syncStats(w: Wallet, profile: { xp?: number; streak?: number; streakDay?: number } | null) {
+export function syncStats(w: Wallet, profile: { xp?: number; streak?: number; streakDay?: number; bestStreak?: number } | null) {
   if (!profile) return;
-  const want = { xp: w.earned, streak: w.streak, streakDay: w.daily };
+  const want = { xp: w.earned, streak: w.streak, streakDay: w.daily, bestStreak: w.best };
   const key = JSON.stringify(want);
   if (key === lastStats) return;
-  if (profile.xp === want.xp && profile.streak === want.streak && profile.streakDay === want.streakDay) {
+  if (profile.xp === want.xp && profile.streak === want.streak && profile.streakDay === want.streakDay && profile.bestStreak === want.bestStreak) {
     lastStats = key;
     return;
   }

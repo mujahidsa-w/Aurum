@@ -29,6 +29,15 @@ const expect = async (label, ok, fn) => {
   await expect('wear an effect not bought', false, () => updateDoc(doc(db, 'users', uid), cos({ effect: 'effect_stars' })));
   await expect('wear a background not bought', false, () => updateDoc(doc(db, 'users', uid), cos({ aura: 'aura_waves' })));
   await expect('buy Stardust without the coins', false, () => updateDoc(W, { coins: -1500, owned: ['effect_stars'], item: 'effect_stars', act: 'buy' }));
+  await expect('buy the lion without the coins', false, () => updateDoc(W, { coins: -6000, owned: ['effect_lion'], item: 'effect_lion', act: 'buy' }));
+  // Badges: the best streak can only follow real check-ins.
+  const t = Math.floor(Date.now() / 86400000);
+  await expect('a check-in that claims a longer best streak', false, () => updateDoc(W, { coins: 20, earned: 20, daily: t, streak: 1, best: 9, act: 'checkin' }));
+  await expect('a check-in that records the best streak', true, () => updateDoc(W, { coins: 20, earned: 20, daily: t, streak: 1, best: 1, act: 'checkin' }));
+  await expect('raise the best streak without checking in', false, () => updateDoc(W, { best: 40, act: 'checkin' }));
+  await expect('the profile shows the real best streak', true, () => updateDoc(doc(db, 'users', uid), { bestStreak: 1 }));
+  await expect('the profile claims a longer best streak', false, () => updateDoc(doc(db, 'users', uid), { bestStreak: 50 }));
+  await expect('the profile best streak is a number', false, () => updateDoc(doc(db, 'users', uid), { bestStreak: 'lots' }));
   console.log('   (the rest needs coins, given by an admin in the browser test)');
   console.log(`${pass} ok, ${bad} wrong`);
   process.exit(0);

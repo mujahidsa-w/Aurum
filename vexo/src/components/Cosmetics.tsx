@@ -4,6 +4,7 @@ import { itemById } from '../data/economy';
 import type { UserProfile } from '../data/types';
 import { prefs } from '../lib/prefs';
 import { Tip } from './ui';
+import { isLegend, LegendScene, type Legend } from './Legend';
 
 const ICONS = { moon: Moon, gamepad: Gamepad2, star: Star, sparkles: Sparkles };
 const BADGE_COLORS: Record<string, string> = { moon: '#9fb4ff', gamepad: '#4fe0a6', star: '#f5c451', sparkles: '#ff8a4c' };
@@ -26,10 +27,20 @@ export function themeVars(u: UserProfile | null | undefined): CSSProperties | un
 }
 
 /** An animated avatar effect a user bought: its class and colours. */
-export function effectOf(u: UserProfile | null | undefined): { className: string; style: CSSProperties } | null {
+export function effectOf(u: UserProfile | null | undefined): { className: string; style: CSSProperties; legend: Legend | null } | null {
   const it = itemById(u?.cosmetics?.effect);
   if (!it?.fx || !it.colors) return null;
-  return { className: `has-fx fx-${it.fx}`, style: { '--xa': it.colors[0], '--xb': it.colors[1] } as CSSProperties };
+  const legend = isLegend(it.fx) ? it.fx : null;
+  return { className: `has-fx fx-${it.fx}${legend ? ' fx-legend' : ''}`, style: { '--xa': it.colors[0], '--xb': it.colors[1] } as CSSProperties, legend };
+}
+/** The legendary effect a user wears (for the scene on their profile). */
+export const legendOf = (u: UserProfile | null | undefined): Legend | null => effectOf(u)?.legend ?? null;
+
+/** A profile banner: a legendary scene, the banner picture, or nothing (the colour shows). */
+export function BannerArt({ user, image }: { user: UserProfile | null | undefined; image?: string | null }) {
+  const legend = legendOf(user);
+  if (legend) return <LegendScene fx={legend} />;
+  return image ? <img src={image} alt="" /> : null;
 }
 
 /** An animated profile background a user bought. */

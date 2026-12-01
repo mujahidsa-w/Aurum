@@ -7952,3 +7952,781 @@ html.is-native .user-panel {
 .msg-system.is-mod .msg-system-icon {
   color: var(--cyan);
 }
+.watch-iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.watch-time {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .watch-status {
+    display: none;
+  }
+  .watch-controls {
+    gap: 4px;
+  }
+  .watch {
+    padding: 10px;
+  }
+}
+
+/* ===================== Legendary effects ===================== */
+.lg-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160%;
+  height: 160%;
+  translate: -50% -50%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+.lg-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.profile-banner,
+.me-banner {
+  position: relative;
+  overflow: hidden;
+}
+/* Parts that grow, shrink or turn on their own centre; the rest move in the drawing's space */
+.lg-breathe,
+.lg-flicker,
+.lg-roar,
+.lg-gem,
+.lg-twinkle,
+.lg-sway,
+.lg-blink,
+.lg-pupil,
+.lg-zap,
+.lg-smoke,
+.lg-breath {
+  transform-box: fill-box;
+}
+/* Small avatars: a glowing ring in the effect's colours */
+.avatar.fx-legend::after {
+  inset: calc(var(--size) * -0.12);
+  background: conic-gradient(from 0deg, var(--xa), var(--xb), var(--xa), var(--xb), var(--xa));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.09))), #000 calc(100% - max(3px, calc(var(--size) * 0.09)) + 0.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.09))), #000 calc(100% - max(3px, calc(var(--size) * 0.09)) + 0.5px));
+  filter: drop-shadow(0 0 calc(var(--size) * 0.12) var(--xa));
+  animation: fx-spin 2.6s linear infinite;
+}
+/* Big avatars draw the creature instead */
+.avatar.fx-legend:has(.lg-ring)::after {
+  content: none;
+}
+
+.lg-spin {
+  transform-origin: 100px 100px;
+  transform-box: view-box;
+  animation: lg-spin 10s linear infinite;
+}
+.lg-scene .lg-spin {
+  transform-origin: 0 0;
+}
+.lg-rev {
+  animation-direction: reverse;
+}
+@keyframes lg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.lg-breathe {
+  transform-origin: center;
+  animation: lg-breathe 3.2s ease-in-out infinite;
+}
+@keyframes lg-breathe {
+  50% {
+    opacity: 0.65;
+    transform: scale(0.94);
+  }
+}
+.lg-flicker {
+  transform-origin: 50% 100%;
+  animation: lg-flicker 0.9s ease-in-out infinite alternate;
+}
+@keyframes lg-flicker {
+  from {
+    transform: scaleY(0.82);
+    opacity: 0.8;
+  }
+  to {
+    transform: scaleY(1.08);
+    opacity: 1;
+  }
+}
+.lg-roar {
+  transform-origin: center;
+  animation: lg-roar 3s ease-out infinite;
+}
+@keyframes lg-roar {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  70%,
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+.lg-bob {
+  animation: lg-bob 2.4s ease-in-out infinite;
+}
+@keyframes lg-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.lg-gem,
+.lg-twinkle {
+  transform-origin: center;
+  animation: lg-twinkle 1.8s ease-in-out infinite;
+}
+@keyframes lg-twinkle {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.6);
+  }
+}
+.lg-breath {
+  transform-origin: 0% 50%;
+  animation: lg-breath 1.6s ease-in-out infinite;
+}
+@keyframes lg-breath {
+  0%,
+  100% {
+    transform: scaleX(0.3);
+    opacity: 0;
+  }
+  50% {
+    transform: scaleX(1.2);
+    opacity: 0.9;
+  }
+}
+.lg-flap {
+  animation: lg-flap 1.4s ease-in-out infinite;
+  transform-box: view-box;
+}
+@keyframes lg-flap {
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+.lg-ember {
+  animation: lg-ember 3.2s linear infinite;
+}
+@keyframes lg-ember {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-150px) translateX(10px);
+    opacity: 0;
+  }
+}
+.lg-ring .lg-ember {
+  animation-name: lg-ember-small;
+}
+@keyframes lg-ember-small {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-70px);
+    opacity: 0;
+  }
+}
+.lg-shine {
+  animation: lg-shine 2.2s ease-in-out infinite;
+}
+@keyframes lg-shine {
+  50% {
+    opacity: 0.45;
+  }
+}
+.lg-snow {
+  animation: lg-snow 4s linear infinite;
+}
+@keyframes lg-snow {
+  from {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(190px);
+    opacity: 0;
+  }
+}
+.lg-snow-fall {
+  animation: lg-snow-fall 6s linear infinite;
+}
+@keyframes lg-snow-fall {
+  to {
+    transform: translate(-20px, 170px);
+  }
+}
+.lg-zap {
+  transform-origin: center;
+  animation: lg-zap 2.2s steps(1) infinite;
+}
+@keyframes lg-zap {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  12% {
+    opacity: 0.2;
+  }
+  16% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0;
+  }
+}
+.lg-zap-ring {
+  animation: lg-zap-ring 2.2s ease-in-out infinite;
+}
+@keyframes lg-zap-ring {
+  50% {
+    stroke: #38bdf8;
+  }
+}
+.lg-sway {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: lg-sway 4s ease-in-out infinite;
+}
+@keyframes lg-sway {
+  50% {
+    transform: rotate(4deg) scale(1.03);
+  }
+}
+.lg-blink {
+  transform-origin: center;
+  animation: lg-blink 5s ease-in-out infinite;
+}
+@keyframes lg-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+.lg-look {
+  animation: lg-look 6s ease-in-out infinite;
+}
+@keyframes lg-look {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  30% {
+    transform: translateX(-16px);
+  }
+  60% {
+    transform: translateX(12px);
+  }
+}
+.lg-pupil {
+  transform-origin: center;
+  animation: lg-pupil 3s ease-in-out infinite;
+}
+@keyframes lg-pupil {
+  50% {
+    transform: scaleX(2.4);
+  }
+}
+.lg-lid-top {
+  animation: lg-lid-top 7s ease-in-out infinite;
+}
+.lg-lid-bottom {
+  animation: lg-lid-bottom 7s ease-in-out infinite;
+}
+@keyframes lg-lid-top {
+  0%,
+  86%,
+  100% {
+    transform: translateY(-62px);
+  }
+  91% {
+    transform: translateY(0);
+  }
+}
+@keyframes lg-lid-bottom {
+  0%,
+  86%,
+  100% {
+    transform: translateY(62px);
+  }
+  91% {
+    transform: translateY(0);
+  }
+}
+.lg-smoke {
+  animation: lg-smoke 8s ease-in-out infinite;
+}
+@keyframes lg-smoke {
+  50% {
+    transform: translateX(30px) scale(1.15);
+    opacity: 0.25;
+  }
+}
+.lg-howl {
+  animation: lg-howl 2s ease-out infinite;
+}
+@keyframes lg-howl {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+}
+.lg-flash {
+  opacity: 0;
+  animation: lg-flash 5s steps(1) infinite;
+}
+@keyframes lg-flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  60% {
+    opacity: 0.25;
+  }
+  62% {
+    opacity: 0;
+  }
+  64% {
+    opacity: 0.18;
+  }
+  67% {
+    opacity: 0;
+  }
+}
+.lg-bolt {
+  animation: lg-bolt 2.6s steps(1) infinite;
+}
+@keyframes lg-bolt {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0.1;
+  }
+  18% {
+    opacity: 1;
+  }
+  32% {
+    opacity: 0;
+  }
+}
+.lg-drift {
+  animation: lg-drift 12s ease-in-out infinite alternate;
+}
+@keyframes lg-drift {
+  to {
+    transform: translateX(30px);
+  }
+}
+.lg-rain {
+  animation: lg-rain 0.8s linear infinite;
+}
+@keyframes lg-rain {
+  from {
+    transform: translate(0, -20px);
+  }
+  to {
+    transform: translate(-30px, 170px);
+  }
+}
+/* chat avatars stay calm until hovered */
+.msg .lg-ring * {
+  animation-play-state: paused;
+}
+.msg:hover .lg-ring * {
+  animation-play-state: running;
+}
+:root[data-motion='reduced'] .lg-ring *,
+:root[data-motion='reduced'] .lg-scene * {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-ring *,
+  .lg-scene * {
+    animation: none !important;
+  }
+}
+
+/* Shop: legendary cards */
+.rewards-section.is-legendary .rewards-head p {
+  color: var(--muted);
+  margin: 4px 0 0;
+}
+.rewards-section.is-legendary .rewards-head h2 {
+  background: linear-gradient(90deg, #ffd56b, #f0abfc, #67e8f9, #ffd56b);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: legend-title 6s linear infinite;
+}
+@keyframes legend-title {
+  to {
+    background-position: 300% 0;
+  }
+}
+.shop-grid.is-legendary {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+.shop-grid.is-legendary .shop-item {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--bg-raised), var(--bg-raised)) padding-box,
+    linear-gradient(135deg, #ffd56b, #f0abfc, #67e8f9) border-box;
+}
+.item-preview.is-legend {
+  position: relative;
+  height: 150px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  display: grid;
+  place-items: center;
+}
+.item-preview.is-legend .avatar {
+  z-index: 1;
+}
+
+/* ===================== Badges that grow (ranks) ===================== */
+.rank {
+  --s: 28px;
+  --r1: #3a3e48;
+  --r2: #2a2d35;
+  --r3: #1d1f25;
+  --ri: #6b7180;
+  --glow: transparent;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  filter: drop-shadow(0 calc(var(--s) * 0.05) calc(var(--s) * 0.08) rgba(0, 0, 0, 0.35));
+}
+.rank-gem {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+  background: linear-gradient(155deg, var(--r1) 0%, var(--r2) 55%, var(--r3) 100%);
+  color: var(--ri);
+}
+/* the cut face inside the gem */
+.rank-gem::before {
+  content: '';
+  position: absolute;
+  inset: 13%;
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+  background: linear-gradient(155deg, var(--r2) 0%, var(--r1) 50%, var(--r2) 100%);
+  opacity: 0.7;
+}
+.rank-gem svg {
+  position: relative;
+  z-index: 1;
+  width: 48%;
+  height: 48%;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.25));
+}
+.rank-t1 {
+  --r1: #b7c0cb;
+  --r2: #6e7884;
+  --r3: #434a54;
+  --ri: #f8fafc;
+}
+.rank-t2 {
+  --r1: #f6c08e;
+  --r2: #bf6d32;
+  --r3: #7a3b12;
+  --ri: #fff4e8;
+}
+.rank-t3 {
+  --r1: #ffffff;
+  --r2: #c3ccd7;
+  --r3: #7d8998;
+  --ri: #334155;
+}
+.rank-t4 {
+  --r1: #fff5c2;
+  --r2: #f5b301;
+  --r3: #9a5f00;
+  --ri: #6b3e00;
+  --glow: rgba(245, 179, 1, 0.7);
+}
+.rank-t5 {
+  --r1: #f0fdff;
+  --r2: #67e8f9;
+  --r3: #6366f1;
+  --ri: #1e1b4b;
+  --glow: rgba(103, 232, 249, 0.75);
+}
+.rank-t6 {
+  --r1: #fbcfe8;
+  --r2: #c084fc;
+  --r3: #22d3ee;
+  --ri: #ffffff;
+  --glow: rgba(232, 121, 249, 0.85);
+}
+/* Gold and up: a glow and a light sweeping across */
+.rank.rank-t4,
+.rank.rank-t5 {
+  filter: drop-shadow(0 0 calc(var(--s) * 0.16) var(--glow));
+}
+.rank-t4 .rank-gem::after,
+.rank-t5 .rank-gem::after,
+.rank-t6 .rank-gem::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  z-index: 2;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.85) 50%, transparent 62%);
+  transform: translateX(-75%);
+  animation: rank-sweep 3.2s ease-in-out infinite;
+}
+.rank-t5 .rank-gem::after {
+  animation-duration: 2.6s;
+}
+@keyframes rank-sweep {
+  0%,
+  45% {
+    transform: translateX(-75%);
+  }
+  80%,
+  100% {
+    transform: translateX(75%);
+  }
+}
+/* Mythic: colours flowing through the gem, a breathing halo */
+.rank.rank-t6 {
+  animation: rank-mythic 6s linear infinite;
+}
+.rank-t6 .rank-gem {
+  background: conic-gradient(from 200deg, #f472b6, #c084fc, #60a5fa, #22d3ee, #4ade80, #facc15, #f472b6);
+}
+.rank-t6 .rank-gem::before {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55), transparent 60%), conic-gradient(from 20deg, #f472b6, #c084fc, #60a5fa, #22d3ee, #4ade80, #facc15, #f472b6);
+  opacity: 0.85;
+}
+.rank-t6 .rank-gem svg {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.9)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
+}
+@keyframes rank-mythic {
+  0% {
+    filter: drop-shadow(0 0 calc(var(--s) * 0.14) var(--glow)) hue-rotate(0deg);
+  }
+  50% {
+    filter: drop-shadow(0 0 calc(var(--s) * 0.26) var(--glow)) hue-rotate(180deg);
+  }
+  100% {
+    filter: drop-shadow(0 0 calc(var(--s) * 0.14) var(--glow)) hue-rotate(360deg);
+  }
+}
+/* Diamond and mythic: a twinkle at the corner */
+.rank-spark {
+  position: absolute;
+  z-index: 3;
+  top: -6%;
+  right: -4%;
+  width: 34%;
+  height: 34%;
+  background: #fff;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  animation: rank-spark 2.4s ease-in-out infinite;
+}
+@keyframes rank-spark {
+  0%,
+  100% {
+    transform: scale(0.2) rotate(0deg);
+    opacity: 0;
+  }
+  40% {
+    transform: scale(1) rotate(45deg);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(0.4) rotate(90deg);
+    opacity: 0.4;
+  }
+}
+
+/* Profile card: earned badges in a row */
+.rank-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Your page: every badge with its progress */
+.rank-list {
+  gap: 12px;
+}
+.rank-sub {
+  margin: -2px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rank-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.rank-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.rank-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rank-line strong {
+  font-size: 14px;
+}
+.rank-tier {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--ri);
+}
+.rank-tier.rank-t0 {
+  color: var(--muted);
+  font-weight: 600;
+}
+.rank-tier.rank-t1,
+.rank-tier.rank-t2,
+.rank-tier.rank-t3 {
+  color: color-mix(in srgb, var(--r2) 75%, var(--text));
+}
+.rank-tier.rank-t4,
+.rank-tier.rank-t5,
+.rank-tier.rank-t6 {
+  background: linear-gradient(90deg, var(--r2), var(--r1), var(--r2), var(--r3), var(--r2));
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rank-text 3s linear infinite;
+}
+.rank-tier.rank-t6 {
+  background-image: linear-gradient(90deg, #f472b6, #c084fc, #60a5fa, #22d3ee, #4ade80, #facc15, #f472b6);
+}
+@keyframes rank-text {
+  to {
+    background-position: 250% 0;
+  }
+}
+.rank-value,
+.rank-next {
+  font-size: 12px;
+  color: var(--muted);
+}
+.rank-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+  overflow: hidden;
+}
+.rank-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--r3), var(--r2), var(--r1));
+  transition: width 0.6s var(--ease);
+}
+.rank-to1 {
+  --r1: #b7c0cb;
+  --r2: #6e7884;
+  --r3: #434a54;
+}
+.rank-to2 {
+  --r1: #f6c08e;
+  --r2: #bf6d32;
+  --r3: #7a3b12;
+}
+.rank-to3 {
+  --r1: #ffffff;
+  --r2: #c3ccd7;
+  --r3: #7d8998;
+}
+.rank-to4 {
+  --r1: #fff5c2;
+  --r2: #f5b301;
+  --r3: #9a5f00;
+}
+.rank-to5 {
+  --r1: #f0fdff;
+  --r2: #67e8f9;
+  --r3: #6366f1;
+}
+.rank-to6 .rank-bar i,
+.rank-bar.rank-to6 i {
+  background: linear-gradient(90deg, #f472b6, #c084fc, #60a5fa, #22d3ee, #4ade80);
+}
+:root[data-motion='reduced'] .rank,
+:root[data-motion='reduced'] .rank *,
+:root[data-motion='reduced'] .rank-tier {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rank,
+  .rank *,
+  .rank-tier {
+    animation: none !important;
+  }
+}

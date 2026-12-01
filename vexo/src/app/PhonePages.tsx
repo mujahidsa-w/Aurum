@@ -1,8 +1,9 @@
 // The pages behind the phone tab bar: your spaces, your messages, and you.
 import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
+import { RankList } from '../components/Ranks';
 import { Avatar, hueFor, ServerIcon } from '../components/Avatar';
-import { BadgeIcon, nameColorOf, nameFxOf } from '../components/Cosmetics';
+import { BadgeIcon, BannerArt, legendOf, nameColorOf, nameFxOf } from '../components/Cosmetics';
 import { toastError } from '../components/ui';
 import { saveFocus } from '../data/api';
 import { itemById, levelOf, today, useWallet } from '../data/economy';
@@ -161,7 +162,9 @@ export function MePage() {
   return (
     <div className="phone-page me-page">
       <div className="me-banner" style={{ '--banner': me.bannerColor, '--hue': hueFor(me.id) } as CSSProperties}>
-        {me.banner ? <img src={me.banner} alt="" /> : (
+        {legendOf(me) || me.banner ? (
+          <BannerArt user={me} image={me.banner} />
+        ) : (
           <>
             <i />
             <i />
@@ -271,6 +274,7 @@ export function MePage() {
               <i style={{ width: `${Math.round(levelOf(me.xp).progress * 100)}%` }} />
             </span>
           </div>
+          <RankList user={me} />
           <div className="me-card me-wide">
             <span className="me-card-label">{t('pp.myMoments')}</span>
             <div className="me-moments">

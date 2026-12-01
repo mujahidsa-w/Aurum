@@ -4,6 +4,7 @@ import { usePresence } from '../data/session';
 import type { Presence, UserProfile } from '../data/types';
 import { t } from '../lib/i18n';
 import { effectOf, frameVars } from './Cosmetics';
+import { LegendRing } from './Legend';
 
 const HUES = [18, 32, 152, 172, 196, 212, 262, 292, 330, 356];
 
@@ -60,6 +61,7 @@ export function Avatar({
       <span className="avatar-img" aria-hidden={!!label || undefined}>
         {img ? <img src={img} alt="" draggable={false} /> : <span className="avatar-initials">{user ? initials(label) : ''}</span>}
       </span>
+      {fx?.legend && size >= 56 ? <LegendRing fx={fx.legend} /> : null}
       {showDot ? <StatusDot presence={presence} size={dot} /> : null}
     </span>
   );

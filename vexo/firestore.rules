@@ -167,20 +167,23 @@ service cloud.firestore {
         && (!('focus' in d) || (d.focus is list && d.focus.size() <= 4))
         && (!('tz' in d) || str(d.tz, 64))
         && (!('games' in d) || (d.games is list && d.games.size() <= 6))
-        && (!('xp' in d) || d.xp is int) && (!('streak' in d) || d.streak is int) && (!('streakDay' in d) || d.streakDay is int);
+        && (!('xp' in d) || d.xp is int) && (!('streak' in d) || d.streak is int) && (!('streakDay' in d) || d.streakDay is int)
+        && (!('bestStreak' in d) || d.bestStreak is int);
     }
     // Level and streak on a profile can only follow the wallet (they are copied from it).
     function myWallet() { return get(/databases/$(database)/documents/wallets/$(me())).data; }
     function statsOk(d, before) {
       return (d.get('xp', 0) == before.get('xp', 0) || d.xp <= myWallet().get('earned', myWallet().coins))
         && ((d.get('streak', 0) == before.get('streak', 0) && d.get('streakDay', 0) == before.get('streakDay', 0))
-            || (d.get('streak', 0) <= myWallet().streak && d.get('streakDay', 0) <= myWallet().daily));
+            || (d.get('streak', 0) <= myWallet().streak && d.get('streakDay', 0) <= myWallet().daily))
+        && (d.get('bestStreak', 0) == before.get('bestStreak', 0)
+            || d.bestStreak <= (myWallet().get('best', 0) > myWallet().streak ? myWallet().get('best', 0) : myWallet().streak));
     }
 
     match /users/{userId} {
       allow read: if signedIn();
       allow create: if signedIn() && me() == userId && validUser(request.resource.data)
-        && !('xp' in request.resource.data) && !('streak' in request.resource.data)
+        && !('xp' in request.resource.data) && !('streak' in request.resource.data) && !('bestStreak' in request.resource.data)
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
       allow update: if signedIn() && me() == userId && validUser(request.resource.data)
         && (request.resource.data.username == resource.data.username
@@ -585,7 +588,8 @@ service cloud.firestore {
         'badge_night': 150, 'badge_gamer': 150, 'badge_star': 300, 'badge_early': 200,
         'effect_pulse': 700, 'effect_aurora': 900, 'effect_orbit': 1100, 'effect_flame': 1200, 'effect_stars': 1500,
         'aura_snow': 900, 'aura_starfield': 1000, 'aura_waves': 1200, 'aura_embers': 1400,
-        'name_glow': 600, 'name_shimmer': 700, 'name_rainbow': 800
+        'name_glow': 600, 'name_shimmer': 700, 'name_rainbow': 800,
+        'effect_thunder': 4500, 'effect_wolf': 5000, 'effect_lion': 6000, 'effect_phoenix': 7000, 'effect_galaxy': 7500, 'effect_dragon': 8000
       };
     }
 
@@ -602,7 +606,7 @@ service cloud.firestore {
 
     function walletKeys() {
       return ['coins', 'daily', 'streak', 'day', 'msgs', 'lastMsg', 'lastMsgAt', 'reacted', 'lastReact', 'lastEmoji',
-              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt', 'earned'];
+              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt', 'earned', 'best'];
     }
     // Every coin earned also counts toward your level (spending does not take it away).
     // Wallets from before levels start from the coins they hold.
@@ -612,7 +616,8 @@ service cloud.firestore {
 
     function wCheckin(b, a) {
       let t = day();
-      return a.act == 'checkin' && changed().hasOnly(['coins', 'daily', 'streak', 'act', 'earned']) && earnedOk(b, a)
+      return a.act == 'checkin' && changed().hasOnly(['coins', 'daily', 'streak', 'act', 'earned', 'best']) && earnedOk(b, a)
+        && (a.get('best', 0) == b.get('best', 0) || a.get('best', 0) == (a.streak > b.get('best', 0) ? a.streak : b.get('best', 0)))
         && b.daily < t && a.daily == t
         && a.streak == (b.daily == t - 1 ? b.streak + 1 : 1)
         && a.coins == b.coins + 20 + (a.streak > 7 ? 30 : (a.streak - 1) * 5);

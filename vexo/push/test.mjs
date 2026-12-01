@@ -264,5 +264,21 @@ ok('a muted space sends no push');
   ok('scheduled messages: locked, private and timed-out rooms are skipped');
 }
 
+// the YouTube player page (watch together inside the apps)
+{
+  const res = await worker.default.fetch(new Request('https://push.test/yt?v=dQw4w9WgXcQ&t=42&tap=%3Cb%3ETap'), env);
+  const html = await res.text();
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/html/);
+  assert.equal(res.headers.get('x-frame-options'), null, 'it must be allowed in a frame');
+  assert.match(html, /youtube\.com\/iframe_api/);
+  assert.match(html, /"dQw4w9WgXcQ"/);
+  assert.match(html, /start: 42/);
+  assert.ok(!html.includes('<b>'), 'the button text is cleaned');
+  const bad = await (await worker.default.fetch(new Request('https://push.test/yt?v=%22%3E%3Cscript%3E'), env)).text();
+  assert.ok(!bad.includes('"><script>'), 'a bad video id is ignored');
+  ok('YouTube player page: served for frames, video and start time set, input cleaned');
+}
+
 fcm.close();
 console.log(`\n${pass} checks passed`);

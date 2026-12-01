@@ -1,7 +1,7 @@
 import { Crown, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { Avatar } from '../components/Avatar';
-import { Aura, auraOf, BadgeIcon, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
+import { Aura, auraOf, BadgeIcon, BannerArt, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
 import { Button, closePopover, confirmDialog, copyText, Field, Modal, openMenu, openPopover, Tip, toast, toastError, type MenuItem } from '../components/ui';
 import { banMember, blockUser, kickMember, logMod, timeoutMember, openDm, removeRelationship, requestFriend, sendMessage, setMemberRoles, unblockUser, acceptFriend } from '../data/api';
 import { displayNameIn, permsFor, roleColor, useMember, useRelationshipMap, useServer, useUser } from '../data/hooks';
@@ -78,7 +78,9 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
       style={{ '--banner': user.bannerColor, ...theme, ...aura?.style } as CSSProperties}
     >
       <Aura user={user} />
-      <div className="profile-banner">{user.banner ? <img src={user.banner} alt="" /> : null}</div>
+      <div className="profile-banner">
+        <BannerArt user={user} image={user.banner} />
+      </div>
       <div className="profile-top">
         <span className="profile-avatar">
           <Avatar user={user} size={full ? 104 : 84} status />

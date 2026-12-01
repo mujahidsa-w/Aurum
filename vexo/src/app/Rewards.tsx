@@ -1,7 +1,7 @@
 import { CalendarCheck, Check, Coins, Heart, Mail, Menu as MenuIcon, MessageSquare, ShoppingBag, SmilePlus, Target, UserPlus, Users, UserRound } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
-import { Aura, BadgeIcon, itemName } from '../components/Cosmetics';
+import { Aura, BadgeIcon, BannerArt, itemName } from '../components/Cosmetics';
 import { Button, confirmDialog, Spinner, toast, toastError } from '../components/ui';
 import {
   buyItem,
@@ -213,7 +213,8 @@ export function QuestsPage() {
   );
 }
 
-const SECTIONS: { type: ItemType; title: Key }[] = [
+const SECTIONS: { type: ItemType; title: Key; sub?: Key; legendary?: boolean }[] = [
+  { type: 'effect', title: 'eco.legendary', sub: 'eco.legendarySub', legendary: true },
   { type: 'effect', title: 'eco.effects' },
   { type: 'aura', title: 'eco.auras' },
   { type: 'frame', title: 'eco.frames' },
@@ -225,6 +226,15 @@ const SECTIONS: { type: ItemType; title: Key }[] = [
 function ItemPreview({ item }: { item: ShopItem }) {
   const me = useMe();
   if (!me) return null;
+  if (item.type === 'effect' && item.rarity === 'legendary' && item.fx) {
+    const preview = { ...me, cosmetics: { ...me.cosmetics, effect: item.id } };
+    return (
+      <div className="item-preview is-legend">
+        <BannerArt user={preview} />
+        <Avatar user={preview} size={64} />
+      </div>
+    );
+  }
   if (item.type === 'effect') {
     const preview = { ...me, cosmetics: { ...me.cosmetics, effect: item.id } };
     return (
@@ -344,12 +354,13 @@ export function ShopPage() {
       <p className="rewards-lead">{t('eco.shopSub')}</p>
       {w === null ? <p className="form-error">{t('err.rules')}</p> : null}
       {SECTIONS.map((sec) => (
-        <section key={sec.type} className="rewards-section">
+        <section key={sec.title} className={sec.legendary ? 'rewards-section is-legendary' : 'rewards-section'}>
           <div className="rewards-head">
             <h2>{t(sec.title)}</h2>
+            {sec.sub ? <p>{t(sec.sub)}</p> : null}
           </div>
-          <ul className="shop-grid">
-            {ITEMS.filter((i) => i.type === sec.type).map((i) => (
+          <ul className={sec.legendary ? 'shop-grid is-legendary' : 'shop-grid'}>
+            {ITEMS.filter((i) => i.type === sec.type && !!i.rarity === !!sec.legendary).map((i) => (
               <ItemCard key={i.id} item={i} />
             ))}
           </ul>

@@ -41,6 +41,9 @@ export default {
     if (req.method === 'GET' && pathname === '/') {
       return json({ service: 'vexo-push', ready: !!env.FIREBASE_SERVICE_ACCOUNT || env.EMULATOR === '1' });
     }
+    // The YouTube player for "Watch together". YouTube refuses to play inside apps
+    // (they have no https address: error 153), so the app shows this page instead.
+    if (req.method === 'GET' && pathname === '/yt') return ytPage(req);
     if (req.method === 'GET' && pathname === '/preview') {
       try {
         return json(await preview(req, env));
@@ -656,4 +659,66 @@ async function sendOne(env, fs, id, s) {
   await fs.commit(writes);
   if (recipients.length) await deliver(env, fs, recipients, () => ({ title, body }), url, where, PUSH_PER_MESSAGE).catch(() => {});
   return 'sent';
+}
+
+// ---------- the YouTube player page ----------
+const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+export function ytPage(req) {
+  const q = new URL(req.url).searchParams;
+  const id = YT_ID.test(q.get('v') || '') ? q.get('v') : '';
+  const start = Math.max(0, Math.floor(Number(q.get('t')) || 0));
+  const tap = (q.get('tap') || 'Tap to watch').slice(0, 60).replace(/[<>&"]/g, '');
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin"><title>Vexo player</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}#p{position:absolute;inset:0;width:100%;height:100%}
+#tap{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:10px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:17px;font-weight:700;cursor:pointer}
+#tap.on{display:flex}#tap svg{width:26px;height:26px}</style></head>
+<body><div id="p"></div><button id="tap" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>${tap}</span></button>
+<script>
+var player, ready = false, wantPlay = false;
+var tapBtn = document.getElementById('tap');
+function post(m) { m.vexoYT = 1; parent.postMessage(m, '*'); }
+function tick() {
+  if (!ready) return;
+  var d = player.getVideoData ? player.getVideoData() : {};
+  post({ type: 'tick', time: player.getCurrentTime(), duration: player.getDuration(), state: player.getPlayerState(), id: (d && d.video_id) || '' });
+}
+function checkBlocked() {
+  setTimeout(function () { if (wantPlay && ready && player.getPlayerState() !== 1 && player.getPlayerState() !== 3) tapBtn.classList.add('on'); }, 1600);
+}
+tapBtn.onclick = function () { tapBtn.classList.remove('on'); if (ready) player.playVideo(); };
+window.onYouTubeIframeAPIReady = function () {
+  player = new YT.Player('p', {
+    videoId: ${JSON.stringify(id)} || undefined,
+    playerVars: { controls: 0, playsinline: 1, rel: 0, modestbranding: 1, disablekb: 1, start: ${start}, origin: location.origin },
+    events: {
+      onReady: function () { ready = true; post({ type: 'ready' }); tick(); },
+      onStateChange: function (e) { if (e.data === 1) tapBtn.classList.remove('on'); post({ type: 'state', state: e.data }); tick(); },
+      onError: function (e) { post({ type: 'error', code: e.data }); }
+    }
+  });
+};
+addEventListener('message', function (e) {
+  var m = e.data;
+  if (!m || !m.vexoYT || !ready) return;
+  if (m.cmd === 'load') { wantPlay = true; player.loadVideoById(m.id, m.t || 0); checkBlocked(); }
+  else if (m.cmd === 'cue') { wantPlay = false; player.cueVideoById(m.id, m.t || 0); }
+  else if (m.cmd === 'play') { wantPlay = true; player.playVideo(); checkBlocked(); }
+  else if (m.cmd === 'pause') { wantPlay = false; tapBtn.classList.remove('on'); player.pauseVideo(); }
+  else if (m.cmd === 'seek') player.seekTo(m.t || 0, true);
+  setTimeout(tick, 50);
+});
+setInterval(tick, 500);
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>`;
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'autoplay=*, encrypted-media=*, fullscreen=*, picture-in-picture=*',
+    },
+  });
 }
