@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, ImagePick, Logo } from '../components/Avatar';
+import { Aura, auraOf, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
 import { Button, confirmDialog, Field, Kbd, Modal, Switch, TextArea, toast, toastError } from '../components/ui';
 import { avatarFromFile, bannerFromFile, changePassword, changeUsername, deleteAccount, logout, updateProfile } from '../data/api';
 import { session, useMe } from '../data/session';
@@ -326,7 +327,11 @@ function ProfileTab() {
         </div>
         <div className="profile-preview">
           <span className="field-label">{t('us.preview')}</span>
-          <div className="profile" style={{ '--banner': preview.bannerColor } as CSSProperties}>
+          <div
+            className={['profile', (themeVars(me) || auraOf(me)) && 'has-theme', auraOf(me) && 'has-aura'].filter(Boolean).join(' ')}
+            style={{ '--banner': preview.bannerColor, ...themeVars(me), ...auraOf(me)?.style } as CSSProperties}
+          >
+            <Aura user={me} />
             <div className="profile-banner">{preview.banner ? <img src={preview.banner} alt="" /> : null}</div>
             <div className="profile-top">
               <span className="profile-avatar">
@@ -334,7 +339,9 @@ function ProfileTab() {
               </span>
             </div>
             <div className="profile-body">
-              <h3 className="profile-name">{preview.displayName || me.username}</h3>
+              <h3 className={['profile-name', nameFxOf(me)].filter(Boolean).join(' ')} style={nameColorOf(me) ? { color: nameColorOf(me) } : undefined}>
+                {preview.displayName || me.username}
+              </h3>
               <p className="profile-username">
                 {me.username}
                 {preview.pronouns ? <span className="profile-pronouns"> · {preview.pronouns}</span> : null}

@@ -3,7 +3,7 @@ import { useRef, type CSSProperties } from 'react';
 import { usePresence } from '../data/session';
 import type { Presence, UserProfile } from '../data/types';
 import { t } from '../lib/i18n';
-import { frameVars } from './Cosmetics';
+import { effectOf, frameVars } from './Cosmetics';
 
 const HUES = [18, 32, 152, 172, 196, 212, 262, 292, 330, 356];
 
@@ -49,10 +49,11 @@ export function Avatar({
   const img = src !== undefined ? src : user?.avatar;
   const dot = Math.max(8, Math.round(size * 0.3));
   const ring = size >= 28 && !noFrame ? frameVars(user) : undefined;
+  const fx = size >= 28 && !noFrame ? effectOf(user) : null;
   return (
     <span
-      className={['avatar', status && 'has-status', ring && 'has-frame', className].filter(Boolean).join(' ')}
-      style={{ '--size': `${size}px`, '--hue': hueFor(id), '--cut': `${dot / 2 + 2}px`, ...ring } as CSSProperties}
+      className={['avatar', status && 'has-status', ring && 'has-frame', fx?.className, className].filter(Boolean).join(' ')}
+      style={{ '--size': `${size}px`, '--hue': hueFor(id), '--cut': `${dot / 2 + 2}px`, ...ring, ...fx?.style } as CSSProperties}
     >
       <span className="avatar-img" aria-hidden={!!label || undefined}>
         {img ? <img src={img} alt="" draggable={false} /> : <span className="avatar-initials">{user ? initials(label) : ''}</span>}

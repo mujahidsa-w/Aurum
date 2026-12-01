@@ -1,7 +1,7 @@
 import { CalendarCheck, Check, Coins, Heart, Mail, Menu as MenuIcon, MessageSquare, ShoppingBag, SmilePlus, Target, UserPlus, Users, UserRound } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
-import { BadgeIcon, itemName } from '../components/Cosmetics';
+import { Aura, BadgeIcon, itemName } from '../components/Cosmetics';
 import { Button, confirmDialog, Spinner, toast, toastError } from '../components/ui';
 import {
   buyItem,
@@ -214,6 +214,8 @@ export function QuestsPage() {
 }
 
 const SECTIONS: { type: ItemType; title: Key }[] = [
+  { type: 'effect', title: 'eco.effects' },
+  { type: 'aura', title: 'eco.auras' },
   { type: 'frame', title: 'eco.frames' },
   { type: 'theme', title: 'eco.themes' },
   { type: 'name', title: 'eco.names' },
@@ -223,6 +225,24 @@ const SECTIONS: { type: ItemType; title: Key }[] = [
 function ItemPreview({ item }: { item: ShopItem }) {
   const me = useMe();
   if (!me) return null;
+  if (item.type === 'effect') {
+    const preview = { ...me, cosmetics: { ...me.cosmetics, effect: item.id } };
+    return (
+      <div className="item-preview is-fx">
+        <Avatar user={preview} size={64} />
+      </div>
+    );
+  }
+  if (item.type === 'aura') {
+    const preview = { ...me, cosmetics: { ...me.cosmetics, aura: item.id } };
+    return (
+      <div className="item-preview is-aura" style={{ '--pa': item.colors![0], '--pb': item.colors![1] } as CSSProperties}>
+        <Aura user={preview} />
+        <Avatar user={me} size={40} noFrame />
+        <span className="item-theme-name">{me.displayName}</span>
+      </div>
+    );
+  }
   if (item.type === 'frame') {
     const preview = { ...me, cosmetics: { ...me.cosmetics, frame: item.id } };
     return (
@@ -241,7 +261,7 @@ function ItemPreview({ item }: { item: ShopItem }) {
   if (item.type === 'name')
     return (
       <div className="item-preview">
-        <span className="item-name-sample" style={{ color: item.color }}>
+        <span className={['item-name-sample', item.fx ? `name-fx name-fx-${item.fx}` : ''].filter(Boolean).join(' ')} style={{ color: item.color }}>
           {me.displayName}
         </span>
       </div>

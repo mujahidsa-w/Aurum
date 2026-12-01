@@ -444,17 +444,22 @@ service cloud.firestore {
         'frame_ember': 600, 'frame_ocean': 600, 'frame_mint': 500, 'frame_rose': 500, 'frame_gold': 900,
         'theme_ember': 400, 'theme_sea': 400, 'theme_forest': 400, 'theme_sand': 400,
         'name_ember': 250, 'name_sky': 250, 'name_mint': 250, 'name_gold': 350, 'name_rose': 250,
-        'badge_night': 150, 'badge_gamer': 150, 'badge_star': 300, 'badge_early': 200
+        'badge_night': 150, 'badge_gamer': 150, 'badge_star': 300, 'badge_early': 200,
+        'effect_pulse': 700, 'effect_aurora': 900, 'effect_orbit': 1100, 'effect_flame': 1200, 'effect_stars': 1500,
+        'aura_snow': 900, 'aura_starfield': 1000, 'aura_waves': 1200, 'aura_embers': 1400,
+        'name_glow': 600, 'name_shimmer': 700, 'name_rainbow': 800
       };
     }
 
     function cosmeticsOwned(c) {
       let owned = get(/databases/$(database)/documents/wallets/$(me())).data.owned;
-      return c is map && c.keys().hasOnly(['frame', 'theme', 'name', 'badge'])
+      return c is map && c.keys().hasOnly(['frame', 'theme', 'name', 'badge', 'effect', 'aura'])
         && (c.get('frame', '') == '' || owned.hasAny([c.frame]))
         && (c.get('theme', '') == '' || owned.hasAny([c.theme]))
         && (c.get('name', '') == '' || owned.hasAny([c.name]))
-        && (c.get('badge', '') == '' || owned.hasAny([c.badge]));
+        && (c.get('badge', '') == '' || owned.hasAny([c.badge]))
+        && (c.get('effect', '') == '' || owned.hasAny([c.effect]))
+        && (c.get('aura', '') == '' || owned.hasAny([c.aura]));
     }
 
     function walletKeys() {

@@ -1,7 +1,7 @@
 import { Crown, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { Avatar } from '../components/Avatar';
-import { BadgeIcon, nameColorOf, themeVars } from '../components/Cosmetics';
+import { Aura, auraOf, BadgeIcon, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
 import { Button, closePopover, confirmDialog, copyText, Field, Modal, openMenu, openPopover, Tip, toast, toastError, type MenuItem } from '../components/ui';
 import { banMember, blockUser, kickMember, openDm, removeRelationship, requestFriend, sendMessage, setMemberRoles, unblockUser, acceptFriend } from '../data/api';
 import { displayNameIn, permsFor, roleColor, useMember, useRelationshipMap, useServer, useUser } from '../data/hooks';
@@ -67,9 +67,14 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
   const name = displayNameIn(user, member);
   const color = roleColor(server, member) ?? nameColorOf(user);
   const theme = themeVars(user);
+  const aura = auraOf(user);
 
   return (
-    <div className={['profile', full && 'is-full', theme && 'has-theme'].filter(Boolean).join(' ')} style={{ '--banner': user.bannerColor, ...theme } as CSSProperties}>
+    <div
+      className={['profile', full && 'is-full', (theme || aura) && 'has-theme', aura && 'has-aura'].filter(Boolean).join(' ')}
+      style={{ '--banner': user.bannerColor, ...theme, ...aura?.style } as CSSProperties}
+    >
+      <Aura user={user} />
       <div className="profile-banner">{user.banner ? <img src={user.banner} alt="" /> : null}</div>
       <div className="profile-top">
         <span className="profile-avatar">
@@ -107,7 +112,7 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
         </div>
       </div>
       <div className="profile-body">
-        <h3 className="profile-name" style={color ? { color } : undefined}>
+        <h3 className={['profile-name', nameFxOf(user)].filter(Boolean).join(' ')} style={color ? { color } : undefined}>
           {name}
           {server?.ownerId === userId ? <Crown size={16} className="owner-crown" aria-label={t('ss.owner')} /> : null}
           <BadgeIcon id={user.cosmetics?.badge} size={17} />

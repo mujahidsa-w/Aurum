@@ -1,7 +1,7 @@
 import { CornerUpLeft, Download, FileText, Forward, MoreHorizontal, Pencil, Pin, Reply, SmilePlus } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Avatar } from '../components/Avatar';
-import { BadgeIcon } from '../components/Cosmetics';
+import { BadgeIcon, nameFxOf } from '../components/Cosmetics';
 import { confirmDialog, Modal, openMenu, openPopover, closePopover, Tip, toastError, useAutoResize, isTouch, type MenuItem } from '../components/ui';
 import { deleteMessage, editMessage, loadFile, toggleReaction } from '../data/api';
 import type { Attachment, ChatTarget, Member, Message, ServerEmoji, Thread, UserProfile } from '../data/types';
@@ -377,7 +377,7 @@ function MessageImpl({
         ) : null}
         {grouped && !msg.replyTo ? null : (
           <header className="msg-head">
-            <button type="button" className="msg-author" style={color ? { color } : undefined} onClick={(e) => showProfile(msg.authorId, e)}>
+            <button type="button" className={['msg-author', nameFxOf(author)].filter(Boolean).join(' ')} style={color ? { color } : undefined} onClick={(e) => showProfile(msg.authorId, e)}>
               {name}
             </button>
             <BadgeIcon id={author?.cosmetics?.badge} />

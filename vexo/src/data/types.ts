@@ -15,7 +15,7 @@ export interface UserProfile {
   lastActive: number;
   afk: boolean;
   createdAt: number;
-  cosmetics: { frame: string; theme: string; name: string; badge: string };
+  cosmetics: { frame: string; theme: string; name: string; badge: string; effect: string; aura: string };
 }
 
 export type Perm = 'admin' | 'manageServer' | 'manageChannels' | 'manageRoles' | 'kick' | 'ban' | 'manageMessages';

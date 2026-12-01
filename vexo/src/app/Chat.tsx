@@ -35,7 +35,7 @@ import { plainText, type MdContext } from '../lib/markdown';
 import { prefs, setPref } from '../lib/prefs';
 import { navigate } from '../lib/router';
 import { formatDay, formatStamp, isSameDay } from '../lib/time';
-import { nameColorOf } from '../components/Cosmetics';
+import { nameColorOf, nameFxOf } from '../components/Cosmetics';
 import { Composer, type ComposerHandle } from './Composer';
 import { Lightbox, MessageItem, type MsgEnv } from './Message';
 import { memberMenu, ProfileCard, showProfilePopover } from './Profile';
@@ -970,7 +970,7 @@ function MemberRow({ p, server, myMember, dim, owner }: { p: Person; server: Ser
       >
         <Avatar user={p.user} size={32} status fallbackId={p.uid} />
         <span className="member-text">
-          <span className="member-name" style={color ? ({ color } as CSSProperties) : undefined}>
+          <span className={['member-name', nameFxOf(p.user)].filter(Boolean).join(' ')} style={color ? ({ color } as CSSProperties) : undefined}>
             {p.name}
             {owner ? <Crown size={13} className="owner-crown" aria-label={t('ss.owner')} /> : null}
           </span>

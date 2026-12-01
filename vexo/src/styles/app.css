@@ -4800,3 +4800,298 @@ html.is-native .user-panel {
     animation: none;
   }
 }
+
+/* ---------- Effects from the shop ---------- */
+/* Avatar effects: an animated layer around the picture. */
+.avatar.has-fx {
+  isolation: isolate;
+}
+.avatar.has-fx::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.avatar.fx-pulse::after {
+  inset: calc(var(--size) * -0.07);
+  box-shadow: 0 0 0 2px var(--xa);
+  animation: fx-pulse 1.8s var(--ease) infinite;
+}
+@keyframes fx-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--xa) 65%, transparent), 0 0 0 2px var(--xa);
+  }
+  100% {
+    box-shadow: 0 0 0 calc(var(--size) * 0.2) transparent, 0 0 0 2px var(--xb);
+  }
+}
+.avatar.fx-aurora::after {
+  inset: calc(var(--size) * -0.11);
+  background: conic-gradient(from 0deg, var(--xa), var(--xb), #4ade9a, var(--xa));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.08))), #000 calc(100% - max(3px, calc(var(--size) * 0.08)) + 0.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.08))), #000 calc(100% - max(3px, calc(var(--size) * 0.08)) + 0.5px));
+  animation: fx-spin 3.2s linear infinite;
+}
+.avatar.fx-orbit::after {
+  inset: calc(var(--size) * -0.16);
+  border: 1px solid color-mix(in srgb, var(--xa) 35%, transparent);
+  background:
+    radial-gradient(circle at 50% 0, var(--xa) 0 calc(var(--size) * 0.065), transparent calc(var(--size) * 0.07)),
+    radial-gradient(circle at 50% 100%, var(--xb) 0 calc(var(--size) * 0.045), transparent calc(var(--size) * 0.05));
+  animation: fx-spin 2.8s linear infinite;
+}
+.avatar.fx-flame::after {
+  inset: calc(var(--size) * -0.1);
+  z-index: -1;
+  background: conic-gradient(from 180deg, var(--xa), var(--xb), #ff9b3d, var(--xa), var(--xb), var(--xa));
+  filter: blur(calc(var(--size) * 0.07));
+  animation: fx-spin 5s linear infinite, fx-flicker 0.9s ease-in-out infinite alternate;
+}
+@keyframes fx-flicker {
+  from {
+    opacity: 0.6;
+    scale: 0.97;
+  }
+  to {
+    opacity: 1;
+    scale: 1.05;
+  }
+}
+.avatar.fx-stars::after {
+  inset: calc(var(--size) * -0.2);
+  background:
+    radial-gradient(circle at 14% 24%, var(--xa) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 86% 18%, var(--xb) 0 2.2px, transparent 2.8px),
+    radial-gradient(circle at 82% 84%, var(--xa) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 18% 82%, var(--xb) 0 1.3px, transparent 1.9px),
+    radial-gradient(circle at 50% 2%, var(--xa) 0 1.8px, transparent 2.4px),
+    radial-gradient(circle at 2% 55%, var(--xb) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 98% 50%, var(--xa) 0 1.5px, transparent 2px);
+  animation: fx-spin 16s linear infinite, fx-twinkle 2.2s ease-in-out infinite;
+}
+@keyframes fx-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes fx-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* In the message list the effect waits for a hover, so a busy chat stays calm. */
+.msg .avatar.has-fx::after {
+  animation-play-state: paused;
+}
+.msg:hover .avatar.has-fx::after {
+  animation-play-state: running;
+}
+
+/* Profile backgrounds: an animated layer behind the profile card. */
+.profile {
+  position: relative;
+  isolation: isolate;
+}
+.profile-banner,
+.profile-top,
+.profile-body {
+  position: relative;
+  z-index: 1;
+}
+.profile.has-aura .profile-banner {
+  background: transparent;
+}
+.profile-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--pa), var(--pb));
+}
+.profile-aura i {
+  position: absolute;
+  inset: 0;
+}
+.aura-starfield i:nth-child(1) {
+  background-image:
+    radial-gradient(1.2px 1.2px at 20px 30px, #fff, transparent),
+    radial-gradient(1px 1px at 80px 70px, #cfd8ff, transparent),
+    radial-gradient(1.4px 1.4px at 50px 110px, #fff, transparent),
+    radial-gradient(1px 1px at 110px 20px, #ffe9a8, transparent);
+  background-size: 130px 130px;
+  animation: aura-twinkle 3s ease-in-out infinite;
+}
+.aura-starfield i:nth-child(2) {
+  background-image:
+    radial-gradient(1.6px 1.6px at 40px 60px, #fff, transparent),
+    radial-gradient(1px 1px at 150px 120px, #bcaaff, transparent),
+    radial-gradient(1.2px 1.2px at 100px 170px, #fff, transparent);
+  background-size: 200px 200px;
+  animation: aura-twinkle 4.4s ease-in-out infinite reverse, aura-drift 60s linear infinite;
+}
+.aura-snow i:nth-child(1) {
+  background-image:
+    radial-gradient(2.4px 2.4px at 20px 20px, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.8px 1.8px at 80px 60px, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(2px 2px at 50px 100px, rgba(255, 255, 255, 0.85), transparent);
+  background-size: 120px 120px;
+  animation: aura-fall 9s linear infinite;
+}
+.aura-snow i:nth-child(2) {
+  background-image:
+    radial-gradient(1.4px 1.4px at 30px 40px, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.2px 1.2px at 120px 150px, rgba(255, 255, 255, 0.5), transparent);
+  background-size: 180px 180px;
+  animation: aura-fall-slow 16s linear infinite;
+}
+.aura-embers i:nth-child(1) {
+  background-image:
+    radial-gradient(2px 2px at 30px 100px, #ffb347, transparent),
+    radial-gradient(1.6px 1.6px at 90px 40px, #ff7a45, transparent),
+    radial-gradient(2.2px 2.2px at 60px 70px, #ffd36e, transparent);
+  background-size: 120px 120px;
+  animation: aura-rise 6s linear infinite, aura-twinkle 1.4s ease-in-out infinite;
+}
+.aura-embers i:nth-child(2) {
+  background-image:
+    radial-gradient(1.4px 1.4px at 50px 150px, #ff9b3d, transparent),
+    radial-gradient(1.2px 1.2px at 140px 60px, #ffd36e, transparent);
+  background-size: 180px 180px;
+  animation: aura-rise-slow 10s linear infinite;
+}
+.aura-waves i {
+  inset: -30% -40%;
+  background:
+    radial-gradient(40% 30% at 30% 40%, rgba(92, 200, 255, 0.35), transparent 70%),
+    radial-gradient(35% 28% at 70% 60%, rgba(74, 222, 154, 0.28), transparent 70%);
+  filter: blur(14px);
+  animation: aura-wave 9s ease-in-out infinite alternate;
+}
+.aura-waves i:nth-child(2) {
+  background: radial-gradient(45% 30% at 60% 30%, rgba(155, 123, 255, 0.3), transparent 70%);
+  animation-duration: 13s;
+  animation-direction: alternate-reverse;
+}
+@keyframes aura-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes aura-drift {
+  to {
+    background-position: 200px 0;
+  }
+}
+@keyframes aura-fall {
+  to {
+    background-position: 0 120px, 0 120px, 0 120px;
+  }
+}
+@keyframes aura-fall-slow {
+  to {
+    background-position: 0 180px, 0 180px;
+  }
+}
+@keyframes aura-rise {
+  to {
+    background-position: 0 -120px, 0 -120px, 0 -120px;
+  }
+}
+@keyframes aura-rise-slow {
+  to {
+    background-position: 0 -180px, 0 -180px;
+  }
+}
+@keyframes aura-wave {
+  from {
+    transform: translate3d(-6%, 0, 0) rotate(-4deg);
+  }
+  to {
+    transform: translate3d(6%, 4%, 0) rotate(4deg);
+  }
+}
+
+/* Animated names */
+.name-fx-rainbow {
+  background: linear-gradient(90deg, #ff7aa8, #ffd36e, #4ade9a, #5cc8ff, #9b7bff, #ff7aa8);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: name-flow 4s linear infinite;
+}
+.name-fx-shimmer {
+  background: linear-gradient(100deg, currentColor 42%, #ffffff 50%, currentColor 58%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: name-shine 3.2s linear infinite;
+}
+.name-fx-glow {
+  animation: name-glow 2.4s ease-in-out infinite;
+}
+@keyframes name-flow {
+  to {
+    background-position: 200% 0;
+  }
+}
+@keyframes name-shine {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -130% 0;
+  }
+}
+@keyframes name-glow {
+  0%,
+  100% {
+    text-shadow: 0 0 0 transparent;
+  }
+  50% {
+    text-shadow: 0 0 10px color-mix(in srgb, currentColor 75%, transparent);
+  }
+}
+/* Badges inside a gradient name keep their own colour. */
+.name-fx .badge-icon,
+.name-fx .owner-crown {
+  -webkit-text-fill-color: initial;
+}
+
+/* Shop previews */
+.item-preview.is-aura {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(180deg, var(--pa), var(--pb));
+}
+.item-preview.is-aura > :not(.profile-aura) {
+  position: relative;
+  z-index: 1;
+}
+.item-preview.is-fx {
+  padding-block: 18px;
+}
+
+:root[data-motion='reduced'] .avatar.has-fx::after,
+:root[data-motion='reduced'] .profile-aura i,
+:root[data-motion='reduced'] .name-fx {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar.has-fx::after,
+  .profile-aura i,
+  .name-fx {
+    animation: none;
+  }
+}

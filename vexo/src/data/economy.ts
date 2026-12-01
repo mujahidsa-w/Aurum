@@ -14,7 +14,9 @@ import { myUid } from './session';
 
 // Prices and rewards here must match firestore.rules (functions prices, wCheckin, wQuest, wOnce).
 
-export type ItemType = 'frame' | 'theme' | 'name' | 'badge';
+export type ItemType = 'frame' | 'theme' | 'name' | 'badge' | 'effect' | 'aura';
+/** Animated effects: avatar effects, profile auras and name styles. */
+export type Fx = 'aurora' | 'pulse' | 'orbit' | 'flame' | 'stars' | 'starfield' | 'snow' | 'waves' | 'embers' | 'rainbow' | 'glow' | 'shimmer';
 export interface ShopItem {
   id: string;
   type: ItemType;
@@ -24,6 +26,7 @@ export interface ShopItem {
   colors?: [string, string];
   color?: string;
   icon?: 'moon' | 'gamepad' | 'star' | 'sparkles';
+  fx?: Fx;
 }
 
 export const ITEMS: ShopItem[] = [
@@ -45,6 +48,21 @@ export const ITEMS: ShopItem[] = [
   { id: 'badge_gamer', type: 'badge', price: 150, en: 'Gamer', ar: 'لاعب', icon: 'gamepad' },
   { id: 'badge_early', type: 'badge', price: 200, en: 'Early member', ar: 'عضو مبكر', icon: 'sparkles' },
   { id: 'badge_star', type: 'badge', price: 300, en: 'Star', ar: 'نجم', icon: 'star' },
+  // Animated avatar effects
+  { id: 'effect_pulse', type: 'effect', price: 700, en: 'Pulse', ar: 'نبض', fx: 'pulse', colors: ['#ff7a45', '#ffb08a'] },
+  { id: 'effect_aurora', type: 'effect', price: 900, en: 'Aurora', ar: 'شفق', fx: 'aurora', colors: ['#5cc8ff', '#9b7bff'] },
+  { id: 'effect_orbit', type: 'effect', price: 1100, en: 'Orbit', ar: 'مدار', fx: 'orbit', colors: ['#4ade9a', '#5cc8ff'] },
+  { id: 'effect_flame', type: 'effect', price: 1200, en: 'Flame', ar: 'لهب', fx: 'flame', colors: ['#ff5a1f', '#ffd36e'] },
+  { id: 'effect_stars', type: 'effect', price: 1500, en: 'Stardust', ar: 'غبار النجوم', fx: 'stars', colors: ['#ffe9a8', '#ffffff'] },
+  // Animated profile backgrounds
+  { id: 'aura_snow', type: 'aura', price: 900, en: 'Snowfall', ar: 'ثلج', fx: 'snow', colors: ['#1b2a3d', '#0d141d'] },
+  { id: 'aura_starfield', type: 'aura', price: 1000, en: 'Starfield', ar: 'سماء النجوم', fx: 'starfield', colors: ['#1a1540', '#07060f'] },
+  { id: 'aura_waves', type: 'aura', price: 1200, en: 'Waves', ar: 'أمواج', fx: 'waves', colors: ['#0f3443', '#081016'] },
+  { id: 'aura_embers', type: 'aura', price: 1400, en: 'Embers', ar: 'جمر متطاير', fx: 'embers', colors: ['#3a1408', '#120806'] },
+  // Animated names
+  { id: 'name_glow', type: 'name', price: 600, en: 'Glowing name', ar: 'اسم متوهّج', color: '#ffd36e', fx: 'glow' },
+  { id: 'name_shimmer', type: 'name', price: 700, en: 'Shimmering name', ar: 'اسم لامع', color: '#e6ebf0', fx: 'shimmer' },
+  { id: 'name_rainbow', type: 'name', price: 800, en: 'Rainbow name', ar: 'اسم بألوان الطيف', color: '#ff7aa8', fx: 'rainbow' },
 ];
 export const itemById = (id: string | null | undefined) => (id ? ITEMS.find((i) => i.id === id) : undefined);
 
@@ -207,8 +225,10 @@ export interface Cosmetics {
   theme: string;
   name: string;
   badge: string;
+  effect: string;
+  aura: string;
 }
-export const NO_COSMETICS: Cosmetics = { frame: '', theme: '', name: '', badge: '' };
+export const NO_COSMETICS: Cosmetics = { frame: '', theme: '', name: '', badge: '', effect: '', aura: '' };
 
 export async function equip(current: Cosmetics, type: ItemType, id: string) {
   await updateDoc(doc(db, 'users', myUid()), { cosmetics: { ...NO_COSMETICS, ...current, [type]: id } });

@@ -24,6 +24,8 @@ export function toUser(id: string, d: DocumentData): UserProfile {
       theme: s(d.cosmetics?.theme),
       name: s(d.cosmetics?.name),
       badge: s(d.cosmetics?.badge),
+      effect: s(d.cosmetics?.effect),
+      aura: s(d.cosmetics?.aura),
     },
   };
 }

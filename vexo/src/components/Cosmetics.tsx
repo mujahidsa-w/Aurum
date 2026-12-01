@@ -25,6 +25,38 @@ export function themeVars(u: UserProfile | null | undefined): CSSProperties | un
   return th?.colors ? ({ '--pa': th.colors[0], '--pb': th.colors[1] } as CSSProperties) : undefined;
 }
 
+/** An animated avatar effect a user bought: its class and colours. */
+export function effectOf(u: UserProfile | null | undefined): { className: string; style: CSSProperties } | null {
+  const it = itemById(u?.cosmetics?.effect);
+  if (!it?.fx || !it.colors) return null;
+  return { className: `has-fx fx-${it.fx}`, style: { '--xa': it.colors[0], '--xb': it.colors[1] } as CSSProperties };
+}
+
+/** An animated profile background a user bought. */
+export function auraOf(u: UserProfile | null | undefined): { className: string; style: CSSProperties } | null {
+  const it = itemById(u?.cosmetics?.aura);
+  if (!it?.fx || !it.colors) return null;
+  return { className: `aura-${it.fx}`, style: { '--pa': it.colors[0], '--pb': it.colors[1] } as CSSProperties };
+}
+
+/** The class for an animated name a user bought ('' if none). */
+export function nameFxOf(u: UserProfile | null | undefined) {
+  const it = itemById(u?.cosmetics?.name);
+  return it?.fx ? `name-fx name-fx-${it.fx}` : '';
+}
+
+/** The animated layer behind a profile card. */
+export function Aura({ user }: { user: UserProfile | null | undefined }) {
+  const a = auraOf(user);
+  if (!a) return null;
+  return (
+    <span className={`profile-aura ${a.className}`} style={a.style} aria-hidden>
+      <i />
+      <i />
+    </span>
+  );
+}
+
 export function itemName(id: string) {
   const it = itemById(id);
   if (!it) return '';
