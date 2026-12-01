@@ -6237,9 +6237,6 @@ html.is-native .user-panel {
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
-:root[dir='rtl'] .moment-bar {
-  transform: scaleX(-1);
-}
 @keyframes moment-progress {
   from {
     width: 0;

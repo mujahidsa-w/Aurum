@@ -136,7 +136,7 @@ service cloud.firestore {
     // Level and streak on a profile can only follow the wallet (they are copied from it).
     function myWallet() { return get(/databases/$(database)/documents/wallets/$(me())).data; }
     function statsOk(d, before) {
-      return (d.get('xp', 0) == before.get('xp', 0) || d.xp <= myWallet().get('earned', 0))
+      return (d.get('xp', 0) == before.get('xp', 0) || d.xp <= myWallet().get('earned', myWallet().coins))
         && ((d.get('streak', 0) == before.get('streak', 0) && d.get('streakDay', 0) == before.get('streakDay', 0))
             || (d.get('streak', 0) <= myWallet().streak && d.get('streakDay', 0) <= myWallet().daily));
     }
