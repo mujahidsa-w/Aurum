@@ -1,10 +1,11 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useRef } from 'react';
 import { deleteReminder } from '../data/api';
-import { useDms, useInbox, useReminders } from '../data/hooks';
+import { useDms, useInbox, useMutedSpaces, useReminders } from '../data/hooks';
 import { toast } from '../components/ui';
 import { myUid, session } from '../data/session';
 import { db } from '../firebase';
+import { activeFocus } from '../lib/focus';
 import { t } from '../lib/i18n';
 import { isAppActive, isNative, nativeNotify } from '../lib/native';
 import { prefs } from '../lib/prefs';
@@ -77,10 +78,20 @@ function notify(title: string, body: string, url: string) {
 }
 
 /** Notifications for new mentions and direct messages. */
+/** A focus mode that is on right now silences spaces, and DMs unless it lets them through. */
+function focusBlocks(kind: 'space' | 'dm') {
+  const me = session.get().profile;
+  const f = me ? activeFocus(me.focus, me.tz) : null;
+  return !!f && (kind === 'space' || !f.dms);
+}
+
 export function Notifier() {
   const inbox = useInbox();
   const dms = useDms();
   const reminders = useReminders();
+  const muted = useMutedSpaces();
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
 
   // Reminders: in the apps the phone delivers them at the set time; on the web they fire here.
   useEffect(() => {
@@ -113,7 +124,7 @@ export function Notifier() {
       if (seenInbox.current.has(i.id)) continue;
       seenInbox.current.add(i.id);
       const url = `/channels/${i.serverId}/${i.channelId}${i.threadId ? `/t/${i.threadId}` : ''}`;
-      if (viewing(url)) continue;
+      if (viewing(url) || (i.serverId && mutedRef.current.has(i.serverId)) || focusBlocks('space')) continue;
       nameOf(i.authorId).then((who) => notify(who, i.snippet || t('nav.inbox'), url));
     }
   }, [inbox]);
@@ -130,7 +141,7 @@ export function Notifier() {
       seenDm.current.set(d.id, d.lastMessageAt);
       if (d.lastMessageAt > prev + 50 && d.lastMessageBy && d.lastMessageBy !== me && prev !== 0) {
         const url = `/channels/@me/${d.id}`;
-        if (viewing(url)) continue;
+        if (viewing(url) || focusBlocks('dm')) continue;
         const text = d.lastSnippet || t('nav.newDm');
         nameOf(d.lastMessageBy).then((who) => notify(d.type === 'group' ? d.name || who : who, d.type === 'group' ? `${who}: ${text}` : text, url));
       }

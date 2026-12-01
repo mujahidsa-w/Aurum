@@ -12,6 +12,7 @@ import { isNative, notificationPermission, platform, requestNotificationPermissi
 import { disablePush, enablePush, PUSH_URL, usePush } from '../lib/push';
 import { navigate } from '../lib/router';
 import { closeOverlay } from './state';
+import { FocusTab } from './Focus';
 
 export function SettingsFrame({
   nav,
@@ -106,6 +107,7 @@ export function UserSettings({ tab }: { tab?: string }) {
     { id: 'appearance', label: t('us.appearance'), group: 'Vexo' },
     { id: 'language', label: t('us.language'), group: 'Vexo' },
     { id: 'notifications', label: t('us.notifications'), group: 'Vexo' },
+    { id: 'focus', label: t('focus.title'), group: 'Vexo' },
     { id: 'keybinds', label: t('us.keybinds'), group: 'Vexo' },
     { id: 'about', label: t('us.about'), group: 'Vexo' },
     {
@@ -128,6 +130,7 @@ export function UserSettings({ tab }: { tab?: string }) {
       {active === 'appearance' ? <AppearanceTab /> : null}
       {active === 'language' ? <LanguageTab /> : null}
       {active === 'notifications' ? <NotificationsTab /> : null}
+      {active === 'focus' ? <FocusTab /> : null}
       {active === 'keybinds' ? <KeybindsTab /> : null}
       {active === 'about' ? <AboutTab /> : null}
     </SettingsFrame>

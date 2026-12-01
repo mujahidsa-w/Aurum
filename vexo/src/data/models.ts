@@ -1,6 +1,7 @@
 import type { DocumentData } from 'firebase/firestore';
+import { cleanFocus } from '../lib/focus';
 import { toMillis } from '../lib/time';
-import type { Ban, Bookmark, Channel, DmChannel, InboxItem, Member, Message, Relationship, Reminder, Server, ServerEmoji, ServerEvent, Thread, UserProfile } from './types';
+import type { Scheduled, Ban, Bookmark, Channel, DmChannel, InboxItem, Member, Message, Relationship, Reminder, Server, ServerEmoji, ServerEvent, Thread, UserProfile } from './types';
 
 const s = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 
@@ -27,6 +28,8 @@ export function toUser(id: string, d: DocumentData): UserProfile {
       effect: s(d.cosmetics?.effect),
       aura: s(d.cosmetics?.aura),
     },
+    focus: cleanFocus(d.focus),
+    tz: s(d.tz),
   };
 }
 
@@ -128,9 +131,11 @@ export function toMessage(id: string, d: DocumentData): Message {
     mentions: Array.isArray(d.mentions) ? d.mentions : [],
     mentionsEveryone: !!d.mentionsEveryone,
     pinned: !!d.pinned,
-    kind: d.kind === 'join' ? 'join' : 'default',
+    kind: d.kind === 'join' || d.kind === 'ttl' ? d.kind : 'default',
+    ttl: typeof d.ttl === 'number' && d.ttl > 0 ? d.ttl : 0,
     forwarded: d.forwarded && typeof d.forwarded === 'object' ? { authorId: s(d.forwarded.authorId), from: s(d.forwarded.from) } : null,
     sticker: typeof d.sticker === 'string' ? d.sticker : null,
+    scheduled: d.scheduled === true,
     gif: d.gif && typeof d.gif.url === 'string' ? { url: d.gif.url, w: Number(d.gif.w) || 300, h: Number(d.gif.h) || 200 } : null,
     poll:
       d.poll && typeof d.poll.q === 'string' && Array.isArray(d.poll.options)
@@ -162,6 +167,20 @@ export function toBookmark(id: string, d: DocumentData): Bookmark {
   };
 }
 
+export function toScheduled(id: string, d: DocumentData): Scheduled {
+  const t = d.target && typeof d.target === 'object' ? d.target : {};
+  const kind = t.kind === 'dm' || t.kind === 'thread' ? t.kind : 'channel';
+  return {
+    id,
+    basePath: s(d.basePath),
+    target: { kind, serverId: typeof t.serverId === 'string' ? t.serverId : null, channelId: s(t.channelId), basePath: s(d.basePath), ...(typeof t.parentId === 'string' ? { parentId: t.parentId } : {}) },
+    content: s(d.content),
+    mentions: Array.isArray(d.mentions) ? d.mentions.filter((x: unknown): x is string => typeof x === 'string') : [],
+    snippet: s(d.snippet),
+    sendAt: toMillis(d.sendAt),
+  };
+}
+
 export function toReminder(id: string, d: DocumentData): Reminder {
   return { id, due: typeof d.due === 'number' ? d.due : 0, url: s(d.url), snippet: s(d.snippet), nativeId: typeof d.nativeId === 'number' ? d.nativeId : 0 };
 }
@@ -179,6 +198,7 @@ export function toDm(id: string, d: DocumentData): DmChannel {
     lastMessageBy: s(d.lastMessageBy),
     lastSnippet: s(d.lastSnippet),
     call: d.call && typeof d.call.by === 'string' ? { by: d.call.by, at: toMillis(d.call.at) || Date.now(), video: d.call.video === true } : null,
+    ttl: typeof d.ttl === 'number' && d.ttl > 0 ? d.ttl : 0,
   };
 }
 

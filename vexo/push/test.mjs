@@ -196,5 +196,58 @@ assert.equal((await worker.default.fetch(new Request(`https://push.test/preview?
 page.close();
 ok('link previews: title, description, picture and colour; bad links refused');
 
+// focus modes and muted spaces
+{
+  const allDay = { tz: 'Asia/Amman', focus: [{ name: 'Sleep', from: 0, to: 1439, days: [0, 1, 2, 3, 4, 5, 6], dms: true }] };
+  assert.equal(worker.wants(allDay, {}, { sid: 'S1' }), false, 'focus silences spaces');
+  assert.equal(worker.wants(allDay, {}, { dm: true }), true, 'focus lets DMs through');
+  assert.equal(worker.wants({ ...allDay, focus: [{ ...allDay.focus[0], dms: false }] }, {}, { dm: true }), false);
+  assert.equal(worker.wants({ ...allDay, focus: [{ ...allDay.focus[0], on: false }] }, {}, { sid: 'S1' }), true, 'switched off');
+  assert.equal(worker.wants({}, { muted: ['S1'] }, { sid: 'S1' }), false, 'muted space');
+  assert.equal(worker.wants({}, { muted: ['S1'] }, { sid: 'S2' }), true);
+  // 23:00 → 07:00 overnight, Mondays only, checked at a known moment (Tuesday 02:00 UTC)
+  const night = { tz: 'UTC', focus: [{ from: 23 * 60, to: 7 * 60, days: [1], dms: false }] };
+  assert.ok(worker.activeFocus(night, Date.parse('2026-12-01T02:00:00Z')), 'started Monday night');
+  assert.equal(worker.activeFocus(night, Date.parse('2026-12-02T02:00:00Z')), null, 'not Tuesday night');
+  ok('focus modes and muted spaces decide who gets a push');
+}
+await put(`userSettings/${B.uid}`, { muted: ['S1'] });
+await put('servers/S1/channels/c1/messages/m5', { authorId: A.uid, content: `ping <@${B.uid}>`, mentions: [B.uid], createdAt: new Date(), kind: 'default', replyTo: null });
+await put(`users/${B.uid}/inbox/m5`, { authorId: A.uid, snippet: 'ping @Bea' });
+sent.length = 0;
+r = await call(A.token, 'servers/S1/channels/c1/messages/m5');
+assert.equal(r.body.sent, 0, JSON.stringify(r.body));
+await put(`userSettings/${B.uid}`, { muted: [] });
+ok('a muted space sends no push');
+
+// send later
+{
+  const past = new Date(Date.now() - 1000);
+  await put(`dms/${dm}`, { members: [A.uid, B.uid], type: 'dm', ttl: 3600 });
+  await put('scheduled/s1', { authorId: A.uid, basePath: `dms/${dm}`, content: 'happy birthday!', snippet: 'happy birthday!', mentions: [], sendAt: past });
+  await put('scheduled/s2', { authorId: C.uid, basePath: `dms/${dm}`, content: 'not my chat', mentions: [], sendAt: past });
+  await put('servers/S1/members/' + A.uid, { uid: A.uid, roles: [] });
+  await put('scheduled/s3', { authorId: A.uid, basePath: 'servers/S1/channels/c1', content: `later <@${B.uid}>`, snippet: 'later @Bea', mentions: [B.uid], sendAt: past });
+  await put('scheduled/s4', { authorId: A.uid, basePath: 'servers/S1/channels/c1', content: 'not yet', mentions: [], sendAt: new Date(Date.now() + 3600000) });
+  sent.length = 0;
+  const res = await worker.sendDue(env);
+  assert.deepEqual(res, { sent: 2, dropped: 1, skipped: 0 }, JSON.stringify(res));
+  assert.equal(await get('scheduled/s1'), null);
+  assert.equal(await get('scheduled/s2'), null, 'a message for a chat the author is not in is dropped');
+  assert.ok(await get('scheduled/s4'), 'later ones wait');
+  const listMsgs = async (p) => ((await (await fetch(`${FS}/${p}/messages?pageSize=300`, { headers: { Authorization: 'Bearer owner' } })).json()).documents || []).map((d) => worker.fieldsOf(d.fields));
+  const dmMsg = (await listMsgs(`dms/${dm}`)).find((m) => m.content === 'happy birthday!');
+  assert.ok(dmMsg && dmMsg.scheduled === true && dmMsg.authorId === A.uid && dmMsg.ttl === 3600 && dmMsg.createdAt > 0, JSON.stringify(dmMsg));
+  assert.ok(!(await listMsgs(`dms/${dm}`)).some((m) => m.content === 'not my chat'));
+  const chMsg = (await listMsgs('servers/S1/channels/c1')).find((m) => m.content.startsWith('later'));
+  assert.deepEqual(chMsg.mentions, [B.uid]);
+  const inbox = ((await (await fetch(`${FS}/users/${B.uid}/inbox?pageSize=100`, { headers: { Authorization: 'Bearer owner' } })).json()).documents || []).map((d) => worker.fieldsOf(d.fields));
+  assert.ok(inbox.some((i) => i.snippet === 'later @Bea' && i.channelId === 'c1'), 'mention reaches the inbox');
+  assert.ok(sent.some((m) => m.token === 'tokB-android' && /happy birthday/.test(m.notification.body)), 'Bea gets the DM push');
+  assert.ok(sent.some((m) => m.token === 'tokB-android' && m.notification.title === 'Ali (#general, Club)'), 'and the mention push');
+  assert.deepEqual(await worker.sendDue(env), { sent: 0, dropped: 0, skipped: 0 }, 'nothing twice');
+  ok('send later: due messages go out once, as their author, with pushes; others wait or are dropped');
+}
+
 fcm.close();
 console.log(`\n${pass} checks passed`);

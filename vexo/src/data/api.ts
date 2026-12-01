@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth';
 import {
   FieldPath,
+  addDoc,
   arrayRemove,
   arrayUnion,
   collection,
@@ -24,6 +25,7 @@ import {
   increment,
   limit,
   query,
+  runTransaction,
   serverTimestamp,
   Timestamp,
   setDoc,
@@ -34,12 +36,13 @@ import {
 import { auth, db } from '../firebase';
 import { dmIdFor, normalizeUsername, randomId, USERNAME_RE } from '../lib/ids';
 import { compressImage, readAsDataUrl } from '../lib/image';
+import { myTimeZone, type FocusMode } from '../lib/focus';
 import { forgetDevice, notifyPush } from '../lib/push';
 import { addReactionCount, recordMessage } from './economy';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
 import { myUid, profileGate, session } from './session';
-import { targetUrl, type Attachment, type Category, type ChannelType, type ChatTarget, type Gif, type Perm, type PollOption, type ReplyRef, type Role, type Server, type Status, type UserProfile } from './types';
+import { targetUrl, type Scheduled, type Attachment, type Category, type ChannelType, type ChatTarget, type Gif, type Perm, type PollOption, type ReplyRef, type Role, type Server, type Status, type UserProfile } from './types';
 
 const BANNER_COLORS = ['#3b4a5a', '#4a3b5a', '#5a3b44', '#3b5a4e', '#5a4c3b', '#2f4f6b', '#6b3f2f'];
 
@@ -130,6 +133,16 @@ export async function createProfile(uid: string, displayName: string, username: 
 
 export async function updateProfile(patch: Partial<Pick<UserProfile, 'displayName' | 'avatar' | 'banner' | 'bannerColor' | 'about' | 'pronouns' | 'customStatus'>>) {
   await updateDoc(doc(db, 'users', myUid()), patch);
+}
+
+/** Focus modes are public (your profile says when you are in one), in your time zone. */
+export async function saveFocus(focus: FocusMode[]) {
+  await updateDoc(doc(db, 'users', myUid()), { focus: focus.slice(0, 4), tz: myTimeZone() });
+}
+
+/** Muted spaces: no notifications from them, here or on your phone. */
+export async function setSpaceMuted(sid: string, muted: boolean) {
+  await setDoc(doc(db, 'userSettings', myUid()), { muted: muted ? arrayUnion(sid) : arrayRemove(sid) }, { merge: true });
 }
 
 export async function setStatus(status: Status) {
@@ -489,6 +502,8 @@ export interface OutgoingMessage {
   gif?: Gif;
   poll?: { q: string; options: PollOption[]; multi: boolean; hours: number };
   forwarded?: { authorId: string; from: string } | null;
+  /** Written earlier with "Send later". */
+  scheduled?: boolean;
 }
 
 /** Stickers, GIFs and polls travel as extra fields on the message. */
@@ -526,6 +541,8 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     pinned: false,
     kind: m.kind ?? 'default',
     ...(m.forwarded ? { forwarded: m.forwarded } : {}),
+    ...(target.kind === 'dm' && target.ttl ? { ttl: target.ttl } : {}),
+    ...(m.scheduled ? { scheduled: true } : {}),
     ...extras(m),
   });
   const parent =
@@ -573,6 +590,7 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
       mentionsEveryone: !!m.mentionsEveryone,
       pinned: false,
       kind: m.kind ?? 'default',
+      ...(target.kind === 'dm' && target.ttl ? { ttl: target.ttl } : {}),
       ...extras(m),
     });
     retry.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
@@ -584,6 +602,77 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
   clearTyping(target);
   if ((m.kind ?? 'default') === 'default') recordMessage(ref);
   return ref.id;
+}
+
+// ---------- send later ----------
+export async function scheduleMessage(target: ChatTarget, m: { content: string; mentions: string[]; mentionsEveryone: boolean; snippet: string }, sendAt: number) {
+  await addDoc(collection(db, 'scheduled'), {
+    authorId: myUid(),
+    basePath: target.basePath,
+    target: { kind: target.kind, serverId: target.serverId, channelId: target.channelId, ...(target.parentId ? { parentId: target.parentId } : {}) },
+    content: m.content.slice(0, 4000),
+    mentions: m.mentions.slice(0, 50),
+    mentionsEveryone: m.mentionsEveryone,
+    snippet: m.snippet.slice(0, 200),
+    sendAt: Timestamp.fromMillis(sendAt),
+    createdAt: serverTimestamp(),
+  });
+}
+export const cancelScheduled = (id: string) => deleteDoc(doc(db, 'scheduled', id));
+
+/**
+ * Send a scheduled message now. Whoever deletes the entry first sends it, so this app
+ * and the push sender (which sends while Vexo is closed) never both do.
+ */
+export async function sendScheduled(s: Scheduled) {
+  const ref = doc(db, 'scheduled', s.id);
+  const claimed = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return false;
+    tx.delete(ref);
+    return true;
+  });
+  if (!claimed) return false;
+  let target: ChatTarget = s.target;
+  if (target.kind === 'dm') {
+    const dm = await getDoc(doc(db, 'dms', target.channelId));
+    const ttl = dm.data()?.ttl;
+    target = { ...target, ttl: typeof ttl === 'number' ? ttl : 0 };
+  }
+  await sendMessage(target, { content: s.content, mentions: s.mentions, inboxSnippet: s.snippet, scheduled: true });
+  return true;
+}
+
+/** Disappearing messages in a DM: 0 (off), an hour, a day or a week. Leaves a note in the chat. */
+export const TTL_CHOICES = [0, 3600, 86400, 604800] as const;
+export async function setDmTtl(dmId: string, ttl: number) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'dms', dmId), { ttl });
+  batch.set(doc(collection(db, 'dms', dmId, 'messages')), {
+    authorId: myUid(),
+    content: String(ttl),
+    createdAt: serverTimestamp(),
+    editedAt: 0,
+    replyTo: null,
+    attachments: [],
+    reactions: {},
+    mentions: [],
+    mentionsEveryone: false,
+    pinned: false,
+    kind: 'ttl',
+  });
+  await batch.commit();
+}
+
+/** Messages whose time ran out: anyone in the DM may clear them. */
+const clearing = new Set<string>();
+export function clearExpired(target: ChatTarget, msgs: { id: string; authorId: string; attachments: Attachment[] }[]) {
+  for (const m of msgs) {
+    const key = `${target.basePath}/${m.id}`;
+    if (clearing.has(key)) continue;
+    clearing.add(key);
+    deleteMessage(target, m.id, m.attachments, m.authorId).catch(() => {});
+  }
 }
 
 export async function editMessage(target: ChatTarget, mid: string, content: string, mentions: string[], mentionsEveryone: boolean) {

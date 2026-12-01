@@ -12,6 +12,7 @@ import { navigate } from '../lib/router';
 import { createStore } from '../lib/store';
 import { formatDate } from '../lib/time';
 import { insertIntoComposer, openOverlay } from './state';
+import { FocusLine } from './Focus';
 
 function statusLabel(p: string) {
   return tr(p === 'offline' ? 'status.offline' : (`status.${p}` as 'status.online'));
@@ -125,6 +126,7 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
           <span className={`status-dot status-${presence}`} style={{ '--dot': '8px' } as CSSProperties} aria-hidden /> {statusLabel(presence)}
           {user.customStatus ? <span className="profile-custom"> — {user.customStatus}</span> : null}
         </p>
+        <FocusLine user={user} />
         {user.about ? (
           <section className="profile-section">
             <h4>{t('pf.about')}</h4>

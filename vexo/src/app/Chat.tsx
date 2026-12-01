@@ -1,8 +1,8 @@
-import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Pin, Search, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { ArrowDown, AtSign, Crown, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Pin, Search, Timer, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
-import { Button, closePopover, openPopover, Spinner, Tip } from '../components/ui';
-import { createThread, holdUnread, markRead } from '../data/api';
+import { Button, closePopover, openMenu, openPopover, Spinner, Tip } from '../components/ui';
+import { clearExpired, createThread, holdUnread, markRead, setDmTtl, TTL_CHOICES } from '../data/api';
 import { useLiveDoc } from '../data/live';
 import { toMessage } from '../data/models';
 import {
@@ -30,7 +30,7 @@ import {
 } from '../data/hooks';
 import { myUid, now$, presenceOf, useMe } from '../data/session';
 import { channelTarget, dmTarget, threadTarget, type Channel, type ChatTarget, type Member, type Message, type Server, type Thread, type UserProfile } from '../data/types';
-import { useT, t as tr } from '../lib/i18n';
+import { useT, t as tr, type Key } from '../lib/i18n';
 import { plainText, type MdContext } from '../lib/markdown';
 import { prefs, setPref } from '../lib/prefs';
 import { navigate } from '../lib/router';
@@ -289,6 +289,8 @@ export function DmView({ dmId }: { dmId: string }) {
   const { name, other, others } = useDmTitle(dm);
   const users = useUsers(dm?.members ?? []);
   const rels = useRelationshipMap();
+  const ttl = dm?.ttl ?? 0;
+  const target = useMemo(() => ({ ...dmTarget(dmId), ttl }), [dmId, ttl]);
   if (dm === null) {
     return (
       <div className="main-empty">
@@ -307,7 +309,7 @@ export function DmView({ dmId }: { dmId: string }) {
     <ChatPane
       key={dmId}
       where={name}
-      target={dmTarget(dmId)}
+      target={target}
       server={null}
       people={people}
       channels={[]}
@@ -315,17 +317,51 @@ export function DmView({ dmId }: { dmId: string }) {
       canPin
       canMentionEveryone={false}
       disabledReason={blocked ? t('dm.blocked') : null}
-      placeholder={t('msg.placeholder', { name: dm.type === 'dm' ? `@${other?.displayName ?? ''}` : name })}
+      placeholder={ttl ? t('ttl.placeholder', { time: t(`ttl.${ttl}` as Key) }) : t('msg.placeholder', { name: dm.type === 'dm' ? `@${other?.displayName ?? ''}` : name })}
       title={
         <>
           {dm.type === 'dm' ? <Avatar user={other} size={26} status /> : <GroupAvatar ids={dm.members} icon={dm.icon} name={name} size={26} />}
           <h1 className="chat-title">{name}</h1>
+          {ttl ? (
+            <span className="ttl-pill" title={t('ttl.on', { time: t(`ttl.${ttl}` as Key) })}>
+              <Timer size={13} aria-hidden />
+              {t(`ttl.${ttl}` as Key)}
+            </span>
+          ) : null}
           {dm.type === 'dm' && other?.customStatus ? <p className="chat-topic">{other.customStatus}</p> : null}
         </>
       }
       headerExtra={
         <>
           {!blocked ? <DmCallButtons dm={dm} title={name} /> : null}
+          {!blocked ? (
+            <Tip label={t('ttl.title')}>
+              <button
+                type="button"
+                className={['icon-btn', ttl && 'is-active'].filter(Boolean).join(' ')}
+                aria-label={t('ttl.title')}
+                onClick={(e) =>
+                  openMenu(
+                    e.currentTarget.getBoundingClientRect(),
+                    [
+                      { label: t('ttl.title'), disabled: true, hint: t('ttl.hint') },
+                      { separator: true },
+                      ...TTL_CHOICES.map((x) => ({
+                        label: t(`ttl.${x}` as Key),
+                        checked: x === ttl,
+                        onSelect: () => {
+                          if (x !== ttl) setDmTtl(dmId, x).catch(toastError);
+                        },
+                      })),
+                    ],
+                    'end',
+                  )
+                }
+              >
+                <Timer size={20} />
+              </button>
+            </Tip>
+          ) : null}
           {dm.type === 'group' ? (
             <Tip label={t('dm.newGroup')}>
               <button type="button" className="icon-btn" aria-label={t('dm.newGroup')} onClick={() => openOverlay({ kind: 'newDm', addTo: dmId })}>
@@ -624,11 +660,18 @@ function ChatPane(props: PaneProps) {
     if (mine) setEditing(mine.id);
   };
 
+  // Disappearing messages: gone once their time is up.
+  const now = now$.use();
+  const expired = useMemo(() => (messages ?? []).filter((m) => m.ttl && m.createdAt + m.ttl * 1000 <= now), [messages, now]);
+  useEffect(() => {
+    if (expired.length) clearExpired(target, expired);
+  }, [expired, target]);
   const shown = useMemo(() => {
-    if (!messages || !search) return messages;
+    const live = expired.length ? messages?.filter((m) => !expired.includes(m)) : messages;
+    if (!live || !search) return live;
     const q = search.toLowerCase();
-    return messages.filter((m) => plainText(m.content, nameOf).toLowerCase().includes(q));
-  }, [messages, search, nameOf]);
+    return live.filter((m) => plainText(m.content, nameOf).toLowerCase().includes(q));
+  }, [messages, search, nameOf, expired]);
 
   // Build the list with day dividers and the "new" marker.
   const rows: ReactNode[] = [];

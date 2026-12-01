@@ -2,9 +2,9 @@ import { BellRing, Compass, Home, Layers, MessageCircle, Plus, Search, Settings,
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
-import { refreshVerified, resendVerification, setStatus } from '../data/api';
+import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { watchWallet } from '../data/economy';
-import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
+import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
 import { useMe, usePresence, useSession } from '../data/session';
 import type { DmChannel, Status } from '../data/types';
 import { useT } from '../lib/i18n';
@@ -19,6 +19,7 @@ import { Overlays } from './Overlays';
 import { HomeSidebar, ServerSidebar } from './Sidebars';
 import { mobile$, openOverlay, overlay$ } from './state';
 import { Notifier } from './Notifier';
+import { ScheduledSender } from './SendLater';
 import { CallAudio, IncomingCalls, VoiceBar } from './Call';
 import { useSwipePanes } from './useSwipePanes';
 import { useMedia } from './Community';
@@ -102,6 +103,7 @@ export function Shell({ route }: { route: Route }) {
       <button type="button" className="pane-scrim" aria-hidden tabIndex={-1} onClick={() => mobile$.set('main')} />
       <Overlays />
       <Notifier />
+      <ScheduledSender />
       <IncomingCalls />
       <CallAudio />
       {tabbar ? <TabBar route={route} pane={mobile} /> : null}
@@ -143,6 +145,7 @@ function RailItem({
   children,
   onContextMenu,
   variant,
+  muted,
 }: {
   label: string;
   /** A second line under the name on wide screens: status, unread, members. */
@@ -154,9 +157,10 @@ function RailItem({
   children: React.ReactNode;
   onContextMenu?: (e: React.MouseEvent) => void;
   variant?: 'action';
+  muted?: boolean;
 }) {
   return (
-    <div className={['rail-item', active && 'is-active', unread && 'is-unread', variant === 'action' && 'is-action'].filter(Boolean).join(' ')}>
+    <div className={['rail-item', active && 'is-active', unread && 'is-unread', variant === 'action' && 'is-action', muted && 'is-muted'].filter(Boolean).join(' ')}>
       <Tip label={label} side="right">
         <button type="button" className="rail-btn" onClick={onClick} onContextMenu={onContextMenu} aria-label={label} aria-current={active ? 'page' : undefined}>
           {children}
@@ -171,7 +175,7 @@ function RailItem({
   );
 }
 
-function RailServer({ sid, active, unread, mentions }: { sid: string; active: boolean; unread: boolean; mentions: number }) {
+function RailServer({ sid, active, unread, mentions, muted }: { sid: string; active: boolean; unread: boolean; mentions: number; muted: boolean }) {
   const server = useServer(sid);
   const t = useT();
   if (server === undefined) return <div className="rail-item"><span className="rail-skel" /></div>;
@@ -179,15 +183,17 @@ function RailServer({ sid, active, unread, mentions }: { sid: string; active: bo
   return (
     <RailItem
       label={server.name}
-      sub={mentions ? t('rail.mentions', { n: mentions }) : unread ? t('rail.new') : t('rail.members', { n: server.memberCount })}
+      sub={mentions ? t('rail.mentions', { n: mentions }) : muted ? t('mute.muted') : unread ? t('rail.new') : t('rail.members', { n: server.memberCount })}
       active={active}
-      unread={unread}
+      unread={unread && !muted}
+      muted={muted}
       badge={mentions}
       onClick={() => navigate(`/channels/${sid}`)}
       onContextMenu={(e) =>
         openMenu(e, [
           { label: t('sv.invite'), onSelect: () => openOverlay({ kind: 'invite', serverId: sid }) },
           { label: t('sv.settings'), onSelect: () => openOverlay({ kind: 'serverSettings', serverId: sid }) },
+          { label: muted ? t('mute.unmute') : t('mute.mute'), onSelect: () => setSpaceMuted(sid, !muted).catch(toastError) },
         ])
       }
     >
@@ -219,6 +225,7 @@ function ServerRail({ route }: { route: Route }) {
   const dms = useDms() ?? [];
   const rels = useRelationships() ?? [];
   const pending = rels.filter((r) => r.type === 'incoming').length;
+  const muted = useMutedSpaces();
 
   const unreadDms = useMemo(
     () => dms.filter((d) => isDmUnread(d, reads, me?.id ?? '')),
@@ -271,7 +278,7 @@ function ServerRail({ route }: { route: Route }) {
         <div className="rail-sep" role="separator" />
         <p className="rail-heading">{t('rail.spaces')}</p>
         {ids.map((sid) => (
-          <RailServer key={sid} sid={sid} active={route.name === 'server' && route.serverId === sid} unread={serverState[sid]?.unread ?? false} mentions={serverState[sid]?.mentions ?? 0} />
+          <RailServer key={sid} sid={sid} active={route.name === 'server' && route.serverId === sid} unread={serverState[sid]?.unread ?? false} mentions={serverState[sid]?.mentions ?? 0} muted={muted.has(sid)} />
         ))}
         <RailItem label={t('nav.addServer')} variant="action" onClick={() => openOverlay({ kind: 'createServer' })}>
           <span className="rail-action">

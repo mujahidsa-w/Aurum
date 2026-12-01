@@ -1,9 +1,9 @@
-import { AtSign, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { AtSign, BellOff, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Avatar, GroupAvatar, hueFor, ServerIcon } from '../components/Avatar';
 import { confirmDialog, copyText, openMenu, Tip, toast, toastError, type MenuItem } from '../components/ui';
-import { deleteChannel, forgetServer, leaveServer, markRead, markServerRead, reorderChannels, updateServer } from '../data/api';
+import { deleteChannel, forgetServer, leaveServer, markRead, markServerRead, reorderChannels, setSpaceMuted, updateServer } from '../data/api';
 import {
   isDmUnread,
   isUnread,
@@ -12,6 +12,7 @@ import {
   useDms,
   useInbox,
   useMember,
+  useMutedSpaces,
   useReadStates,
   useRelationships,
   useServer,
@@ -196,6 +197,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
   const inbox = useInbox() ?? [];
   const perms = permsFor(server, member);
   const canManage = perms.has('manageChannels');
+  const muted = useMutedSpaces();
   // New members see the server's welcome screen once.
   const [welcome, setWelcome] = useState(false);
   useEffect(() => {
@@ -278,6 +280,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
     items.push({ separator: true });
     items.push({ label: t('sv.nickname'), onSelect: () => openOverlay({ kind: 'nickname', serverId }) });
     items.push({ label: t('ch.markRead'), onSelect: () => markServerRead(serverId, (channels ?? []).map((c) => c.id)) });
+    items.push({ label: muted.has(serverId) ? t('mute.unmute') : t('mute.mute'), icon: <BellOff size={16} />, onSelect: () => setSpaceMuted(serverId, !muted.has(serverId)).catch(toastError) });
     if (!isOwner) {
       items.push({ separator: true });
       items.push({

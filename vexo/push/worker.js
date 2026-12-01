@@ -55,6 +55,7 @@ export default {
         return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
       }
     }
+    if (req.method === 'POST' && pathname === '/send-due' && env.EMULATOR === '1') return json(await sendDue(env));
     if (req.method !== 'POST' || pathname !== '/notify') return json({ error: 'not-found' }, 404);
     try {
       return json(await notify(req, env));
@@ -62,6 +63,10 @@ export default {
       const status = e instanceof HttpError ? e.status : 500;
       return json({ error: e instanceof Error ? e.message : String(e) }, status);
     }
+  },
+  // Every minute (see wrangler.toml): send the "Send later" messages that are due.
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(sendDue(env).catch(() => {}));
   },
 };
 
@@ -166,6 +171,17 @@ function value(v) {
   return undefined;
 }
 export const fieldsOf = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, value(v)]));
+/** A plain value as a Firestore REST value. */
+export function toValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toValue) } };
+  if (typeof v === 'object') return { mapValue: { fields: toFields(v) } };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  return { stringValue: String(v) };
+}
+const toFields = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, toValue(x)]));
 
 function firestore(env, token) {
   const base = `${env.FIRESTORE_URL || 'https://firestore.googleapis.com'}/v1/${ROOT}`;
@@ -193,6 +209,11 @@ function firestore(env, token) {
     },
     async commit(writes) {
       if (writes.length) await check(await fetch(`${base}:commit`, { method: 'POST', headers, body: JSON.stringify({ writes }) }));
+    },
+    /** A query over one collection: [{ id, data }]. */
+    async query(structuredQuery) {
+      const rows = await check(await fetch(`${base}:runQuery`, { method: 'POST', headers, body: JSON.stringify({ structuredQuery }) }));
+      return rows.filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), data: fieldsOf(r.document.fields) }));
     },
   };
 }
@@ -391,16 +412,49 @@ async function notify(req, env) {
   }
   if (!recipients.length) return { sent: 0, reason: 'nobody-to-notify' };
 
-  return deliver(env, fs, recipients, () => ({ title, body: text }), url);
+  return deliver(env, fs, recipients, () => ({ title, body: text }), url, dmId ? { dm: true } : { sid });
+}
+
+// ---------- focus modes and muted spaces (the same rules as src/lib/focus.ts) ----------
+function localClock(tz, at) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz || 'UTC', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(at));
+    const get = (type) => parts.find((p) => p.type === type)?.value ?? '';
+    const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
+    return { day: day < 0 ? new Date(at).getUTCDay() : day, minute: (Number(get('hour')) % 24) * 60 + Number(get('minute')) };
+  } catch {
+    const d = new Date(at);
+    return { day: d.getUTCDay(), minute: d.getUTCHours() * 60 + d.getUTCMinutes() };
+  }
+}
+/** The focus mode that is on for this person right now, if any. */
+export function activeFocus(user, at = Date.now()) {
+  const modes = Array.isArray(user?.focus) ? user.focus.slice(0, 4) : [];
+  if (!modes.length) return null;
+  const { day, minute } = localClock(user.tz, at);
+  const yesterday = (day + 6) % 7;
+  for (const f of modes) {
+    if (!f || f.on === false || typeof f.from !== 'number' || typeof f.to !== 'number' || f.from === f.to) continue;
+    const days = Array.isArray(f.days) ? f.days : [0, 1, 2, 3, 4, 5, 6];
+    if (f.from < f.to ? days.includes(day) && minute >= f.from && minute < f.to : (days.includes(day) && minute >= f.from) || (days.includes(yesterday) && minute < f.to)) return f;
+  }
+  return null;
+}
+/** Whether this person wants a push for this: Do Not Disturb, muted spaces and focus modes say no. */
+export function wants(user, settings, where, at = Date.now()) {
+  if (!user || user.status === 'dnd') return false;
+  if (where.sid && Array.isArray(settings?.muted) && settings.muted.includes(where.sid)) return false;
+  const f = activeFocus(user, at);
+  if (f && (where.sid || f.dms === false)) return false;
+  return true;
 }
 
 /** Send one notification to every phone and browser of these people. text(lang) gives the words. */
-async function deliver(env, fs, recipients, text, url) {
-  const docs = await fs.getAll(recipients.flatMap((r) => [`users/${r}`, `pushTokens/${r}`]));
+async function deliver(env, fs, recipients, text, url, where = {}, maxSends = MAX_SENDS) {
+  const docs = await fs.getAll(recipients.flatMap((r) => [`users/${r}`, `pushTokens/${r}`, `userSettings/${r}`]));
   const sends = [];
   for (const r of recipients) {
-    const user = docs[`users/${r}`];
-    if (!user || user.status === 'dnd') continue;
+    if (!wants(docs[`users/${r}`], docs[`userSettings/${r}`], where)) continue;
     for (const [deviceId, d] of Object.entries(docs[`pushTokens/${r}`]?.d || {})) {
       if (!d || typeof d.token !== 'string' || !d.token) continue;
       // A browser tab that is open on Vexo shows the message itself.
@@ -412,7 +466,7 @@ async function deliver(env, fs, recipients, text, url) {
   const fcm = `${env.FCM_URL || 'https://fcm.googleapis.com'}/v1/projects/${PROJECT}/messages:send`;
   const token = await accessToken(env);
   const results = await Promise.all(
-    sends.slice(0, MAX_SENDS).map(async (s) => {
+    sends.slice(0, maxSends).map(async (s) => {
       const t = text(s.lang);
       const payload = { title: clip(t.title, 120), body: clip(t.body, 240), url, tag: t.tag || url };
       const message =
@@ -470,5 +524,123 @@ async function notifyCall(env, uid, dmId) {
   const kind = dm.call.video ? 'video' : 'voice';
   const recipients = dm.members.filter((x) => typeof x === 'string' && x !== uid).slice(0, 10);
   const title = dm.type === 'group' ? dm.name || who : who;
-  return deliver(env, fs, recipients, (lang) => ({ title, body: (dm.type === 'group' ? `${who}: ` : '') + CALL_TEXT[lang][kind], tag: `call:${dmId}` }), `/channels/@me/${dmId}`);
+  return deliver(env, fs, recipients, (lang) => ({ title, body: (dm.type === 'group' ? `${who}: ` : '') + CALL_TEXT[lang][kind], tag: `call:${dmId}` }), `/channels/@me/${dmId}`, { dm: true });
+}
+
+// ---------- send later ----------
+const PER_RUN = 4; // messages per minute: stays inside the free plan's 50 requests per run
+const PUSH_PER_MESSAGE = 8;
+
+/** Send every "Send later" message whose time has come (a few per run, oldest first). */
+export async function sendDue(env, now = Date.now()) {
+  const fs = firestore(env, await accessToken(env));
+  const due = await fs.query({
+    from: [{ collectionId: 'scheduled' }],
+    where: { fieldFilter: { field: { fieldPath: 'sendAt' }, op: 'LESS_THAN_OR_EQUAL', value: { timestampValue: new Date(now).toISOString() } } },
+    orderBy: [{ field: { fieldPath: 'sendAt' }, direction: 'ASCENDING' }],
+    limit: PER_RUN,
+  });
+  const out = { sent: 0, dropped: 0, skipped: 0 };
+  for (const { id, data } of due) {
+    try {
+      out[await sendOne(env, fs, id, data)] += 1;
+    } catch {
+      out.skipped += 1; // someone else sent it first, or Firestore said no: try again next minute
+    }
+  }
+  return out;
+}
+
+const can = (server, member, uid, perm) => {
+  if (!server || !member) return false;
+  if (server.ownerId === uid) return true;
+  const roles = Array.isArray(member.roles) ? member.roles : [];
+  const pr = server.permRoles || {};
+  return [...(pr.admin || []), ...(pr[perm] || [])].some((r) => roles.includes(r));
+};
+
+/** One scheduled message: check the author may still post there, then send it as them. */
+async function sendOne(env, fs, id, s) {
+  const claim = { delete: `${ROOT}/scheduled/${id}`, currentDocument: { exists: true } };
+  const drop = async () => {
+    await fs.commit([claim]).catch(() => {});
+    return 'dropped';
+  };
+  const author = s.authorId;
+  const content = typeof s.content === 'string' ? s.content.slice(0, 4000) : '';
+  if (typeof author !== 'string' || !author || !content.trim()) return drop();
+  const p = String(s.basePath || '').split('/');
+  const mid = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+  const snippet = clip(plain(typeof s.snippet === 'string' && s.snippet ? s.snippet : content), 200);
+  const message = { authorId: author, content, editedAt: 0, replyTo: null, attachments: [], reactions: {}, mentions: [], mentionsEveryone: false, pinned: false, kind: 'default', scheduled: true };
+  const writes = [claim];
+  let recipients = [];
+  let title = '';
+  let url = '';
+  let where = {};
+  const stamp = (path, fields, extra = []) => ({
+    update: { name: `${ROOT}/${path}`, fields: toFields(fields) },
+    updateMask: { fieldPaths: Object.keys(fields) },
+    updateTransforms: [{ fieldPath: 'lastMessageAt', setToServerValue: 'REQUEST_TIME' }, ...extra],
+    currentDocument: { exists: true },
+  });
+
+  if (p.length === 2 && p[0] === 'dms') {
+    const dmId = p[1];
+    const docs = await fs.getAll([`dms/${dmId}`, `users/${author}`]);
+    const dm = docs[`dms/${dmId}`];
+    if (!dm || !Array.isArray(dm.members) || !dm.members.includes(author)) return drop();
+    const others = dm.members.filter((x) => typeof x === 'string' && x !== author);
+    if (dm.type !== 'group' && others[0]) {
+      const rel = await fs.get(`users/${others[0]}/relationships/${author}`);
+      if (rel?.type === 'blocked') return drop();
+    }
+    if (typeof dm.ttl === 'number' && dm.ttl > 0) message.ttl = dm.ttl;
+    writes.push(stamp(`dms/${dmId}`, { lastMessageBy: author, lastSnippet: clip(snippet, 140) }));
+    recipients = others.slice(0, 10);
+    const who = nameOf(docs[`users/${author}`]);
+    title = dm.type === 'group' ? dm.name || who : who;
+    url = `/channels/@me/${dmId}`;
+    where = { dm: true };
+    if (dm.type === 'group') message._push = `${who}: ${snippet}`;
+  } else if (p.length === 4 && p[0] === 'servers' && (p[2] === 'channels' || p[2] === 'threads')) {
+    const [, sid, kind, cid] = p;
+    const docs = await fs.getAll([`servers/${sid}`, `servers/${sid}/members/${author}`, `servers/${sid}/${kind}/${cid}`, `users/${author}`]);
+    const server = docs[`servers/${sid}`];
+    const member = docs[`servers/${sid}/members/${author}`];
+    const place = docs[`servers/${sid}/${kind}/${cid}`];
+    if (!server || !member || !place) return drop();
+    if (kind === 'threads' && place.archived === true) return drop();
+    if (kind === 'channels' && (place.type === 'voice' || place.type === 'forum')) return drop();
+    if (kind === 'channels' && place.type === 'announcement' && !can(server, member, author, 'manageMessages')) return drop();
+    const mentions = (Array.isArray(s.mentions) ? s.mentions : []).filter((x) => typeof x === 'string' && x && x !== author).slice(0, 20);
+    message.mentions = mentions;
+    writes.push(
+      kind === 'threads'
+        ? stamp(`servers/${sid}/threads/${cid}`, { lastMessageBy: author }, [{ fieldPath: 'count', increment: { integerValue: '1' } }])
+        : stamp(`servers/${sid}/channels/${cid}`, { lastMessageBy: author }),
+    );
+    for (const to of mentions) {
+      writes.push({
+        update: { name: `${ROOT}/users/${to}/inbox/${mid}`, fields: toFields({ authorId: author, serverId: sid, channelId: kind === 'threads' ? place.parentId || '' : cid, ...(kind === 'threads' ? { threadId: cid } : {}), messageId: mid, snippet }) },
+        updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
+      });
+    }
+    recipients = mentions;
+    title = `${nameOf(docs[`users/${author}`])} (${kind === 'threads' ? place.name || '' : `#${place.name || ''}`}, ${server.name || ''})`;
+    url = kind === 'threads' ? `/channels/${sid}/${place.parentId || ''}/t/${cid}` : `/channels/${sid}/${cid}`;
+    where = { sid };
+  } else return drop();
+
+  const body = message._push || snippet;
+  delete message._push;
+  writes.splice(1, 0, {
+    update: { name: `${ROOT}/${p.join('/')}/messages/${mid}`, fields: toFields(message) },
+    updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+    currentDocument: { exists: false },
+  });
+  // One commit: if the author's app already sent it (and removed the entry), nothing happens.
+  await fs.commit(writes);
+  if (recipients.length) await deliver(env, fs, recipients, () => ({ title, body }), url, where, PUSH_PER_MESSAGE).catch(() => {});
+  return 'sent';
 }

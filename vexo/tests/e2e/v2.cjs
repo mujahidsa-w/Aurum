@@ -1,0 +1,136 @@
+// Vexo 2.0 features, end to end: disappearing messages, focus modes, muting, send later.
+const { chromium } = require('playwright');
+const H = require('./helpers.cjs');
+const { BASE, RUN, step, assert } = H;
+const SP = process.argv[2] || require('os').tmpdir();
+
+(async () => {
+  const b = await chromium.launch({ channel: 'chromium' });
+  const A = await (await b.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  const B = await (await b.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  H.watch(A, 'A');
+  H.watch(B, 'B');
+  H.shootOnFail(A, SP + '/shots');
+  try {
+    await H.register(A, `va${RUN}@t.dev`, 'Ali', `va_${RUN}`);
+    await H.register(B, `vb${RUN}@t.dev`, 'Bea', `vb_${RUN}`);
+    const ali = await H.uidOf(A);
+    const bea = await H.uidOf(B);
+    const dm = await H.makeDm(ali, bea);
+
+    await step('disappearing messages: turn on, the note shows, new messages carry the timer', async () => {
+      await A.goto(`${BASE}/channels/@me/${dm}`);
+      await A.getByRole('button', { name: 'Disappearing messages' }).click();
+      await A.getByRole('menuitemcheckbox', { name: '1 hour' }).click();
+      await A.locator('.msg-system', { hasText: 'set messages to disappear after 1 hour' }).waitFor();
+      await A.locator('.ttl-pill', { hasText: '1 hour' }).waitFor();
+      const box = A.locator('.composer-input');
+      assert((await box.getAttribute('placeholder')).includes('disappears after 1 hour'), 'placeholder');
+      await box.fill('this will vanish');
+      await box.press('Enter');
+      await A.locator('.msg', { hasText: 'this will vanish' }).locator('.msg-ttl').waitFor();
+      let m;
+      for (let i = 0; i < 20 && !m; i++) {
+        m = (await H.list(`dms/${dm}/messages`)).find((x) => x.content === 'this will vanish');
+        if (!m) await A.waitForTimeout(300);
+      }
+      assert(m && m.ttl === 3600, `stored: ${JSON.stringify(m)}`);
+      await B.goto(`${BASE}/channels/@me/${dm}`);
+      await B.locator('.msg', { hasText: 'this will vanish' }).waitFor();
+      await A.screenshot({ path: `${SP}/shots/v2-ttl.png` });
+    });
+
+    await step('an expired message disappears for both and is deleted', async () => {
+      await H.put(`dms/${dm}/messages/old1`, { authorId: ali, content: 'from long ago', createdAt: new Date(Date.now() - 2 * 3600000), editedAt: 0, replyTo: null, attachments: [], reactions: {}, mentions: [], mentionsEveryone: false, pinned: false, kind: 'default', ttl: 3600 });
+      await B.reload();
+      await B.locator('.msg', { hasText: 'this will vanish' }).waitFor();
+      assert((await B.locator('.msg', { hasText: 'from long ago' }).count()) === 0, 'expired one shown');
+      for (let i = 0; i < 20 && (await H.get(`dms/${dm}/messages/old1`)); i++) await B.waitForTimeout(300);
+      assert(!(await H.get(`dms/${dm}/messages/old1`)), 'expired message still stored');
+    });
+
+    await step('turning it off leaves a note and new messages keep', async () => {
+      await A.getByRole('button', { name: 'Disappearing messages' }).click();
+      await A.getByRole('menuitemcheckbox', { name: 'Off' }).click();
+      await A.locator('.msg-system', { hasText: 'turned off disappearing messages' }).waitFor();
+      assert((await A.locator('.ttl-pill').count()) === 0, 'pill still there');
+    });
+
+    await step('send later: schedule from the composer, it waits, then the open app sends it', async () => {
+      const box = A.locator('.composer-input');
+      await box.fill('happy birthday Bea!');
+      await A.getByRole('button', { name: 'Add files or a poll' }).click().catch(() => A.locator('.composer-btn').first().click());
+      await A.getByRole('menuitem', { name: 'Send later' }).click();
+      await A.locator('.later-preview', { hasText: 'happy birthday Bea!' }).waitFor();
+      await A.getByRole('radio', { name: /In an hour/ }).click();
+      await A.getByRole('button', { name: 'Schedule', exact: true }).click();
+      await A.getByText(/Scheduled for/).waitFor();
+      assert((await box.inputValue()) === '', 'box cleared');
+      await A.locator('.scheduled-bar', { hasText: '1 scheduled message' }).waitFor();
+      const [s] = await H.list('scheduled').then((l) => l.filter((x) => x.authorId === ali));
+      assert(s && s.basePath === `dms/${dm}`, JSON.stringify(s));
+      await A.screenshot({ path: `${SP}/shots/v2-later.png` });
+      // bring it forward: the open app sends it at its time
+      await H.put(`scheduled/${s.id}`, { ...s, id: undefined, sendAt: new Date(Date.now() + 4000) });
+      await B.locator('.msg', { hasText: 'happy birthday Bea!' }).waitFor({ timeout: 15000 });
+      await B.locator('.msg', { hasText: 'happy birthday Bea!' }).locator('.msg-ttl').waitFor();
+      await A.locator('.scheduled-bar').waitFor({ state: 'detached' });
+      assert(!(await H.get(`scheduled/${s.id}`)), 'entry still there');
+    });
+
+    await step('send later: cancel one from the list', async () => {
+      const box = A.locator('.composer-input');
+      await box.fill('maybe not');
+      await A.locator('.composer-btn').first().click();
+      await A.getByRole('menuitem', { name: 'Send later' }).click();
+      await A.getByRole('button', { name: 'Schedule', exact: true }).click();
+      await A.locator('.scheduled-bar').click();
+      await A.getByRole('button', { name: 'Cancel this message' }).click();
+      await A.getByText('Scheduled message cancelled.').waitFor();
+      await A.locator('.scheduled-bar').waitFor({ state: 'detached' });
+    });
+
+    await step('focus modes: add Study from the presets, edit it to be on all day', async () => {
+      await A.goto(`${BASE}/channels/@me`);
+      await A.getByRole('button', { name: 'User settings' }).click().catch(() => A.locator('.user-panel .icon-btn').last().click());
+      await A.locator('.settings-nav-item', { hasText: 'Focus modes' }).click();
+      await A.getByRole('button', { name: /^Study/ }).click();
+      await A.locator('.focus-card', { hasText: 'Study' }).waitFor();
+      await A.locator('.focus-card').getByRole('button', { name: 'Edit' }).click();
+      await A.getByLabel('From').fill('00:00');
+      await A.getByLabel('To').fill('23:59');
+      for (const d of ['Sat', 'Fri']) if ((await A.locator('.day-chip', { hasText: d }).getAttribute('aria-pressed')) !== 'true') await A.locator('.day-chip', { hasText: d }).click();
+      await A.getByRole('button', { name: 'Save changes' }).click();
+      await A.locator('.focus-status.is-on', { hasText: 'Study' }).waitFor({ timeout: 8000 });
+      const me = await H.get(`users/${ali}`);
+      assert(me.focus.length === 1 && me.focus[0].from === 0 && me.focus[0].to === 1439 && me.tz, JSON.stringify(me.focus));
+      await A.screenshot({ path: `${SP}/shots/v2-focus.png` });
+      await A.keyboard.press('Escape');
+    });
+
+    await step('focus shows on the profile others see', async () => {
+      await B.goto(`${BASE}/channels/@me/${dm}`);
+      await B.locator('.side-profile .focus-line', { hasText: 'In focus: Study' }).waitFor({ timeout: 10000 });
+    });
+
+    await step('mute a space from its menu: the rail dims it and settings lists it', async () => {
+      await A.getByRole('button', { name: 'Add a space' }).click();
+      await A.getByRole('button', { name: 'Start from scratch' }).click();
+      await A.getByRole('button', { name: 'Create', exact: true }).click();
+      await A.waitForURL(/channels\/(?!@me)[^/]+\/[^/]+$/);
+      const sid = A.url().split('/channels/')[1].split('/')[0];
+      await A.locator('.server-header-btn').click();
+      await A.getByRole('menuitem', { name: 'Mute space' }).click();
+      await A.locator('.rail-item.is-muted').waitFor();
+      const s = await H.get(`userSettings/${ali}`);
+      assert(s.muted.includes(sid), JSON.stringify(s));
+      await A.locator('.server-header-btn').click();
+      await A.getByRole('menuitem', { name: 'Unmute' }).click();
+      await A.locator('.rail-item.is-muted').waitFor({ state: 'detached' });
+    });
+  } catch (e) {
+    console.log('ERROR', e.message.split('\n')[0]);
+  }
+  H.summary();
+  await b.close();
+})();

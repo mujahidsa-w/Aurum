@@ -44,7 +44,18 @@ service cloud.firestore {
         && d.reactions is map && d.reactions.size() == 0
         && d.pinned == false
         && d.mentions is list && d.mentions.size() <= 50
-        && d.kind in ['default', 'join'];
+        && d.kind in ['default', 'join', 'ttl']
+        && (!('ttl' in d) || d.ttl is int);
+    }
+    // Servers have no disappearing messages.
+    function keepsForever() {
+      return request.resource.data.kind != 'ttl' && request.resource.data.get('ttl', 0) == 0;
+    }
+    // DMs: a message lasts as long as the conversation says; a 'ttl' notice records a change.
+    function ttlMatches(dmId) {
+      let d = request.resource.data;
+      let ttl = getAfter(dmPath(dmId)).data.get('ttl', 0);
+      return d.kind == 'ttl' ? (d.get('ttl', 0) == 0 && d.content == string(ttl)) : d.get('ttl', 0) == ttl;
     }
     // Voice rooms: who is connected (peers) and the WebRTC handshake between two of them (signals).
     function peerOk(uid) {
@@ -92,7 +103,9 @@ service cloud.firestore {
         && str(d.about, 400)
         && str(d.pronouns, 40)
         && str(d.customStatus, 128)
-        && d.status in ['online', 'idle', 'dnd', 'invisible'];
+        && d.status in ['online', 'idle', 'dnd', 'invisible']
+        && (!('focus' in d) || (d.focus is list && d.focus.size() <= 4))
+        && (!('tz' in d) || str(d.tz, 64));
     }
 
     match /users/{userId} {
@@ -251,7 +264,7 @@ service cloud.firestore {
 
         match /messages/{mid} {
           allow read: if isMember(sid);
-          allow create: if isMember(sid) && validNewMessage()
+          allow create: if isMember(sid) && validNewMessage() && keepsForever()
             && getAfter(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.archived == false;
           allow update: if isMember(sid) && (
             authorEdit()
@@ -323,7 +336,7 @@ service cloud.firestore {
 
         match /messages/{mid} {
           allow read: if isMember(sid);
-          allow create: if isMember(sid) && validNewMessage()
+          allow create: if isMember(sid) && validNewMessage() && keepsForever()
             && (get(/databases/$(database)/documents/servers/$(sid)/channels/$(cid)).data.type != 'announcement'
                 || can(sid, 'manageMessages'));
           allow update: if isMember(sid) && (
@@ -391,6 +404,8 @@ service cloud.firestore {
         (onlyChanged(['lastMessageAt', 'lastMessageBy', 'lastSnippet']) && request.resource.data.lastMessageBy == me()
           && (!('lastSnippet' in request.resource.data) || str(request.resource.data.lastSnippet, 200)))
         || (resource.data.type == 'group' && onlyChanged(['name', 'icon']) && str(request.resource.data.name, 100))
+        // Disappearing messages: off, an hour, a day or a week.
+        || (onlyChanged(['ttl']) && request.resource.data.ttl in [0, 3600, 86400, 604800])
         // Start a call (ring), or end one.
         || (onlyChanged(['call']) && (request.resource.data.call == null
             || (request.resource.data.call.keys().hasOnly(['by', 'at', 'video']) && request.resource.data.call.by == me()
@@ -405,9 +420,11 @@ service cloud.firestore {
 
       match /messages/{mid} {
         allow read: if inDm(dmId);
-        allow create: if inDm(dmId) && notBlockedIn(dmId) && validNewMessage();
+        allow create: if inDm(dmId) && notBlockedIn(dmId) && validNewMessage() && ttlMatches(dmId);
         allow update: if inDm(dmId) && (authorEdit() || onlyChanged(['reactions']) || onlyChanged(['pinned']));
-        allow delete: if inDm(dmId) && resource.data.authorId == me();
+        // Your own messages, and anyone's once their time is up.
+        allow delete: if inDm(dmId) && (resource.data.authorId == me()
+          || (resource.data.get('ttl', 0) > 0 && request.time > resource.data.createdAt + duration.value(resource.data.ttl, 's')));
 
         match /votes/{uid} {
           allow read: if inDm(dmId);
@@ -552,6 +569,24 @@ service cloud.firestore {
           || wQuest(resource.data, request.resource.data)
           || wOnce(resource.data, request.resource.data)
           || wBuy(resource.data, request.resource.data));
+    }
+
+    // Send later: a message waiting for its time. The author's app sends it when it is
+    // open; otherwise the push sender's timer does (with its own service account).
+    function validScheduled(d) {
+      let p = d.basePath.split('/');
+      return d.keys().hasOnly(['authorId', 'basePath', 'target', 'content', 'mentions', 'mentionsEveryone', 'snippet', 'sendAt', 'createdAt'])
+        && d.authorId == me() && d.basePath.size() < 300 && d.target is map
+        && str(d.content, 4000) && d.content.size() > 0 && str(d.snippet, 200)
+        && d.mentions is list && d.mentions.size() <= 50 && d.mentionsEveryone is bool
+        && d.createdAt == request.time
+        && d.sendAt is timestamp && d.sendAt > request.time && d.sendAt < request.time + duration.value(31, 'd')
+        && ((p.size() == 2 && p[0] == 'dms' && inDm(p[1]))
+          || (p.size() == 4 && p[0] == 'servers' && p[2] in ['channels', 'threads'] && isMember(p[1])));
+    }
+    match /scheduled/{id} {
+      allow read, delete: if signedIn() && resource.data.authorId == me();
+      allow create: if signedIn() && validScheduled(request.resource.data);
     }
 
     // Reports go to the developer (readable only from the Firebase console).

@@ -1,4 +1,4 @@
-import { BarChart3, FileText, Hash, Mic, PlusCircle, SendHorizontal, Smile, Upload, X } from 'lucide-react';
+import { BarChart3, Clock, FileText, Hash, Mic, PlusCircle, SendHorizontal, Smile, Upload, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { closePopover, openMenu, openPopover, toast, toastError, useAutoResize } from '../components/ui';
@@ -13,6 +13,7 @@ import { PollModal } from './RichMessage';
 import { canRecord, RecordingBar, useRecorder } from './VoiceRecorder';
 import { composerInsert$ } from './state';
 import { haptic } from '../lib/haptics';
+import { scheduleFrom, ScheduledBar, SendLaterModal } from './SendLater';
 
 export interface ComposerHandle {
   addFiles: (files: File[]) => void;
@@ -70,6 +71,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   const fileInput = useRef<HTMLInputElement>(null);
   const gifInput = useRef<HTMLInputElement>(null);
   const [pollOpen, setPollOpen] = useState(false);
+  const [laterText, setLaterText] = useState<string | null>(null);
   const recorder = useRecorder();
   const caret = useRef<number | null>(null);
   useAutoResize(ta, value, 300);
@@ -281,6 +283,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   const left = 4000 - value.length;
   return (
     <div className="composer" ref={root}>
+      <ScheduledBar target={target} />
       {suggest ? (
         <div className="suggest" role="listbox">
           {suggest.items.map((s, i) => (
@@ -349,6 +352,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
             openMenu(new DOMRect(r.left, r.top - 6, r.width, 0), [
               { label: t('msg.uploadFile'), icon: <Upload size={16} />, onSelect: () => fileInput.current?.click() },
               { label: t('poll.create'), icon: <BarChart3 size={16} />, onSelect: () => setPollOpen(true) },
+              {
+                label: t('later.title'),
+                icon: <Clock size={16} />,
+                onSelect: () => {
+                  const raw = replaceShortcodes(value.trim());
+                  if (!raw) toast(t('later.writeFirst'), 'info');
+                  else if (raw.length > 4000) toast(t('msg.tooLong'), 'error');
+                  else setLaterText(raw);
+                },
+              },
             ]);
           }}
         >
@@ -478,6 +491,17 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         )}
         {recorder.live ? <RecordingBar live={recorder.live} onCancel={() => recorder.stop(false)} onSend={() => recorder.stop(true)} /> : null}
       </div>
+      {laterText !== null ? (
+        <SendLaterModal
+          text={laterText}
+          onClose={() => setLaterText(null)}
+          onSchedule={async (when) => {
+            const out = props.resolveOutgoing(laterText);
+            await scheduleFrom(target, out, plainText(out.content, props.nameOf), when);
+            setValue('');
+          }}
+        />
+      ) : null}
       {pollOpen ? (
         <PollModal
           onClose={() => setPollOpen(false)}

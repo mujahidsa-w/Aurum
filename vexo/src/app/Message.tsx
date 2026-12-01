@@ -1,4 +1,4 @@
-import { CornerUpLeft, Download, FileText, Forward, MoreHorizontal, Pencil, Pin, Reply, SmilePlus } from 'lucide-react';
+import { Clock, CornerUpLeft, Download, FileText, Forward, MoreHorizontal, Pencil, Pin, Reply, SmilePlus, Timer } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Avatar } from '../components/Avatar';
 import { BadgeIcon, nameFxOf } from '../components/Cosmetics';
@@ -7,7 +7,7 @@ import { deleteMessage, editMessage, loadFile, toggleReaction } from '../data/ap
 import type { Attachment, ChatTarget, Member, Message, ServerEmoji, Thread, UserProfile } from '../data/types';
 import { isEmojiOnly, QUICK_REACTIONS, replaceShortcodes } from '../lib/emoji';
 import { formatBytes } from '../lib/image';
-import { t, useT } from '../lib/i18n';
+import { t, useT, type Key } from '../lib/i18n';
 import { extractImageUrls, renderMarkdown, type MdContext } from '../lib/markdown';
 import { formatFull, formatStamp, formatTime } from '../lib/time';
 import { EmojiPicker } from './EmojiPicker';
@@ -289,6 +289,26 @@ function MessageImpl({
     } else if (p.fired) e.preventDefault();
   };
 
+  if (msg.kind === 'ttl') {
+    const secs = Number(msg.content) || 0;
+    return (
+      <div className="msg msg-system" data-mid={msg.id}>
+        <span className="msg-system-icon" aria-hidden>
+          <Timer size={15} />
+        </span>
+        <span className="msg-system-text">
+          <button type="button" className="msg-author-inline" onClick={(e) => showProfile(msg.authorId, e)} style={color ? { color } : undefined}>
+            {name}
+          </button>{' '}
+          {secs ? tt('ttl.changed', { time: tt(`ttl.${secs}` as Key) }) : tt('ttl.turnedOff')}
+        </span>
+        <time className="msg-system-time" dateTime={new Date(msg.createdAt).toISOString()} title={formatFull(msg.createdAt)}>
+          {formatStamp(msg.createdAt, tt('c.today'), tt('c.yesterday'))}
+        </time>
+      </div>
+    );
+  }
+
   if (msg.kind === 'join') {
     return (
       <div className="msg msg-system" data-mid={msg.id}>
@@ -385,6 +405,16 @@ function MessageImpl({
               {formatStamp(msg.createdAt, tt('c.today'), tt('c.yesterday'))}
             </time>
             {msg.pinned ? <Pin size={12} className="msg-pin" aria-label={tt('msg.pinned')} /> : null}
+            {msg.scheduled ? (
+              <span className="msg-ttl" title={tt('later.sentLater')}>
+                <Clock size={12} aria-label={tt('later.sentLater')} />
+              </span>
+            ) : null}
+            {msg.ttl ? (
+              <span className="msg-ttl" title={tt('ttl.goneAt', { time: formatFull(msg.createdAt + msg.ttl * 1000) })}>
+                <Timer size={12} aria-label={tt('ttl.title')} />
+              </span>
+            ) : null}
           </header>
         )}
         {editing ? (

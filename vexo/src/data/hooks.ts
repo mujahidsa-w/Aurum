@@ -2,7 +2,7 @@ import { collection, limit, limitToLast, orderBy, query, where } from 'firebase/
 import { useMemo } from 'react';
 import { db } from '../firebase';
 import { useLiveDoc, useLiveDocs, useLiveQueries, useLiveQuery } from './live';
-import { toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toServerEmoji, toUser, toThread, toEvent } from './models';
+import { toScheduled, toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toServerEmoji, toUser, toThread, toEvent } from './models';
 import { myUid, now$, session } from './session';
 import type { Channel, ChatTarget, Member, Perm, Server, UserProfile } from './types';
 
@@ -221,4 +221,18 @@ export function useEvents(sid: string | null | undefined) {
   const list = useLiveQuery(sid ? `events:${sid}` : null, () => query(collection(db, 'servers', sid!, 'events')), toEvent);
   const now = now$.use();
   return useMemo(() => (list ? list.filter((e) => e.endAt > now).sort((a, b) => a.startAt - b.startAt) : undefined), [list, now]);
+}
+
+/** Spaces you muted (no notifications). */
+export function useMutedSpaces() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  const doc = useLiveDoc(uid ? `userSettings/${uid}` : null, (_id, d) => (Array.isArray(d.muted) ? (d.muted as unknown[]).filter((x): x is string => typeof x === 'string') : []));
+  return useMemo(() => new Set(doc ?? []), [doc]);
+}
+
+/** Messages you scheduled, soonest first. */
+export function useScheduled() {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  const list = useLiveQuery(uid ? `scheduled:${uid}` : null, () => query(collection(db, 'scheduled'), where('authorId', '==', uid)), toScheduled);
+  return useMemo(() => (list ? [...list].sort((a, b) => a.sendAt - b.sendAt) : undefined), [list]);
 }

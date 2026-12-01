@@ -1,3 +1,5 @@
+import type { FocusMode } from '../lib/focus';
+
 export type Status = 'online' | 'idle' | 'dnd' | 'invisible';
 export type Presence = 'online' | 'idle' | 'dnd' | 'offline';
 
@@ -16,6 +18,9 @@ export interface UserProfile {
   afk: boolean;
   createdAt: number;
   cosmetics: { frame: string; theme: string; name: string; badge: string; effect: string; aura: string };
+  /** Quiet hours, and the time zone they are in. */
+  focus: FocusMode[];
+  tz: string;
 }
 
 export type Perm = 'admin' | 'manageServer' | 'manageChannels' | 'manageRoles' | 'kick' | 'ban' | 'manageMessages';
@@ -155,11 +160,16 @@ export interface Message {
   mentions: string[];
   mentionsEveryone: boolean;
   pinned: boolean;
-  kind: 'default' | 'join';
+  /** 'ttl': someone changed how long messages last in a DM (content holds the seconds). */
+  kind: 'default' | 'join' | 'ttl';
+  /** Disappearing messages: seconds after sending when it is gone (0 = keeps). */
+  ttl: number;
   forwarded: { authorId: string; from: string } | null;
   /** An animated sticker (emoji code point, e.g. 1f602). */
   sticker: string | null;
   gif: Gif | null;
+  /** Sent with "Send later". */
+  scheduled: boolean;
   poll: Poll | null;
   pending?: boolean;
 }
@@ -174,6 +184,17 @@ export interface Bookmark {
   snippet: string;
   at: number;
   savedAt: number;
+}
+
+/** A message written now and sent later (by this app, or by the push sender when it is closed). */
+export interface Scheduled {
+  id: string;
+  basePath: string;
+  target: ChatTarget;
+  content: string;
+  mentions: string[];
+  snippet: string;
+  sendAt: number;
 }
 
 export interface Reminder {
@@ -197,6 +218,8 @@ export interface DmChannel {
   lastSnippet: string;
   /** A call that is ringing or going on in this DM. */
   call: { by: string; at: number; video: boolean } | null;
+  /** Disappearing messages: new messages last this many seconds (0 = off). */
+  ttl: number;
 }
 
 export type RelationType = 'friend' | 'incoming' | 'outgoing' | 'blocked';
@@ -232,6 +255,8 @@ export interface ChatTarget {
   basePath: string; // collection path that holds `messages` and `typing`
   /** Threads: the channel they belong to. */
   parentId?: string;
+  /** DMs with disappearing messages: how long new ones last, in seconds. */
+  ttl?: number;
 }
 
 export function channelTarget(serverId: string, channelId: string): ChatTarget {

@@ -5,3 +5,7 @@ workers_dev = true
 
 # The one secret, set with:
 #   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT < path\to\key.json
+
+# Every minute: send "Send later" messages that are due (free plan: up to 5 cron triggers).
+[triggers]
+crons = ["* * * * *"]
