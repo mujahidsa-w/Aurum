@@ -1,0 +1,92 @@
+name: Vexo website, rules and push sender
+
+# Every update to Vexo publishes itself: the website and the database rules on
+# Firebase, and the push sender on Cloudflare. Nothing to run by hand.
+#
+# One-time setup (repository Settings → Secrets and variables → Actions):
+#   FIREBASE_SERVICE_ACCOUNT  the JSON key of a Firebase service account that has the
+#                             "Firebase Admin" and "Service Usage Consumer" roles
+#   CLOUDFLARE_API_TOKEN      a Cloudflare API token from the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID     your Cloudflare account ID
+# A part whose secret is missing is skipped with a note, so nothing fails before setup.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/kind-thompson-8px446]
+    paths:
+      - 'vexo/**'
+      - '.github/workflows/vexo-deploy.yml'
+
+concurrency:
+  group: vexo-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  firebase:
+    name: Website and database rules (Firebase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: vexo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vexo
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vexo/package-lock.json
+
+      - name: Build the website
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publish rules, indexes and the website
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::warning::Not published: add the FIREBASE_SERVICE_ACCOUNT secret to publish the website and rules automatically."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-key.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
+          npx -y firebase-tools@14 deploy --only firestore:rules,firestore:indexes,hosting --project vexo-3d60f --non-interactive --force
+          rm -f "$RUNNER_TEMP/firebase-key.json"
+          echo "### Published to https://vexo-3d60f.web.app" >> "$GITHUB_STEP_SUMMARY"
+
+  worker:
+    name: Push sender (Cloudflare)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: vexo/push
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vexo/push
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publish the push sender
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Not published: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to publish the push sender automatically."
+            exit 0
+          fi
+          # Its FIREBASE_SERVICE_ACCOUNT secret stays on Cloudflare; deploying keeps it.
+          npx -y wrangler@4 deploy
