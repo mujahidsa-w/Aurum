@@ -13,6 +13,7 @@ import { disablePush, enablePush, PUSH_URL, usePush } from '../lib/push';
 import { navigate } from '../lib/router';
 import { closeOverlay } from './state';
 import { FocusTab } from './Focus';
+import { GamesInput, ProfileExtras } from './ProfilePlus';
 
 export function SettingsFrame({
   nav,
@@ -290,7 +291,7 @@ function AccountTab({ onEditProfile }: { onEditProfile: () => void }) {
 function ProfileTab() {
   const t = useT();
   const me = useMe();
-  const initial = me ? { displayName: me.displayName, pronouns: me.pronouns, about: me.about, avatar: me.avatar, banner: me.banner, bannerColor: me.bannerColor } : null;
+  const initial = me ? { displayName: me.displayName, pronouns: me.pronouns, about: me.about, avatar: me.avatar, banner: me.banner, bannerColor: me.bannerColor, games: me.games } : null;
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -327,6 +328,7 @@ function ProfileTab() {
             <ImagePick value={draft.banner} shape="wide" size={240} label={t('us.bannerImage')} onPick={async (f) => set('banner', await bannerFromFile(f).catch(() => draft.banner))} onClear={() => set('banner', null)} />
           </div>
           <TextArea label={t('pf.about')} value={draft.about} onChange={(e) => set('about', e.target.value)} maxLength={400} count={400} rows={4} placeholder={t('us.about.placeholder')} dir="auto" />
+          <GamesInput value={draft.games} onChange={(v) => set('games', v)} />
         </div>
         <div className="profile-preview">
           <span className="field-label">{t('us.preview')}</span>
@@ -349,6 +351,7 @@ function ProfileTab() {
                 {me.username}
                 {preview.pronouns ? <span className="profile-pronouns"> · {preview.pronouns}</span> : null}
               </p>
+              <ProfileExtras user={preview} />
               {preview.about ? (
                 <section className="profile-section">
                   <h4>{t('pf.about')}</h4>

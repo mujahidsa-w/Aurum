@@ -68,7 +68,7 @@ export function Discover() {
                       setBusy(s.id);
                       try {
                         await joinServer(s.id, 'public');
-                        navigate(`/channels/${s.id}`);
+                        navigate(`/channels/${s.id}/home`);
                       } catch (e) {
                         toastError(e);
                       } finally {

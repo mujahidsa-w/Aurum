@@ -38,6 +38,7 @@ import { formatDay, formatStamp, isSameDay } from '../lib/time';
 import { nameColorOf, nameFxOf } from '../components/Cosmetics';
 import { Composer, type ComposerHandle } from './Composer';
 import { Lightbox, MessageItem, type MsgEnv } from './Message';
+import { SpaceHome } from './SpaceHome';
 import { memberMenu, ProfileCard, showProfilePopover } from './Profile';
 import { useDmTitle } from './Sidebars';
 import { DmCallArea, DmCallButtons, VoiceChannelStage } from './Call';
@@ -76,6 +77,9 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
         <Button onClick={() => navigate('/channels/@me')}>{t('sv.goHome')}</Button>
       </div>
     );
+  }
+  if (channelId === 'home' && server && channels && members) {
+    return <SpaceHome server={server} channels={channels} members={members} users={users} />;
   }
   if (!server || !channels || !channelId || !channel) {
     if (channels && channels.length === 0 && server)

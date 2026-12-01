@@ -1,4 +1,4 @@
-import { AtSign, BellOff, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { AtSign, BellOff, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Star, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Avatar, GroupAvatar, hueFor, ServerIcon } from '../components/Avatar';
@@ -234,12 +234,13 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
 
   // Choose a channel when none is in the URL.
   useEffect(() => {
-    if (!channels || channels.length === 0) return;
-    if (!channelId || !channels.some((c) => c.id === channelId)) {
+    if (!channels) return;
+    if (channelId === 'home') rememberChannel(serverId, 'home');
+    else if (!channelId || !channels.some((c) => c.id === channelId)) {
+      // First visit: the space's front page; after that, wherever you were.
       const remembered = lastChannel(serverId);
-      const ordered = orderChannels(channels, server?.categories ?? []);
-      const pick = channels.find((c) => c.id === remembered) ?? ordered.find((c) => c.type === 'text') ?? ordered[0];
-      if (pick) navigate(`/channels/${serverId}/${pick.id}`, { replace: true });
+      const pick = channels.find((c) => c.id === remembered)?.id ?? 'home';
+      navigate(`/channels/${serverId}/${pick}`, { replace: true });
     } else rememberChannel(serverId, channelId);
   }, [channels, channelId, serverId, server?.categories]);
 
@@ -383,6 +384,10 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
         <p className="space-meta">{t('rail.members', { n: server.memberCount })}</p>
       </div>
       <div className="side-body channels">
+        <button type="button" className={channelId === 'home' ? 'side-link home-link-side is-active' : 'side-link home-link-side'} aria-current={channelId === 'home' ? 'page' : undefined} onClick={() => navigate(`/channels/${serverId}/home`)}>
+          <Star size={18} aria-hidden />
+          <span>{t('home.title')}</span>
+        </button>
         {channels ? <EventsRow server={server} channels={channels} canManage={perms.has('manageServer')} /> : null}
         {channels === undefined ? (
           <div className="side-skel">

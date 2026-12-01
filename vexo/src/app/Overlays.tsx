@@ -159,7 +159,7 @@ function JoinServer({ code: initial }: { code?: string }) {
       if (!inv) return setErr(t('inv.invalid'));
       if (!mine.includes(inv.server.id)) await joinServer(inv.server.id, code);
       closeOverlay();
-      navigate(`/channels/${inv.server.id}`);
+      navigate(`/channels/${inv.server.id}/home`);
     } catch (e2) {
       const c = (e2 as { code?: string }).code ?? '';
       setErr(c.includes('permission') ? t('inv.banned') : t('c.error'));

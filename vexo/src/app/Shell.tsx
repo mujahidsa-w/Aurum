@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
-import { watchWallet } from '../data/economy';
+import { syncStats, useWallet, watchWallet } from '../data/economy';
 import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
 import { useMe, usePresence, useSession } from '../data/session';
 import type { DmChannel, Status } from '../data/types';
@@ -31,6 +31,12 @@ export function Shell({ route }: { route: Route }) {
     watchWallet(meId);
     return () => watchWallet(null);
   }, [meId]);
+  // Your level and streak, on your public profile.
+  const wallet = useWallet();
+  const meProfile = useMe();
+  useEffect(() => {
+    if (wallet && meProfile) syncStats(wallet, meProfile);
+  }, [wallet, meProfile]);
   // Notifications while Vexo is closed: keep this device's push token current.
   useEffect(() => {
     if (meId) syncPush();
@@ -40,7 +46,7 @@ export function Shell({ route }: { route: Route }) {
   useSwipePanes(shellRef);
   // On phones the tab bar shows on top-level pages, not inside a conversation.
   const phone = useMedia('(max-width: 768px)');
-  const inConversation = (route.name === 'home' && !!route.dmId && !['mentions', 'quests', 'shop', 'saved'].includes(route.dmId)) || (route.name === 'server' && mobile === 'main');
+  const inConversation = (route.name === 'home' && !!route.dmId && !['mentions', 'quests', 'shop', 'saved'].includes(route.dmId)) || (route.name === 'server' && mobile === 'main' && route.channelId !== 'home');
   const tabbar = phone && !inConversation;
 
   // On phones, navigating to a conversation shows it.

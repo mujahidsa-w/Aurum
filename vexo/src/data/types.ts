@@ -21,6 +21,12 @@ export interface UserProfile {
   /** Quiet hours, and the time zone they are in. */
   focus: FocusMode[];
   tz: string;
+  /** Level points (lifetime coins) and the check-in streak, copied from the wallet. */
+  xp: number;
+  streak: number;
+  streakDay: number;
+  /** Favourite games, shown on the profile. */
+  games: string[];
 }
 
 export type Perm = 'admin' | 'manageServer' | 'manageChannels' | 'manageRoles' | 'kick' | 'ban' | 'manageMessages';

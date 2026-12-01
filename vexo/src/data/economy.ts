@@ -88,6 +88,8 @@ export interface Wallet {
   claimed: Record<string, number>;
   done: string[];
   owned: string[];
+  /** Every coin ever earned: your level. Old wallets start from the coins they hold. */
+  earned: number;
 }
 
 export const today = () => Math.floor(Date.now() / 86400000);
@@ -128,6 +130,7 @@ export function watchWallet(uid: string | null) {
         claimed: d.claimed ?? {},
         done: d.done ?? [],
         owned: d.owned ?? [],
+        earned: typeof d.earned === 'number' ? d.earned : d.coins ?? 0,
       });
     },
     () => wallet$.set(null),
@@ -155,7 +158,7 @@ export async function checkIn() {
   const t = today();
   if (w.daily === t) return;
   const streak = w.daily === t - 1 ? w.streak + 1 : 1;
-  await updateDoc(walletRef(), { coins: w.coins + checkinReward(streak), daily: t, streak, act: 'checkin' });
+  await updateDoc(walletRef(), { coins: w.coins + checkinReward(streak), earned: w.earned + checkinReward(streak), daily: t, streak, act: 'checkin' });
   return checkinReward(streak);
 }
 
@@ -203,13 +206,13 @@ export function addReactionCount(batch: WriteBatch, messagePath: string, emoji: 
 export async function claimDaily(q: 'daily_msgs' | 'daily_react') {
   const w = wallet$.get();
   if (!w) return;
-  await updateDoc(walletRef(), { coins: w.coins + DAILY_REWARD[q], claimed: { ...w.claimed, [q]: today() }, act: 'quest' });
+  await updateDoc(walletRef(), { coins: w.coins + DAILY_REWARD[q], earned: w.earned + DAILY_REWARD[q], claimed: { ...w.claimed, [q]: today() }, act: 'quest' });
 }
 
 export async function claimOnce(q: OnceQuest, proof?: string) {
   const w = wallet$.get();
   if (!w || w.done.includes(q)) return;
-  await updateDoc(walletRef(), { coins: w.coins + ONCE_REWARD[q], done: [...w.done, q], act: 'once', ...(proof ? { proof } : {}) });
+  await updateDoc(walletRef(), { coins: w.coins + ONCE_REWARD[q], earned: w.earned + ONCE_REWARD[q], done: [...w.done, q], act: 'once', ...(proof ? { proof } : {}) });
 }
 
 export async function buyItem(id: string) {
@@ -232,4 +235,30 @@ export const NO_COSMETICS: Cosmetics = { frame: '', theme: '', name: '', badge: 
 
 export async function equip(current: Cosmetics, type: ItemType, id: string) {
   await updateDoc(doc(db, 'users', myUid()), { cosmetics: { ...NO_COSMETICS, ...current, [type]: id } });
+}
+
+// ---------- levels ----------
+/** Level from lifetime coins: 25·(level−1)² coins reach a level (100 for level 3, 1,225 for level 8). */
+export function levelOf(xp: number) {
+  const level = Math.floor(Math.sqrt(Math.max(0, xp) / 25)) + 1;
+  const from = 25 * (level - 1) ** 2;
+  const to = 25 * level ** 2;
+  return { level, progress: (xp - from) / (to - from), toNext: to - xp };
+}
+
+/** Copy level and streak to your public profile when they change. */
+let lastStats = '';
+export function syncStats(w: Wallet, profile: { xp?: number; streak?: number; streakDay?: number } | null) {
+  if (!profile) return;
+  const want = { xp: w.earned, streak: w.streak, streakDay: w.daily };
+  const key = JSON.stringify(want);
+  if (key === lastStats) return;
+  if (profile.xp === want.xp && profile.streak === want.streak && profile.streakDay === want.streakDay) {
+    lastStats = key;
+    return;
+  }
+  lastStats = key;
+  updateDoc(doc(db, 'users', myUid()), want).catch(() => {
+    lastStats = '';
+  });
 }

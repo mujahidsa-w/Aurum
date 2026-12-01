@@ -105,18 +105,29 @@ service cloud.firestore {
         && str(d.customStatus, 128)
         && d.status in ['online', 'idle', 'dnd', 'invisible']
         && (!('focus' in d) || (d.focus is list && d.focus.size() <= 4))
-        && (!('tz' in d) || str(d.tz, 64));
+        && (!('tz' in d) || str(d.tz, 64))
+        && (!('games' in d) || (d.games is list && d.games.size() <= 6))
+        && (!('xp' in d) || d.xp is int) && (!('streak' in d) || d.streak is int) && (!('streakDay' in d) || d.streakDay is int);
+    }
+    // Level and streak on a profile can only follow the wallet (they are copied from it).
+    function myWallet() { return get(/databases/$(database)/documents/wallets/$(me())).data; }
+    function statsOk(d, before) {
+      return (d.get('xp', 0) == before.get('xp', 0) || d.xp <= myWallet().get('earned', 0))
+        && ((d.get('streak', 0) == before.get('streak', 0) && d.get('streakDay', 0) == before.get('streakDay', 0))
+            || (d.get('streak', 0) <= myWallet().streak && d.get('streakDay', 0) <= myWallet().daily));
     }
 
     match /users/{userId} {
       allow read: if signedIn();
       allow create: if signedIn() && me() == userId && validUser(request.resource.data)
+        && !('xp' in request.resource.data) && !('streak' in request.resource.data)
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
       allow update: if signedIn() && me() == userId && validUser(request.resource.data)
         && (request.resource.data.username == resource.data.username
             || getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId)
         && (request.resource.data.get('cosmetics', {}) == resource.data.get('cosmetics', {})
-            || cosmeticsOwned(request.resource.data.cosmetics));
+            || cosmeticsOwned(request.resource.data.cosmetics))
+        && statsOk(request.resource.data, resource.data);
       allow delete: if signedIn() && me() == userId;
 
       // Mirror of the servers this user belongs to (drives the server rail).
@@ -481,12 +492,17 @@ service cloud.firestore {
 
     function walletKeys() {
       return ['coins', 'daily', 'streak', 'day', 'msgs', 'lastMsg', 'lastMsgAt', 'reacted', 'lastReact', 'lastEmoji',
-              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt'];
+              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt', 'earned'];
+    }
+    // Every coin earned also counts toward your level (spending does not take it away).
+    // Wallets from before levels start from the coins they hold.
+    function earnedOk(b, a) {
+      return (!('earned' in a) && !('earned' in b)) || a.get('earned', -1) == b.get('earned', b.coins) + (a.coins - b.coins);
     }
 
     function wCheckin(b, a) {
       let t = day();
-      return a.act == 'checkin' && changed().hasOnly(['coins', 'daily', 'streak', 'act'])
+      return a.act == 'checkin' && changed().hasOnly(['coins', 'daily', 'streak', 'act', 'earned']) && earnedOk(b, a)
         && b.daily < t && a.daily == t
         && a.streak == (b.daily == t - 1 ? b.streak + 1 : 1)
         && a.coins == b.coins + 20 + (a.streak > 7 ? 30 : (a.streak - 1) * 5);
@@ -522,7 +538,7 @@ service cloud.firestore {
     function wQuest(b, a) {
       let t = day();
       let keys = a.claimed.diff(b.claimed).affectedKeys();
-      return a.act == 'quest' && changed().hasOnly(['coins', 'claimed', 'act']) && b.day == t
+      return a.act == 'quest' && changed().hasOnly(['coins', 'claimed', 'act', 'earned']) && earnedOk(b, a) && b.day == t
         && ((keys.hasOnly(['daily_msgs']) && b.claimed.get('daily_msgs', 0) < t && a.claimed.daily_msgs == t
               && b.msgs >= 10 && a.coins == b.coins + 40)
           || (keys.hasOnly(['daily_react']) && b.claimed.get('daily_react', 0) < t && a.claimed.daily_react == t
@@ -535,7 +551,7 @@ service cloud.firestore {
 
     function wOnce(b, a) {
       let profile = get(/databases/$(database)/documents/users/$(me())).data;
-      return a.act == 'once' && changed().hasOnly(['coins', 'done', 'proof', 'act'])
+      return a.act == 'once' && changed().hasOnly(['coins', 'done', 'proof', 'act', 'earned']) && earnedOk(b, a)
         && a.done.size() == b.done.size() + 1 && a.done.hasAll(b.done)
         && ((newDone(b, a, 'once_profile') && profile.avatar != null && profile.about.size() > 0 && a.coins == b.coins + 100)
           || (newDone(b, a, 'once_friend') && a.proof is string
@@ -560,7 +576,8 @@ service cloud.firestore {
         && request.resource.data.coins == 0 && request.resource.data.daily == 0 && request.resource.data.streak == 0
         && request.resource.data.day == 0 && request.resource.data.msgs == 0 && request.resource.data.reacted == []
         && request.resource.data.claimed == {} && request.resource.data.done == [] && request.resource.data.owned == []
-        && request.resource.data.lastMsgAt == timestamp.value(0);
+        && request.resource.data.lastMsgAt == timestamp.value(0)
+        && request.resource.data.get('earned', 0) == 0;
       allow update: if signedIn() && me() == uid
         && request.resource.data.keys().hasOnly(walletKeys())
         && (wCheckin(resource.data, request.resource.data)

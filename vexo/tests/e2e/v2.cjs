@@ -17,6 +17,7 @@ const SP = process.argv[2] || require('os').tmpdir();
     const ali = await H.uidOf(A);
     const bea = await H.uidOf(B);
     const dm = await H.makeDm(ali, bea);
+    let sid = '';
 
     await step('disappearing messages: turn on, the note shows, new messages carry the timer', async () => {
       await A.goto(`${BASE}/channels/@me/${dm}`);
@@ -118,7 +119,7 @@ const SP = process.argv[2] || require('os').tmpdir();
       await A.getByRole('button', { name: 'Start from scratch' }).click();
       await A.getByRole('button', { name: 'Create', exact: true }).click();
       await A.waitForURL(/channels\/(?!@me)[^/]+\/[^/]+$/);
-      const sid = A.url().split('/channels/')[1].split('/')[0];
+      sid = A.url().split('/channels/')[1].split('/')[0];
       await A.locator('.server-header-btn').click();
       await A.getByRole('menuitem', { name: 'Mute space' }).click();
       await A.locator('.rail-item.is-muted').waitFor();
@@ -128,6 +129,73 @@ const SP = process.argv[2] || require('os').tmpdir();
       await A.getByRole('menuitem', { name: 'Unmute' }).click();
       await A.locator('.rail-item.is-muted').waitFor({ state: 'detached' });
     });
+
+    await step('space home: a new member lands on the front page with what is going on', async () => {
+      const now = Date.now();
+      await H.put(`servers/${sid}/channels/news`, { name: 'news', type: 'announcement', topic: '', categoryId: null, position: 0, lastMessageAt: new Date(now), lastMessageBy: ali });
+      await H.put(`servers/${sid}/channels/news/messages/n1`, { authorId: ali, content: 'Tournament on Friday at 9!', createdAt: new Date(now), editedAt: 0, replyTo: null, attachments: [], reactions: {}, mentions: [], mentionsEveryone: false, pinned: false, kind: 'default' });
+      await H.put(`servers/${sid}/events/e1`, { name: 'Friday tournament', description: '', startAt: new Date(now + 86400000), endAt: new Date(now + 90000000), channelId: null, place: 'Lounge', createdBy: ali, interested: [ali] });
+      const channels = await H.list(`servers/${sid}/channels`);
+      const general = channels.find((c) => c.name === 'general');
+      await H.put(`servers/${sid}/threads/t1`, { name: 'Team line-up', parentId: general.id, messageId: null, createdBy: ali, createdAt: new Date(now), lastMessageAt: new Date(now), lastMessageBy: ali, count: 6, archived: false, forum: false, snippet: '', tags: [] });
+      await H.addMember(sid, bea);
+      await B.goto(`${BASE}/channels/${sid}`);
+      await B.waitForURL(new RegExp(`/channels/${sid}/home$`));
+      await B.locator('.space-hero h2').waitFor();
+      await B.locator('.home-announce', { hasText: 'Tournament on Friday at 9!' }).waitFor();
+      await B.locator('.home-event', { hasText: 'Friday tournament' }).waitFor();
+      await B.locator('.home-post', { hasText: 'Team line-up' }).waitFor();
+      await B.locator('.home-event').getByRole('button', { name: 'Interested' }).click();
+      await B.locator('.home-event', { hasText: '2 interested' }).waitFor({ timeout: 8000 });
+      await B.screenshot({ path: `${SP}/shots/v2-space-home.png` });
+      await B.locator('.home-room', { hasText: 'general' }).click();
+      await B.waitForURL(new RegExp(`/channels/${sid}/${general.id}$`));
+      // next time, the room you were in
+      await B.goto(`${BASE}/channels/@me`);
+      await B.goto(`${BASE}/channels/${sid}`);
+      await B.waitForURL(new RegExp(`/channels/${sid}/${general.id}$`));
+      await B.locator('.home-link-side').click();
+      await B.waitForURL(new RegExp(`/channels/${sid}/home$`));
+    });
+
+    await step('profile 2.0: checking in raises your level; level, streak and games show on your profile', async () => {
+      await A.goto(`${BASE}/channels/@me/quests`);
+      await A.locator('.quest', { hasText: 'Check in today' }).getByRole('button', { name: /Claim 20/ }).click();
+      for (let i = 0; i < 20; i++) {
+        const w = await H.get(`wallets/${ali}`);
+        if (w?.earned === 20) break;
+        await A.waitForTimeout(300);
+      }
+      const w = await H.get(`wallets/${ali}`);
+      assert(w.earned === 20 && w.coins === 20, `wallet ${JSON.stringify({ e: w.earned, c: w.coins })}`);
+      // the admin gives coins (as if earned over time); the app copies the level to the profile
+      const day = Math.floor(Date.now() / 86400000);
+      await H.put(`wallets/${ali}`, { ...w, coins: 1300, earned: 1300, streak: 9, daily: day });
+      for (let i = 0; i < 30; i++) {
+        if ((await H.get(`users/${ali}`))?.xp === 1300) break;
+        await A.waitForTimeout(300);
+      }
+      const u = await H.get(`users/${ali}`);
+      assert(u.xp === 1300 && u.streak === 9 && u.streakDay === day, `profile stats ${JSON.stringify({ xp: u.xp, s: u.streak })}`);
+      await A.getByRole('button', { name: 'User settings' }).click();
+      await A.locator('.settings-nav-item', { hasText: 'Profile' }).click();
+      const games = A.locator('#games-input');
+      await games.fill('Valorant');
+      await games.press('Enter');
+      await games.fill('Minecraft');
+      await games.press('Enter');
+      await A.getByRole('button', { name: 'Save changes' }).click();
+      await A.getByText('Saved').first().waitFor();
+      await A.keyboard.press('Escape');
+      await B.goto(`${BASE}/channels/@me/${dm}`);
+      const card = B.locator('.side-profile');
+      await card.locator('.level-badge', { hasText: 'Level 8' }).waitFor({ timeout: 10000 });
+      await card.locator('.pf-badge', { hasText: '9-day streak' }).waitFor();
+      await card.locator('.game-chip', { hasText: 'Valorant' }).waitFor();
+      await card.locator('.game-chip', { hasText: 'Minecraft' }).waitFor();
+      await card.screenshot({ path: `${SP}/shots/v2-profile.png` });
+    });
+
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);
   }

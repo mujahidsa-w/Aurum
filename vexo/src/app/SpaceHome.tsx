@@ -1,0 +1,253 @@
+// A space's front page: its cover, what is live, the latest announcement, events
+// and the most active posts, instead of dropping straight into the first room.
+import { collection, limit, orderBy, query } from 'firebase/firestore';
+import { CalendarDays, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Radio, Settings, Star, UserPlus, Volume2 } from 'lucide-react';
+import { useMemo, type CSSProperties } from 'react';
+import { Avatar, hueFor, ServerIcon } from '../components/Avatar';
+import { Button, toast, toastError } from '../components/ui';
+import { setInterested } from '../data/api';
+import { useLiveQuery } from '../data/live';
+import { toThread } from '../data/models';
+import { isUnread, permsFor, useEvents, useMessages, useReadStates, useUsers } from '../data/hooks';
+import { myUid, now$, presenceOf } from '../data/session';
+import { channelTarget, type Channel, type Member, type Server, type ServerEvent, type UserProfile } from '../data/types';
+import { joinRoom, voiceRoom } from '../lib/call';
+import { useT } from '../lib/i18n';
+import { plainText } from '../lib/markdown';
+import { navigate } from '../lib/router';
+import { formatStamp } from '../lib/time';
+import { db } from '../firebase';
+import { useRoomPeers } from './Call';
+import { mobile$, openOverlay } from './state';
+
+export function SpaceHome({ server, channels, members, users }: { server: Server; channels: Channel[]; members: Member[]; users: Record<string, UserProfile | null | undefined> }) {
+  const t = useT();
+  const me = myUid();
+  const now = now$.use();
+  const myMember = members.find((m) => m.uid === me) ?? null;
+  const perms = permsFor(server, myMember);
+  const online = members.filter((m) => presenceOf(users[`users/${m.uid}`], now) !== 'offline').length;
+  const voice = channels.filter((c) => c.type === 'voice');
+  const announce = channels.find((c) => c.type === 'announcement');
+  const reads = useReadStates();
+  const rooms = channels.filter((c) => c.type === 'text' || c.type === 'announcement' || c.type === 'forum');
+  const go = (cid: string) => navigate(`/channels/${server.id}/${cid}`);
+
+  return (
+    <div className="space-home">
+      <header className="chat-header space-home-bar">
+        <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
+          <MenuIcon size={22} />
+        </button>
+        <div className="chat-heading">
+          <Star size={20} className="chat-title-icon" aria-hidden />
+          <h1 className="chat-title">{t('home.title')}</h1>
+        </div>
+      </header>
+      <div className="space-home-scroll">
+        <section className="space-hero" style={{ '--hue': hueFor(server.id) } as CSSProperties}>
+          <div className="space-hero-art" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </div>
+          <div className="space-hero-body">
+            <ServerIcon name={server.name} icon={server.icon} id={server.id} size={84} />
+            <div className="space-hero-text">
+              <h2>{server.name}</h2>
+              {server.description || server.welcome?.description ? <p dir="auto">{server.description || server.welcome?.description}</p> : null}
+              <p className="space-hero-meta">
+                <span>{t('rail.members', { n: server.memberCount })}</span>
+                <span className="space-online">
+                  <i aria-hidden /> {t('home.online', { n: online })}
+                </span>
+              </p>
+            </div>
+            <div className="space-hero-actions">
+              <Button size="sm" onClick={() => openOverlay({ kind: 'invite', serverId: server.id })}>
+                <UserPlus size={16} aria-hidden /> {t('sv.invite')}
+              </Button>
+              {perms.has('manageServer') || server.ownerId === me ? (
+                <Button size="sm" variant="secondary" onClick={() => openOverlay({ kind: 'serverSettings', serverId: server.id })}>
+                  <Settings size={16} aria-hidden /> {t('sv.settings')}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        <div className="space-home-grid">
+          <div className="space-home-col">
+            {voice.map((c) => (
+              <LiveRoom key={c.id} server={server} channel={c} />
+            ))}
+            {announce ? <Announcement server={server} channel={announce} /> : null}
+            <TopPosts server={server} channels={channels} />
+          </div>
+          <div className="space-home-col">
+            <UpcomingEvents server={server} channels={channels} />
+            <section className="home-card">
+              <h3 className="home-card-title">{t('home.rooms')}</h3>
+              <ul className="home-rooms">
+                {rooms.map((c) => {
+                  const Icon = c.type === 'announcement' ? Megaphone : c.type === 'forum' ? MessagesSquare : Hash;
+                  const unread = isUnread(c, server.id, reads, me);
+                  return (
+                    <li key={c.id}>
+                      <button type="button" className={unread ? 'home-room is-unread' : 'home-room'} onClick={() => go(c.id)}>
+                        <Icon size={18} aria-hidden />
+                        <span>{c.name}</span>
+                        {unread ? <span className="home-room-dot" aria-label={t('rail.new')} /> : null}
+                      </button>
+                    </li>
+                  );
+                })}
+                {voice.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className="home-room" onClick={() => go(c.id)}>
+                      <Volume2 size={18} aria-hidden />
+                      <span>{c.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A voice room with people in it: who is there, and a button to join. */
+function LiveRoom({ server, channel }: { server: Server; channel: Channel }) {
+  const t = useT();
+  const basePath = `servers/${server.id}/channels/${channel.id}`;
+  const peers = useRoomPeers(basePath);
+  const users = useUsers((peers ?? []).slice(0, 5).map((p) => p.uid));
+  if (!peers?.length) return null;
+  return (
+    <section className="home-live">
+      <div className="home-live-head">
+        <span className="live-badge">
+          <Radio size={14} aria-hidden /> {t('home.liveNow')}
+        </span>
+        <span className="home-live-count">{t('home.listening', { n: peers.length })}</span>
+      </div>
+      <h3>{channel.name}</h3>
+      <div className="home-live-foot">
+        <div className="avatar-stack">
+          {peers.slice(0, 5).map((p) => (
+            <Avatar key={p.uid} user={users[`users/${p.uid}`]} size={30} noFrame />
+          ))}
+          {peers.length > 5 ? <span className="avatar-more">+{peers.length - 5}</span> : null}
+        </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            navigate(`/channels/${server.id}/${channel.id}`);
+            joinRoom(voiceRoom(server.id, channel.id, `${channel.name} / ${server.name}`)).then((err) => err && toast(t('call.unsupported'), 'error'), toastError);
+          }}
+        >
+          {t('home.join')}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** The newest message in the announcements room. */
+function Announcement({ server, channel }: { server: Server; channel: Channel }) {
+  const t = useT();
+  const target = useMemo(() => channelTarget(server.id, channel.id), [server.id, channel.id]);
+  const msgs = useMessages(target, 1);
+  const m = msgs?.[msgs.length - 1];
+  const author = useUsers(m ? [m.authorId] : [])[`users/${m?.authorId}`];
+  if (!m || m.kind !== 'default') return null;
+  return (
+    <section className="home-card home-announce">
+      <h3 className="home-card-title">
+        <Megaphone size={16} aria-hidden /> {t('home.announcement')}
+      </h3>
+      <div className="home-announce-head">
+        <Avatar user={author} size={28} noFrame />
+        <strong>{author?.displayName ?? '…'}</strong>
+        <time>{formatStamp(m.createdAt, t('c.today'), t('c.yesterday'))}</time>
+      </div>
+      <p dir="auto">{plainText(m.content, () => '…').slice(0, 400) || '📎'}</p>
+      <button type="button" className="home-link" onClick={() => navigate(`/channels/${server.id}/${channel.id}`)}>
+        {t('home.openRoom', { name: channel.name })}
+      </button>
+    </section>
+  );
+}
+
+function UpcomingEvents({ server, channels }: { server: Server; channels: Channel[] }) {
+  const t = useT();
+  const events = useEvents(server.id);
+  const me = myUid();
+  return (
+    <section className="home-card">
+      <h3 className="home-card-title">
+        <CalendarDays size={16} aria-hidden /> {t('ev.events')}
+      </h3>
+      {events?.length ? (
+        <ul className="home-events">
+          {events.slice(0, 3).map((e: ServerEvent) => {
+            const d = new Date(e.startAt);
+            const going = e.interested.includes(me);
+            const where = e.channelId ? channels.find((c) => c.id === e.channelId)?.name : e.place;
+            return (
+              <li key={e.id} className="home-event">
+                <div className="event-date" aria-hidden>
+                  <span>{new Intl.DateTimeFormat(document.documentElement.lang || 'en', { month: 'short' }).format(d)}</span>
+                  <strong>{d.getDate()}</strong>
+                </div>
+                <div className="home-event-text">
+                  <strong>{e.name}</strong>
+                  <span>
+                    {d.toLocaleTimeString(document.documentElement.lang || 'en', { hour: 'numeric', minute: '2-digit' })}
+                    {where ? ` · ${where}` : ''} · {t('ev.interestedN', { n: e.interested.length })}
+                  </span>
+                </div>
+                <Button size="sm" variant={going ? 'primary' : 'secondary'} aria-pressed={going} onClick={() => setInterested(server.id, e.id, !going).catch(toastError)}>
+                  <Star size={15} fill={going ? 'currentColor' : 'none'} aria-hidden /> {t('ev.interested')}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="home-empty">{t('home.noEvents')}</p>
+      )}
+    </section>
+  );
+}
+
+/** The busiest threads and forum posts lately. */
+function TopPosts({ server, channels }: { server: Server; channels: Channel[] }) {
+  const t = useT();
+  const list = useLiveQuery(`recentThreads:${server.id}`, () => query(collection(db, 'servers', server.id, 'threads'), orderBy('lastMessageAt', 'desc'), limit(20)), toThread);
+  const top = useMemo(() => (list ?? []).filter((x) => !x.archived && x.count > 0).sort((a, b) => b.count - a.count).slice(0, 3), [list]);
+  if (!top.length) return null;
+  return (
+    <section className="home-card">
+      <h3 className="home-card-title">
+        <MessagesSquare size={16} aria-hidden /> {t('home.topPosts')}
+      </h3>
+      <ul className="home-posts">
+        {top.map((p) => (
+          <li key={p.id}>
+            <button type="button" className="home-post" onClick={() => navigate(`/channels/${server.id}/${p.parentId}/t/${p.id}`)}>
+              <strong dir="auto">{p.name}</strong>
+              <span>
+                {p.forum ? '' : '#'}
+                {channels.find((c) => c.id === p.parentId)?.name ?? ''} · {t('th.count', { n: p.count })}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
