@@ -1,6 +1,7 @@
 import { CalendarCheck, Check, Coins, Heart, Mail, Menu as MenuIcon, MessageSquare, ShoppingBag, SmilePlus, Target, UserPlus, Users, UserRound } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
+import { isLegend, LEGEND_CREDITS } from '../components/Legend';
 import { Aura, BadgeIcon, BannerArt, itemName } from '../components/Cosmetics';
 import { Button, confirmDialog, Spinner, toast, toastError } from '../components/ui';
 import {
@@ -310,6 +311,11 @@ function ItemCard({ item }: { item: ShopItem }) {
       <ItemPreview item={item} />
       <div className="shop-item-foot">
         <strong className="shop-item-name">{itemName(item.id)}</strong>
+        {item.rarity === 'legendary' && isLegend(item.fx) && LEGEND_CREDITS[item.fx].by ? (
+          <a className="item-credit" href={LEGEND_CREDITS[item.fx].url} target="_blank" rel="noreferrer">
+            {t('eco.footage', { by: LEGEND_CREDITS[item.fx].by, license: LEGEND_CREDITS[item.fx].license })}
+          </a>
+        ) : null}
         {owned ? (
           inUse ? (
             <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => equip(me!.cosmetics ?? NO_COSMETICS, item.type, ''))}>

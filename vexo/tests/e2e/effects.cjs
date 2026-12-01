@@ -30,7 +30,7 @@ async function setCoins(uid, coins) {
     await step('shop shows the legendary effects first, then avatar effects and backgrounds', async () => {
       const heads = await A.locator('.rewards-section h2').allInnerTexts();
       assert(heads[0] === 'Legendary effects' && heads[1] === 'Avatar effects' && heads[2] === 'Profile backgrounds', JSON.stringify(heads));
-      assert((await A.locator('.item-preview.is-legend .lg-scene').count()) === 6, 'legendary scenes');
+      assert((await A.locator('.item-preview.is-legend .lg-scene video').count()) >= 1, 'legendary footage');
       assert((await A.locator('.item-preview.is-fx .avatar.has-fx').count()) === 5, 'effect previews');
       assert((await A.locator('.item-preview.is-aura .profile-aura').count()) === 4, 'aura previews');
       await A.screenshot({ path: `${SP}/shots/fx-shop.png` });
@@ -66,18 +66,20 @@ async function setCoins(uid, coins) {
       assert(['effect_stars', 'aura_starfield', 'name_rainbow'].every((x) => w.owned.includes(x)), JSON.stringify(w.owned));
     });
 
-    await step('buy the Golden lion: the lion circles your picture and fills your profile banner', async () => {
-      await setCoins(uid, 6100);
-      await A.getByText('6,100').first().waitFor({ timeout: 8000 });
+    await step('buy the Lion: real footage fills your profile banner and a ring glows round your picture', async () => {
+      await setCoins(uid, 8100);
+      await A.getByText('8,100').first().waitFor({ timeout: 8000 });
       await A.getByRole('button', { name: 'Close' }).first().click().catch(() => {});
       await A.keyboard.press('Escape');
       await A.goto(`${BASE}/channels/@me/shop`);
-      await buy('Golden lion');
+      await buy('Lion');
       await A.locator('.user-panel .avatar.fx-lion.fx-legend').waitFor({ timeout: 8000 });
       await A.getByRole('button', { name: 'User settings' }).click();
       await A.getByRole('button', { name: 'Profile', exact: true }).first().click();
       await A.locator('.profile .lg-scene.lg-lion').first().waitFor({ timeout: 8000 });
-      await A.locator('.profile .avatar .lg-ring.lg-lion').first().waitFor({ timeout: 8000 });
+      await A.locator('.profile .avatar.fx-legend.fx-lion').first().waitFor({ timeout: 8000 });
+      const playing = await A.locator('.profile .lg-scene video').first().evaluate((v) => new Promise((ok) => { if (!v.paused) return ok(true); v.addEventListener('playing', () => ok(true), { once: true }); setTimeout(() => ok(!v.paused), 6000); }));
+      assert(playing, 'the lion footage plays');
       const w = await H.get(`wallets/${uid}`);
       assert(w.coins === 100 && w.owned.includes('effect_lion'), JSON.stringify(w));
       await A.waitForTimeout(800);

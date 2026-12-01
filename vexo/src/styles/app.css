@@ -7976,425 +7976,45 @@ html.is-native .user-panel {
 }
 
 /* ===================== Legendary effects ===================== */
-.lg-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 160%;
-  height: 160%;
-  translate: -50% -50%;
-  pointer-events: none;
-  overflow: visible;
-  z-index: 1;
-}
+/* The profile banner plays real footage. */
 .lg-scene {
   position: absolute;
   inset: 0;
+  display: block;
+  overflow: hidden;
+  background: #0b0b0e;
+}
+.lg-scene video {
   width: 100%;
   height: 100%;
+  object-fit: cover;
   display: block;
+}
+/* a soft fade at the bottom so the picture and the name sit well on it */
+.lg-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.35));
+  pointer-events: none;
 }
 .profile-banner,
 .me-banner {
   position: relative;
   overflow: hidden;
 }
-/* Parts that grow, shrink or turn on their own centre; the rest move in the drawing's space */
-.lg-breathe,
-.lg-flicker,
-.lg-roar,
-.lg-gem,
-.lg-twinkle,
-.lg-sway,
-.lg-blink,
-.lg-pupil,
-.lg-zap,
-.lg-smoke,
-.lg-breath {
-  transform-box: fill-box;
-}
-/* Small avatars: a glowing ring in the effect's colours */
+/* Around the picture: a glowing ring in the effect's colours, with light running round it. */
 .avatar.fx-legend::after {
-  inset: calc(var(--size) * -0.12);
-  background: conic-gradient(from 0deg, var(--xa), var(--xb), var(--xa), var(--xb), var(--xa));
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.09))), #000 calc(100% - max(3px, calc(var(--size) * 0.09)) + 0.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.09))), #000 calc(100% - max(3px, calc(var(--size) * 0.09)) + 0.5px));
-  filter: drop-shadow(0 0 calc(var(--size) * 0.12) var(--xa));
-  animation: fx-spin 2.6s linear infinite;
+  inset: calc(var(--size) * -0.1);
+  background: conic-gradient(from 0deg, var(--xa), var(--xb) 18%, var(--xa) 36%, color-mix(in srgb, var(--xa) 40%, transparent) 60%, var(--xb) 82%, var(--xa));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.075))), #000 calc(100% - max(3px, calc(var(--size) * 0.075)) + 0.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - max(3px, calc(var(--size) * 0.075))), #000 calc(100% - max(3px, calc(var(--size) * 0.075)) + 0.5px));
+  filter: drop-shadow(0 0 calc(var(--size) * 0.1) var(--xa));
+  animation: fx-spin 3s linear infinite, lg-glow 2.4s ease-in-out infinite;
 }
-/* Big avatars draw the creature instead */
-.avatar.fx-legend:has(.lg-ring)::after {
-  content: none;
-}
-
-.lg-spin {
-  transform-origin: 100px 100px;
-  transform-box: view-box;
-  animation: lg-spin 10s linear infinite;
-}
-.lg-scene .lg-spin {
-  transform-origin: 0 0;
-}
-.lg-rev {
-  animation-direction: reverse;
-}
-@keyframes lg-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.lg-breathe {
-  transform-origin: center;
-  animation: lg-breathe 3.2s ease-in-out infinite;
-}
-@keyframes lg-breathe {
+@keyframes lg-glow {
   50% {
-    opacity: 0.65;
-    transform: scale(0.94);
-  }
-}
-.lg-flicker {
-  transform-origin: 50% 100%;
-  animation: lg-flicker 0.9s ease-in-out infinite alternate;
-}
-@keyframes lg-flicker {
-  from {
-    transform: scaleY(0.82);
-    opacity: 0.8;
-  }
-  to {
-    transform: scaleY(1.08);
-    opacity: 1;
-  }
-}
-.lg-roar {
-  transform-origin: center;
-  animation: lg-roar 3s ease-out infinite;
-}
-@keyframes lg-roar {
-  0% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  70%,
-  100% {
-    transform: scale(1.5);
-    opacity: 0;
-  }
-}
-.lg-bob {
-  animation: lg-bob 2.4s ease-in-out infinite;
-}
-@keyframes lg-bob {
-  50% {
-    transform: translateY(-3px);
-  }
-}
-.lg-gem,
-.lg-twinkle {
-  transform-origin: center;
-  animation: lg-twinkle 1.8s ease-in-out infinite;
-}
-@keyframes lg-twinkle {
-  50% {
-    opacity: 0.25;
-    transform: scale(0.6);
-  }
-}
-.lg-breath {
-  transform-origin: 0% 50%;
-  animation: lg-breath 1.6s ease-in-out infinite;
-}
-@keyframes lg-breath {
-  0%,
-  100% {
-    transform: scaleX(0.3);
-    opacity: 0;
-  }
-  50% {
-    transform: scaleX(1.2);
-    opacity: 0.9;
-  }
-}
-.lg-flap {
-  animation: lg-flap 1.4s ease-in-out infinite;
-  transform-box: view-box;
-}
-@keyframes lg-flap {
-  50% {
-    transform: rotate(-14deg);
-  }
-}
-.lg-ember {
-  animation: lg-ember 3.2s linear infinite;
-}
-@keyframes lg-ember {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-150px) translateX(10px);
-    opacity: 0;
-  }
-}
-.lg-ring .lg-ember {
-  animation-name: lg-ember-small;
-}
-@keyframes lg-ember-small {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-70px);
-    opacity: 0;
-  }
-}
-.lg-shine {
-  animation: lg-shine 2.2s ease-in-out infinite;
-}
-@keyframes lg-shine {
-  50% {
-    opacity: 0.45;
-  }
-}
-.lg-snow {
-  animation: lg-snow 4s linear infinite;
-}
-@keyframes lg-snow {
-  from {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  to {
-    transform: translateY(190px);
-    opacity: 0;
-  }
-}
-.lg-snow-fall {
-  animation: lg-snow-fall 6s linear infinite;
-}
-@keyframes lg-snow-fall {
-  to {
-    transform: translate(-20px, 170px);
-  }
-}
-.lg-zap {
-  transform-origin: center;
-  animation: lg-zap 2.2s steps(1) infinite;
-}
-@keyframes lg-zap {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  8% {
-    opacity: 1;
-  }
-  12% {
-    opacity: 0.2;
-  }
-  16% {
-    opacity: 1;
-  }
-  30% {
-    opacity: 0;
-  }
-}
-.lg-zap-ring {
-  animation: lg-zap-ring 2.2s ease-in-out infinite;
-}
-@keyframes lg-zap-ring {
-  50% {
-    stroke: #38bdf8;
-  }
-}
-.lg-sway {
-  transform-origin: center;
-  transform-box: fill-box;
-  animation: lg-sway 4s ease-in-out infinite;
-}
-@keyframes lg-sway {
-  50% {
-    transform: rotate(4deg) scale(1.03);
-  }
-}
-.lg-blink {
-  transform-origin: center;
-  animation: lg-blink 5s ease-in-out infinite;
-}
-@keyframes lg-blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  95% {
-    transform: scaleY(0.1);
-  }
-}
-.lg-look {
-  animation: lg-look 6s ease-in-out infinite;
-}
-@keyframes lg-look {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  30% {
-    transform: translateX(-16px);
-  }
-  60% {
-    transform: translateX(12px);
-  }
-}
-.lg-pupil {
-  transform-origin: center;
-  animation: lg-pupil 3s ease-in-out infinite;
-}
-@keyframes lg-pupil {
-  50% {
-    transform: scaleX(2.4);
-  }
-}
-.lg-lid-top {
-  animation: lg-lid-top 7s ease-in-out infinite;
-}
-.lg-lid-bottom {
-  animation: lg-lid-bottom 7s ease-in-out infinite;
-}
-@keyframes lg-lid-top {
-  0%,
-  86%,
-  100% {
-    transform: translateY(-62px);
-  }
-  91% {
-    transform: translateY(0);
-  }
-}
-@keyframes lg-lid-bottom {
-  0%,
-  86%,
-  100% {
-    transform: translateY(62px);
-  }
-  91% {
-    transform: translateY(0);
-  }
-}
-.lg-smoke {
-  animation: lg-smoke 8s ease-in-out infinite;
-}
-@keyframes lg-smoke {
-  50% {
-    transform: translateX(30px) scale(1.15);
-    opacity: 0.25;
-  }
-}
-.lg-howl {
-  animation: lg-howl 2s ease-out infinite;
-}
-@keyframes lg-howl {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-16px);
-    opacity: 0;
-  }
-}
-.lg-flash {
-  opacity: 0;
-  animation: lg-flash 5s steps(1) infinite;
-}
-@keyframes lg-flash {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  60% {
-    opacity: 0.25;
-  }
-  62% {
-    opacity: 0;
-  }
-  64% {
-    opacity: 0.18;
-  }
-  67% {
-    opacity: 0;
-  }
-}
-.lg-bolt {
-  animation: lg-bolt 2.6s steps(1) infinite;
-}
-@keyframes lg-bolt {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  10% {
-    opacity: 1;
-  }
-  14% {
-    opacity: 0.1;
-  }
-  18% {
-    opacity: 1;
-  }
-  32% {
-    opacity: 0;
-  }
-}
-.lg-drift {
-  animation: lg-drift 12s ease-in-out infinite alternate;
-}
-@keyframes lg-drift {
-  to {
-    transform: translateX(30px);
-  }
-}
-.lg-rain {
-  animation: lg-rain 0.8s linear infinite;
-}
-@keyframes lg-rain {
-  from {
-    transform: translate(0, -20px);
-  }
-  to {
-    transform: translate(-30px, 170px);
-  }
-}
-/* chat avatars stay calm until hovered */
-.msg .lg-ring * {
-  animation-play-state: paused;
-}
-.msg:hover .lg-ring * {
-  animation-play-state: running;
-}
-:root[data-motion='reduced'] .lg-ring *,
-:root[data-motion='reduced'] .lg-scene * {
-  animation: none !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lg-ring *,
-  .lg-scene * {
-    animation: none !important;
+    filter: drop-shadow(0 0 calc(var(--size) * 0.18) var(--xa)) brightness(1.15);
   }
 }
 
@@ -8729,4 +8349,14 @@ html.is-native .user-panel {
   .rank-tier {
     animation: none !important;
   }
+}
+.item-credit {
+  display: block;
+  margin: -2px 0 8px;
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.item-credit:hover {
+  text-decoration: underline;
 }

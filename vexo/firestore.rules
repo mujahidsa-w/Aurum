@@ -589,7 +589,7 @@ service cloud.firestore {
         'effect_pulse': 700, 'effect_aurora': 900, 'effect_orbit': 1100, 'effect_flame': 1200, 'effect_stars': 1500,
         'aura_snow': 900, 'aura_starfield': 1000, 'aura_waves': 1200, 'aura_embers': 1400,
         'name_glow': 600, 'name_shimmer': 700, 'name_rainbow': 800,
-        'effect_thunder': 4500, 'effect_wolf': 5000, 'effect_lion': 6000, 'effect_phoenix': 7000, 'effect_galaxy': 7500, 'effect_dragon': 8000
+        'effect_lion': 8000
       };
     }
 

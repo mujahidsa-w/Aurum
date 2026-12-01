@@ -1031,7 +1031,7 @@ const en = {
   'to.go': 'Time out',
   'rs.writersAllSub': 'Anyone who can see this room',
   'eco.legendary': 'Legendary effects',
-  'eco.legendarySub': 'A living creature around your picture and its own scene on your profile.',
+  'eco.legendarySub': 'Real filmed footage playing on your profile, and a glowing ring around your picture.',
   'rk.title': 'Badges',
   'rk.sub': 'They grow with you: iron, bronze, silver, then gold, diamond and mythic, which shine.',
   'rk.level': 'Level',
@@ -1051,6 +1051,7 @@ const en = {
   'rk.nextDays': '{tier} at {n} days',
   'rk.max': 'Top rank reached',
   'rk.up': 'Your {track} badge is now {tier}!',
+  'eco.footage': 'Real footage: {by} · {license}',
 };
 
 export type Key = keyof typeof en;
@@ -2066,7 +2067,7 @@ const ar: Record<Key, string> = {
   'to.go': 'إسكات',
   'rs.writersAllSub': 'كل من يستطيع رؤية هذه الغرفة',
   'eco.legendary': 'تأثيرات أسطورية',
-  'eco.legendarySub': 'مخلوق حيّ حول صورتك ومشهد كامل خاص به في ملفك الشخصي.',
+  'eco.legendarySub': 'تصوير حقيقي بيشتغل على ملفك الشخصي، وحلقة مضيئة حوالين صورتك.',
   'rk.title': 'الشارات',
   'rk.sub': 'بتكبر معك: حديد، برونز، فضة، وبعدين ذهب وألماس وأسطوري، وهدول بيلمعوا.',
   'rk.level': 'المستوى',
@@ -2086,6 +2087,7 @@ const ar: Record<Key, string> = {
   'rk.nextDays': '{tier} عند {n} يوم',
   'rk.max': 'وصلت لأعلى رتبة',
   'rk.up': 'شارة {track} صارت {tier}!',
+  'eco.footage': 'تصوير حقيقي: {by} · {license}',
 };
 
 const dicts = { en, ar };

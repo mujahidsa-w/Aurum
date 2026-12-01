@@ -29,7 +29,7 @@ const expect = async (label, ok, fn) => {
   await expect('wear an effect not bought', false, () => updateDoc(doc(db, 'users', uid), cos({ effect: 'effect_stars' })));
   await expect('wear a background not bought', false, () => updateDoc(doc(db, 'users', uid), cos({ aura: 'aura_waves' })));
   await expect('buy Stardust without the coins', false, () => updateDoc(W, { coins: -1500, owned: ['effect_stars'], item: 'effect_stars', act: 'buy' }));
-  await expect('buy the lion without the coins', false, () => updateDoc(W, { coins: -6000, owned: ['effect_lion'], item: 'effect_lion', act: 'buy' }));
+  await expect('buy the lion without the coins', false, () => updateDoc(W, { coins: -8000, owned: ['effect_lion'], item: 'effect_lion', act: 'buy' }));
   // Badges: the best streak can only follow real check-ins.
   const t = Math.floor(Date.now() / 86400000);
   await expect('a check-in that claims a longer best streak', false, () => updateDoc(W, { coins: 20, earned: 20, daily: t, streak: 1, best: 9, act: 'checkin' }));
