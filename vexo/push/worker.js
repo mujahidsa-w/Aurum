@@ -559,6 +559,18 @@ const can = (server, member, uid, perm) => {
   return [...(pr.admin || []), ...(pr[perm] || [])].some((r) => roles.includes(r));
 };
 
+/** The same room checks as firestore.rules: who can see and write, locks and timeouts. */
+const accessOk = (server, member, uid, mode, roles) =>
+  !mode || mode === 'all' || can(server, member, uid, 'admin') || (mode === 'roles' && (member?.roles || []).some((r) => (roles || []).includes(r)));
+export function mayWrite(server, member, uid, room, now = Date.now()) {
+  if (!room || !member) return false;
+  if (!accessOk(server, member, uid, room.view, room.viewRoles) || !accessOk(server, member, uid, room.send, room.sendRoles)) return false;
+  if (room.locked === true && !can(server, member, uid, 'manageMessages')) return false;
+  if (room.type === 'announcement' && !can(server, member, uid, 'manageMessages')) return false;
+  if (typeof member.timeoutUntil === 'number' && member.timeoutUntil > now) return false;
+  return true;
+}
+
 /** One scheduled message: check the author may still post there, then send it as them. */
 async function sendOne(env, fs, id, s) {
   const claim = { delete: `${ROOT}/scheduled/${id}`, currentDocument: { exists: true } };
@@ -612,7 +624,8 @@ async function sendOne(env, fs, id, s) {
     if (!server || !member || !place) return drop();
     if (kind === 'threads' && place.archived === true) return drop();
     if (kind === 'channels' && (place.type === 'voice' || place.type === 'forum')) return drop();
-    if (kind === 'channels' && place.type === 'announcement' && !can(server, member, author, 'manageMessages')) return drop();
+    const room = kind === 'channels' ? place : await fs.get(`servers/${sid}/channels/${place.parentId}`);
+    if (!mayWrite(server, member, author, room)) return drop();
     const mentions = (Array.isArray(s.mentions) ? s.mentions : []).filter((x) => typeof x === 'string' && x && x !== author).slice(0, 20);
     message.mentions = mentions;
     writes.push(

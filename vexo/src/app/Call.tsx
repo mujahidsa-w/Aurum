@@ -485,7 +485,7 @@ function IncomingCard({ dm, onClose, t }: { dm: DmChannel; onClose: () => void; 
 }
 
 // ---------- voice channels ----------
-export function VoiceChannelStage({ serverId, channelId, title }: { serverId: string; channelId: string; title: string }) {
+export function VoiceChannelStage({ serverId, channelId, title, blocked }: { serverId: string; channelId: string; title: string; blocked?: string | null }) {
   const t = useT();
   const room = voiceRoom(serverId, channelId, title);
   const here = useCall((s) => s.room?.basePath === room.basePath);
@@ -511,7 +511,8 @@ export function VoiceChannelStage({ serverId, channelId, title }: { serverId: st
           ))}
         </div>
       ) : null}
-      <div className="voice-lobby-actions">
+      {blocked ? <p className="voice-blocked">{blocked}</p> : null}
+      <div className="voice-lobby-actions" hidden={!!blocked}>
         <button type="button" className="call-pill is-accept is-big" onClick={async () => joinFailed(await joinRoom(room))}>
           <Mic size={18} /> {t('call.joinVoice')}
         </button>

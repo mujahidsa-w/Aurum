@@ -3,7 +3,7 @@ import { useState, type CSSProperties } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Aura, auraOf, BadgeIcon, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
 import { Button, closePopover, confirmDialog, copyText, Field, Modal, openMenu, openPopover, Tip, toast, toastError, type MenuItem } from '../components/ui';
-import { banMember, blockUser, kickMember, openDm, removeRelationship, requestFriend, sendMessage, setMemberRoles, unblockUser, acceptFriend } from '../data/api';
+import { banMember, blockUser, kickMember, logMod, timeoutMember, openDm, removeRelationship, requestFriend, sendMessage, setMemberRoles, unblockUser, acceptFriend } from '../data/api';
 import { displayNameIn, permsFor, roleColor, useMember, useRelationshipMap, useServer, useUser } from '../data/hooks';
 import { myUid, usePresence } from '../data/session';
 import { dmTarget, type Member, type Server, type UserProfile } from '../data/types';
@@ -285,11 +285,17 @@ export function memberMenu(e: React.MouseEvent, opts: { server: Server; member: 
   if (member.uid !== me && member.uid !== server.ownerId && (perms.has('kick') || perms.has('ban'))) {
     items.push({ separator: true });
     if (perms.has('kick'))
+      items.push(
+        member.timeoutUntil > Date.now()
+          ? { label: tr('menu.untimeout'), onSelect: () => timeoutMember(server.id, member.uid, name, 0, null).then(() => toast(tr('cmd.untimeout.done', { name }), 'success'), toastError) }
+          : { label: tr('menu.timeout'), onSelect: () => openOverlay({ kind: 'timeout', serverId: server.id, uid: member.uid, name }) },
+      );
+    if (perms.has('kick'))
       items.push({
         label: tr('pf.kick', { name }),
         danger: true,
         onSelect: async () => {
-          if (await confirmDialog({ title: tr('pf.kick', { name }), body: tr('pf.kickConfirm', { name }), danger: true, confirmLabel: tr('c.confirm') })) kickMember(server.id, member.uid).catch(toastError);
+          if (await confirmDialog({ title: tr('pf.kick', { name }), body: tr('pf.kickConfirm', { name }), danger: true, confirmLabel: tr('c.confirm') })) kickMember(server.id, member.uid).then(() => logMod(null, server.id, { a: 'kick', u: member.uid, n: name }), toastError);
         },
       });
     if (perms.has('ban')) items.push({ label: tr('pf.ban', { name }), danger: true, onSelect: () => banPrompt(server.id, member.uid, name) });
@@ -334,6 +340,7 @@ export function BanHost() {
               setBusy(true);
               try {
                 await banMember(b.sid, b.uid, reason);
+                logMod(null, b.sid, { a: 'ban', u: b.uid, n: b.name, v: reason.slice(0, 200) });
                 ban$.set(null);
                 setReason('');
               } catch (e) {

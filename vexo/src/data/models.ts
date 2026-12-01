@@ -1,7 +1,7 @@
 import type { DocumentData } from 'firebase/firestore';
 import { cleanFocus } from '../lib/focus';
 import { toMillis } from '../lib/time';
-import type { Scheduled, Ban, Bookmark, Channel, DmChannel, InboxItem, Member, Message, Relationship, Reminder, Server, ServerEmoji, ServerEvent, Thread, UserProfile } from './types';
+import type { Access, Scheduled, Ban, Bookmark, Channel, DmChannel, InboxItem, Member, Message, Relationship, Reminder, Server, ServerEmoji, ServerEvent, Thread, UserProfile } from './types';
 
 const s = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 
@@ -72,6 +72,7 @@ export function toMember(id: string, d: DocumentData): Member {
     roles: Array.isArray(d.roles) ? d.roles : [],
     nick: s(d.nick),
     joinedAt: toMillis(d.joinedAt),
+    timeoutUntil: toMillis(d.timeoutUntil),
   };
 }
 
@@ -86,8 +87,17 @@ export function toChannel(id: string, d: DocumentData): Channel {
     lastMessageAt: toMillis(d.lastMessageAt),
     lastMessageBy: s(d.lastMessageBy),
     tags: Array.isArray(d.tags) ? d.tags.filter((x: unknown): x is string => typeof x === 'string') : [],
+    view: access(d.view),
+    viewRoles: strings(d.viewRoles),
+    send: access(d.send),
+    sendRoles: strings(d.sendRoles),
+    sync: d.sync !== false,
+    locked: d.locked === true,
+    slowmode: typeof d.slowmode === 'number' && d.slowmode > 0 ? d.slowmode : 0,
   };
 }
+const access = (v: unknown): Access => (v === 'roles' || v === 'admins' ? v : 'all');
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 export function toThread(id: string, d: DocumentData): Thread {
   return {
@@ -135,7 +145,7 @@ export function toMessage(id: string, d: DocumentData): Message {
     mentions: Array.isArray(d.mentions) ? d.mentions : [],
     mentionsEveryone: !!d.mentionsEveryone,
     pinned: !!d.pinned,
-    kind: d.kind === 'join' || d.kind === 'ttl' ? d.kind : 'default',
+    kind: d.kind === 'join' || d.kind === 'ttl' || d.kind === 'mod' ? d.kind : 'default',
     ttl: typeof d.ttl === 'number' && d.ttl > 0 ? d.ttl : 0,
     forwarded: d.forwarded && typeof d.forwarded === 'object' ? { authorId: s(d.forwarded.authorId), from: s(d.forwarded.from) } : null,
     sticker: typeof d.sticker === 'string' ? d.sticker : null,

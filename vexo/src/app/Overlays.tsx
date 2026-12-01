@@ -1,7 +1,7 @@
 import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, MessagesSquare, Search, Sparkles, Users, Volume2 } from 'lucide-react';
+import { CategorySettings, RoomSettings, TimeoutModal } from './RoomSettings';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Avatar, GroupAvatar, ImagePick, ServerIcon } from '../components/Avatar';
-import { collection, query } from 'firebase/firestore';
 import { Button, confirmDialog, copyText, Field, Modal, TextArea, toast, toastError } from '../components/ui';
 import {
   addToGroup,
@@ -24,12 +24,11 @@ import {
   updateProfile,
   updateServer,
 } from '../data/api';
-import { useChannels, useDm, useDms, useMember, useMyServerIds, useRelationships, useServer, useUsers } from '../data/hooks';
-import { useLiveDocs, useLiveQueries } from '../data/live';
+import { useChannels, useDm, useDms, useMember, useMyServerIds, useRelationships, useServer, useUsers, useVisibleChannels } from '../data/hooks';
+import { useLiveDocs } from '../data/live';
 import { toChannel, toServer } from '../data/models';
 import { myUid, useMe } from '../data/session';
 import { dmTarget, type ChannelType, type ChatTarget, type Message } from '../data/types';
-import { db } from '../firebase';
 import { randomId } from '../lib/ids';
 import { publicOrigin } from '../lib/native';
 import { useT, type Key } from '../lib/i18n';
@@ -49,6 +48,9 @@ export function Overlays() {
       {o?.kind === 'invite' ? <InviteModal serverId={o.serverId} /> : null}
       {o?.kind === 'channel' ? <ChannelModal serverId={o.serverId} channelId={o.channelId} categoryId={o.categoryId ?? null} /> : null}
       {o?.kind === 'category' ? <CategoryModal serverId={o.serverId} categoryId={o.categoryId} /> : null}
+      {o?.kind === 'roomSettings' ? <RoomSettings serverId={o.serverId} channelId={o.channelId} tab={o.tab} /> : null}
+      {o?.kind === 'categorySettings' ? <CategorySettings serverId={o.serverId} categoryId={o.categoryId} /> : null}
+      {o?.kind === 'timeout' ? <TimeoutModal serverId={o.serverId} uid={o.uid} name={o.name} /> : null}
       {o?.kind === 'newDm' ? <NewDm addTo={o.addTo} /> : null}
       {o?.kind === 'nickname' ? <NicknameModal serverId={o.serverId} /> : null}
       {o?.kind === 'profile' ? <ProfileModal userId={o.userId} serverId={o.serverId} onClose={closeOverlay} /> : null}
@@ -668,10 +670,8 @@ function QuickSwitcher() {
 
 function useServers(ids: string[]) {
   const docs = useLiveDocs(ids.map((id) => `servers/${id}`), toServer);
-  const chans = useLiveQueries(
-    ids.map((sid) => ({ key: `channels:${sid}`, makeQuery: () => query(collection(db, 'servers', sid, 'channels')) })),
-    toChannel,
-  );
+  // Only rooms you can see.
+  const chans = useVisibleChannels(ids);
   return ids
     .map((id) => {
       const server = docs[`servers/${id}`];

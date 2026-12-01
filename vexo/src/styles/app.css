@@ -7798,3 +7798,157 @@ html.is-native .user-panel {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ===================== Moderation ===================== */
+.channel-flag {
+  flex: none;
+  color: var(--text-3);
+}
+.channel-link,
+.category,
+.channel {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.room-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sheet-title {
+  margin: 0 4px 10px;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text);
+}
+.access-picker {
+  border: 0;
+  padding: 0;
+  margin: 0 0 22px;
+}
+.access-picker .radio-cards {
+  display: grid;
+  gap: 8px;
+}
+.is-inherited .radio-cards {
+  opacity: 0.75;
+}
+.role-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.role-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.role-check input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.role-check .role-pill-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--role);
+}
+.role-check.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.role-check:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.role-checks .field-error {
+  flex-basis: 100%;
+}
+.mod-clear-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.mod-clear-row .input {
+  width: 110px;
+}
+.audit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.audit-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: var(--r-md);
+}
+.audit-row:hover {
+  background: var(--bg-hover);
+}
+.audit-row p {
+  margin: 0;
+  line-height: 1.45;
+}
+.audit-row span {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.command-hint {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  font-size: 13px;
+}
+.command-hint code {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.command-hint span {
+  color: var(--muted);
+}
+.suggest-cmd {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.voice-blocked {
+  color: var(--muted);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--card);
+}
+.msg-system.is-mod .msg-system-icon {
+  color: var(--cyan);
+}

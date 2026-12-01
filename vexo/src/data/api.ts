@@ -24,6 +24,7 @@ import {
   getDocs,
   increment,
   limit,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -42,7 +43,7 @@ import { addReactionCount, recordMessage } from './economy';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
 import { myUid, profileGate, session } from './session';
-import { targetUrl, type Moment, type Scheduled, type Attachment, type Category, type ChannelType, type ChatTarget, type Gif, type Perm, type PollOption, type ReplyRef, type Role, type Server, type Status, type UserProfile } from './types';
+import { targetUrl, type Access, type Channel, type Moment, type Scheduled, type Attachment, type Category, type ChannelType, type ChatTarget, type Gif, type Perm, type PollOption, type ReplyRef, type Role, type Server, type Status, type UserProfile } from './types';
 
 const BANNER_COLORS = ['#3b4a5a', '#4a3b5a', '#5a3b44', '#3b5a4e', '#5a4c3b', '#2f4f6b', '#6b3f2f'];
 
@@ -336,7 +337,7 @@ export async function joinServer(sid: string, via: string) {
     const chans = await getDocs(collection(db, 'servers', sid, 'channels'));
     const first = chans.docs
       .map((d) => toChannel(d.id, d.data()))
-      .filter((c) => c.type === 'text')
+      .filter((c) => c.type === 'text' && c.view === 'all' && c.send === 'all' && !c.locked)
       .sort((a, b) => a.position - b.position)[0];
     if (first) await sendMessage({ kind: 'channel', serverId: sid, channelId: first.id, basePath: `servers/${sid}/channels/${first.id}` }, { content: '', kind: 'join' });
   } catch {
@@ -476,7 +477,22 @@ export async function createChannel(sid: string, data: { name: string; type: Cha
   return ref.id;
 }
 
-export async function updateChannel(sid: string, cid: string, patch: { name?: string; topic?: string; type?: ChannelType; categoryId?: string | null; position?: number; tags?: string[] }) {
+export interface ChannelPatch {
+  name?: string;
+  topic?: string;
+  type?: ChannelType;
+  categoryId?: string | null;
+  position?: number;
+  tags?: string[];
+  view?: Access;
+  viewRoles?: string[];
+  send?: Access;
+  sendRoles?: string[];
+  sync?: boolean;
+  locked?: boolean;
+  slowmode?: number;
+}
+export async function updateChannel(sid: string, cid: string, patch: ChannelPatch) {
   const p = { ...patch };
   if (p.name !== undefined) p.name = slugChannel(p.name);
   await updateDoc(doc(db, 'servers', sid, 'channels', cid), p);
@@ -507,7 +523,7 @@ export interface OutgoingMessage {
   attachments?: Attachment[];
   mentions?: string[];
   mentionsEveryone?: boolean;
-  kind?: 'default' | 'join';
+  kind?: 'default' | 'join' | 'mod';
   inboxSnippet?: string;
   sticker?: string;
   gif?: Gif;
@@ -567,6 +583,8 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, lastSnippet: preview.slice(0, 140) });
   } else if (target.kind === 'thread') batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, count: increment(1) });
   else batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
+  // Slowmode: the rules check when you last wrote in this room.
+  if (target.kind === 'channel' && target.slowmode) batch.set(doc(db, target.basePath, 'slow', uid), { at: serverTimestamp() });
   const notify = new Set(m.mentions ?? []);
   if (m.replyTo && m.replyTo.authorId !== uid) notify.add(m.replyTo.authorId);
   notify.delete(uid);
@@ -1065,5 +1083,102 @@ export async function reportMessage(target: ChatTarget, msg: { id: string; autho
     snippet: snippet.slice(0, 300),
     reason: reason.slice(0, 300),
     at: serverTimestamp(),
+  });
+}
+
+// ---------- moderation ----------
+/** What a moderation note in a room says: an action, who it was about, and a value. */
+export interface ModNote {
+  a: 'lock' | 'unlock' | 'slow' | 'clear' | 'topic' | 'kick' | 'ban' | 'unban' | 'timeout' | 'untimeout' | 'role' | 'unrole' | 'nick';
+  /** The person it was about, and their name at the time. */
+  u?: string;
+  n?: string;
+  /** Seconds, a count, a role name, a reason or a topic. */
+  v?: string | number;
+}
+export function parseModNote(content: string): ModNote | null {
+  try {
+    const n = JSON.parse(content);
+    return n && typeof n.a === 'string' ? (n as ModNote) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Leave a note in the room ("locked the room") and an entry in the space's moderation log. */
+export async function logMod(target: ChatTarget | null, sid: string, note: ModNote) {
+  const content = JSON.stringify(note).slice(0, 3900);
+  await Promise.all([
+    target ? sendMessage(target, { content, kind: 'mod' }).catch(() => {}) : Promise.resolve(),
+    addDoc(collection(db, 'servers', sid, 'audit'), {
+      by: myUid(),
+      action: note.a,
+      target: note.u ?? null,
+      detail: content.slice(0, 300),
+      room: target && target.kind !== 'dm' ? target.channelId : null,
+      at: serverTimestamp(),
+    }).catch(() => {}),
+  ]);
+}
+
+export async function setRoomLocked(target: ChatTarget, locked: boolean) {
+  await updateDoc(doc(db, 'servers', target.serverId!, 'channels', target.channelId), { locked });
+  await logMod(target, target.serverId!, { a: locked ? 'lock' : 'unlock' });
+}
+export async function setSlowmode(target: ChatTarget, seconds: number) {
+  await updateDoc(doc(db, 'servers', target.serverId!, 'channels', target.channelId), { slowmode: seconds });
+  await logMod({ ...target, slowmode: 0 }, target.serverId!, { a: 'slow', v: seconds });
+}
+export async function setTopic(target: ChatTarget, topic: string) {
+  await updateDoc(doc(db, 'servers', target.serverId!, 'channels', target.channelId), { topic: topic.slice(0, 1024) });
+  await logMod(target, target.serverId!, { a: 'topic', v: topic.slice(0, 300) });
+}
+
+/** Delete the last n messages of a conversation (1 to 100). */
+export async function purgeMessages(target: ChatTarget, n: number) {
+  const count = Math.max(1, Math.min(100, Math.floor(n)));
+  const qs = await getDocs(query(collection(db, target.basePath, 'messages'), orderBy('createdAt', 'desc'), limit(count)));
+  const batch = writeBatch(db);
+  qs.docs.forEach((d) => batch.delete(d.ref));
+  await batch.commit();
+  if (target.serverId) await logMod(target, target.serverId, { a: 'clear', v: qs.size });
+  return qs.size;
+}
+
+/** Time someone out for this many minutes (0 lifts it). */
+export async function timeoutMember(sid: string, uid: string, name: string, minutes: number, target: ChatTarget | null, reason = '') {
+  await updateDoc(doc(db, 'servers', sid, 'members', uid), { timeoutUntil: minutes > 0 ? Timestamp.fromMillis(Date.now() + minutes * 60000) : null });
+  await logMod(target, sid, minutes > 0 ? { a: 'timeout', u: uid, n: name, v: minutes * 60 + (reason ? ` ${reason.slice(0, 200)}` : '') } : { a: 'untimeout', u: uid, n: name });
+}
+export async function setMemberNick(sid: string, uid: string, name: string, nick: string, target: ChatTarget | null) {
+  await updateDoc(doc(db, 'servers', sid, 'members', uid), { nick: nick.slice(0, 32) });
+  await logMod(target, sid, { a: 'nick', u: uid, n: name, v: nick.slice(0, 32) });
+}
+export async function unbanByUsername(sid: string, username: string) {
+  const name = normalizeUsername(username.replace(/^@/, ''));
+  const snap = await getDoc(doc(db, 'usernames', name));
+  const uid = snap.data()?.uid as string | undefined;
+  if (!uid) throw new Error('not-found');
+  await deleteDoc(doc(db, 'servers', sid, 'bans', uid));
+  return uid;
+}
+
+/** Save a category: its name and who can see it, passed on to the rooms that follow it. */
+export async function saveCategory(sid: string, categories: Category[], cat: Category, rooms: Channel[]) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'servers', sid), { categories: categories.map((c) => (c.id === cat.id ? cat : c)) });
+  for (const r of rooms) {
+    if (r.categoryId !== cat.id || !r.sync) continue;
+    batch.update(doc(db, 'servers', sid, 'channels', r.id), { view: cat.view ?? 'all', viewRoles: cat.viewRoles ?? [] });
+  }
+  await batch.commit();
+}
+
+/** Moderation log entries, newest first. */
+export async function loadAudit(sid: string) {
+  const qs = await getDocs(query(collection(db, 'servers', sid, 'audit'), orderBy('at', 'desc'), limit(100)));
+  return qs.docs.map((d) => {
+    const x = d.data();
+    return { id: d.id, by: String(x.by ?? ''), action: String(x.action ?? ''), detail: String(x.detail ?? ''), room: (x.room as string | null) ?? null, at: (x.at as Timestamp | undefined)?.toMillis?.() ?? 0 };
   });
 }

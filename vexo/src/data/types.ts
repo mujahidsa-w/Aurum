@@ -40,9 +40,15 @@ export interface Role {
   perms: Perm[];
 }
 
+/** Who can do something in a room: everyone, people with certain roles, or only admins. */
+export type Access = 'all' | 'roles' | 'admins';
+
 export interface Category {
   id: string;
   name: string;
+  /** Who can see the rooms in it (rooms that follow the category). */
+  view?: Access;
+  viewRoles?: string[];
 }
 
 export interface Server {
@@ -66,6 +72,8 @@ export interface Member {
   roles: string[];
   nick: string;
   joinedAt: number;
+  /** Timed out: cannot send messages until then (0 = not timed out). */
+  timeoutUntil: number;
 }
 
 export type ChannelType = 'text' | 'announcement' | 'voice' | 'forum';
@@ -81,6 +89,17 @@ export interface Channel {
   lastMessageBy: string;
   /** Forum channels: the tags posts can carry. */
   tags: string[];
+  /** Who can see the room and who can write in it. */
+  view: Access;
+  viewRoles: string[];
+  send: Access;
+  sendRoles: string[];
+  /** Takes its view setting from its category. */
+  sync: boolean;
+  /** Locked: only people who can manage messages can write. */
+  locked: boolean;
+  /** Seconds each person waits between messages (0 = off). */
+  slowmode: number;
 }
 /** A side conversation under a message, or a post in a forum channel. */
 export interface Thread {
@@ -167,7 +186,7 @@ export interface Message {
   mentionsEveryone: boolean;
   pinned: boolean;
   /** 'ttl': someone changed how long messages last in a DM (content holds the seconds). */
-  kind: 'default' | 'join' | 'ttl';
+  kind: 'default' | 'join' | 'ttl' | 'mod';
   /** Disappearing messages: seconds after sending when it is gone (0 = keeps). */
   ttl: number;
   forwarded: { authorId: string; from: string } | null;
@@ -281,6 +300,8 @@ export interface ChatTarget {
   parentId?: string;
   /** DMs with disappearing messages: how long new ones last, in seconds. */
   ttl?: number;
+  /** Rooms with slowmode: seconds between your messages. */
+  slowmode?: number;
 }
 
 export function channelTarget(serverId: string, channelId: string): ChatTarget {

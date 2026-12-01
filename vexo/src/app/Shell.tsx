@@ -4,7 +4,7 @@ import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
-import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
+import { channelKey, isDmUnread, isUnread, useVisibleChannels, useDms, useInbox, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer, useUser } from '../data/hooks';
 import { useMe, usePresence, useSession } from '../data/session';
 import type { DmChannel, Status } from '../data/types';
 import { useT } from '../lib/i18n';
@@ -244,7 +244,7 @@ function ServerRail({ route }: { route: Route }) {
   const t = useT();
   const me = useMe();
   const ids = useMyServerIds() ?? [];
-  const channels = useAllChannels(ids);
+  const channels = useVisibleChannels(ids);
   const reads = useReadStates();
   const inbox = useInbox() ?? [];
   const dms = useDms() ?? [];

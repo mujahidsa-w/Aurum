@@ -6,7 +6,7 @@ import { BadgeIcon, nameColorOf, nameFxOf } from '../components/Cosmetics';
 import { toastError } from '../components/ui';
 import { saveFocus } from '../data/api';
 import { itemById, levelOf, today, useWallet } from '../data/economy';
-import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMoments, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer } from '../data/hooks';
+import { channelKey, isDmUnread, isUnread, useVisibleChannels, useDms, useInbox, useMoments, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer } from '../data/hooks';
 import { myUid, now$, useMe } from '../data/session';
 import { activeFocus, clockLabel } from '../lib/focus';
 import { useT } from '../lib/i18n';
@@ -37,7 +37,7 @@ export function SquareButton({ label, onClick, children, dot }: { label: string;
 export function SpacesPage() {
   const t = useT();
   const sids = useMyServerIds();
-  const chans = useAllChannels(sids ?? []);
+  const chans = useVisibleChannels(sids ?? []);
   const reads = useReadStates();
   const inbox = useInbox() ?? [];
   const muted = useMutedSpaces();

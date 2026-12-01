@@ -4,7 +4,7 @@ import { db } from '../firebase';
 import { useLiveDoc, useLiveDocs, useLiveQueries, useLiveQuery } from './live';
 import { toScheduled, toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toServerEmoji, toUser, toThread, toEvent } from './models';
 import { myUid, now$, session } from './session';
-import type { Channel, ChatTarget, Member, Moment, Perm, Server, UserProfile } from './types';
+import type { Access, Channel, ChatTarget, Member, Moment, Perm, Server, UserProfile } from './types';
 
 export const useUser = (uid: string | null | undefined) => useLiveDoc(uid ? `users/${uid}` : null, toUser);
 export const useUsers = (uids: string[]) => useLiveDocs(uids.map((u) => `users/${u}`), toUser);
@@ -287,4 +287,51 @@ export function useMoments(onlySpace?: string | null) {
     groups.sort((a, b) => Number(b.authorId === uid) - Number(a.authorId === uid) || Number(b.unseen) - Number(a.unseen) || b.items[b.items.length - 1].createdAt - a.items[a.items.length - 1].createdAt);
     return groups;
   }, [specs, results, now, uid]);
+}
+
+// ---------- room access (the same rules as firestore.rules) ----------
+export function accessOk(mode: Access, roles: string[], server: Server | null | undefined, member: Member | null | undefined, uid = myUid()) {
+  if (mode === 'all') return true;
+  if (!server) return false;
+  if (permsFor(server, member, uid).has('admin')) return true;
+  return mode === 'roles' && !!member?.roles.some((r) => roles.includes(r));
+}
+export const canSeeRoom = (server: Server | null | undefined, member: Member | null | undefined, ch: Channel, uid = myUid()) => accessOk(ch.view, ch.viewRoles, server, member, uid);
+/** Why you cannot write in a room, or null when you can. */
+export function writeBlock(server: Server | null | undefined, member: Member | null | undefined, ch: Channel, uid = myUid(), now = Date.now()): 'hidden' | 'send' | 'locked' | 'announcement' | 'timeout' | null {
+  const perms = permsFor(server, member, uid);
+  if (!canSeeRoom(server, member, ch, uid)) return 'hidden';
+  if (member && member.timeoutUntil > now && server?.ownerId !== uid) return 'timeout';
+  if (ch.type === 'announcement' && !perms.has('manageMessages')) return 'announcement';
+  if (ch.locked && !perms.has('manageMessages')) return 'locked';
+  if (!accessOk(ch.send, ch.sendRoles, server, member, uid)) return 'send';
+  return null;
+}
+export function isModerator(server: Server | null | undefined, member: Member | null | undefined, uid = myUid()) {
+  const p = permsFor(server, member, uid);
+  return p.has('manageMessages') || p.has('kick') || p.has('ban') || p.has('manageChannels') || p.has('manageRoles');
+}
+
+/** Your own member record in each of these spaces. */
+export function useMyMembers(sids: string[]) {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  return useLiveDocs(uid ? sids.map((sid) => `servers/${sid}/members/${uid}`) : [], toMember);
+}
+
+/** Rooms you can see in each of these spaces (others are left out). */
+export function useVisibleChannels(sids: string[]) {
+  const all = useAllChannels(sids);
+  const servers = useLiveDocs(sids.map((sid) => `servers/${sid}`), toServer);
+  const members = useMyMembers(sids);
+  const uid = session.use((s) => s.user?.uid ?? '');
+  return useMemo(() => {
+    const out: Record<string, Channel[] | undefined> = {};
+    for (const sid of sids) {
+      const list = all[`channels:${sid}`];
+      const server = servers[`servers/${sid}`];
+      const member = members[`servers/${sid}/members/${uid}`];
+      out[`channels:${sid}`] = list ? list.filter((c) => canSeeRoom(server, member, c, uid)) : undefined;
+    }
+    return out;
+  }, [sids, all, servers, members, uid]);
 }

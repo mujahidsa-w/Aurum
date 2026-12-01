@@ -1,9 +1,9 @@
-import { AtSign, BellOff, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Star, Sun, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { AtSign, BellOff, Bookmark, ChevronDown, EyeOff, Lock, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Star, Sun, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Avatar, GroupAvatar, hueFor, ServerIcon } from '../components/Avatar';
-import { confirmDialog, copyText, openMenu, Tip, toast, toastError, type MenuItem } from '../components/ui';
-import { deleteChannel, forgetServer, leaveServer, markRead, markServerRead, reorderChannels, setSpaceMuted, updateServer } from '../data/api';
+import { confirmDialog, openMenu, Tip, toast, toastError, type MenuItem } from '../components/ui';
+import { forgetServer, leaveServer, markRead, markServerRead, setSpaceMuted } from '../data/api';
 import {
   isDmUnread,
   isUnread,
@@ -12,6 +12,8 @@ import {
   useDms,
   useInbox,
   useMember,
+  canSeeRoom,
+  writeBlock,
   useMutedSpaces,
   useReadStates,
   useRelationships,
@@ -25,10 +27,10 @@ import type { Channel, DmChannel } from '../data/types';
 import { db } from '../firebase';
 import { joinRoom, voiceRoom } from '../lib/call';
 import { t as tr, useT } from '../lib/i18n';
-import { publicOrigin } from '../lib/native';
 import { navigate } from '../lib/router';
 import { VoiceChannelPeople } from './Call';
 import { WatchLine } from './Watch';
+import { categoryMenuItems, Hold, roomMenuItems, showActions } from './RoomSettings';
 import { EventsRow, WelcomeModal, wasWelcomed } from './Community';
 import { lastChannel, openOverlay, rememberChannel } from './state';
 
@@ -204,7 +206,8 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
   const server = useServer(serverId);
   const me = myUid();
   const member = useMember(serverId, me);
-  const channels = useChannels(member ? serverId : null);
+  const allChannels = useChannels(member ? serverId : null);
+  const channels = useMemo(() => allChannels?.filter((c) => canSeeRoom(server, member, c, me)), [allChannels, server, member, me]);
   const reads = useReadStates();
   const inbox = useInbox() ?? [];
   const perms = permsFor(server, member);
@@ -246,15 +249,16 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
 
   // Choose a channel when none is in the URL.
   useEffect(() => {
-    if (!channels) return;
+    if (!channels || !allChannels) return;
     if (channelId === 'home') rememberChannel(serverId, 'home');
-    else if (!channelId || !channels.some((c) => c.id === channelId)) {
+    // A room that exists but is hidden from you stays: it says it is private.
+    else if (!channelId || !allChannels.some((c) => c.id === channelId)) {
       // First visit: the space's front page; after that, wherever you were.
       const remembered = lastChannel(serverId);
       const pick = channels.find((c) => c.id === remembered)?.id ?? 'home';
       navigate(`/channels/${serverId}/${pick}`, { replace: true });
     } else rememberChannel(serverId, channelId);
-  }, [channels, channelId, serverId, server?.categories]);
+  }, [channels, allChannels, channelId, serverId, server?.categories]);
 
   const groups = useMemo(() => {
     const cats = server?.categories ?? [];
@@ -314,72 +318,6 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
     openMenu(e.currentTarget.getBoundingClientRect(), items, 'start');
   };
 
-  const move = async (ch: Channel, dir: -1 | 1) => {
-    const known = new Set(server.categories.map((c) => c.id));
-    const groupOf = (c: Channel) => (c.categoryId && known.has(c.categoryId) ? c.categoryId : null);
-    const ordered = orderChannels(channels ?? [], server.categories);
-    const i = ordered.findIndex((c) => c.id === ch.id);
-    let j = i + dir;
-    while (j >= 0 && j < ordered.length && groupOf(ordered[j]) !== groupOf(ch)) j += dir;
-    if (i < 0 || j < 0 || j >= ordered.length) return;
-    [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
-    try {
-      await reorderChannels(serverId, ordered.map((c) => ({ id: c.id, categoryId: groupOf(c) })));
-    } catch (err) {
-      toastError(err);
-    }
-  };
-
-  const channelMenu = (e: React.MouseEvent, ch: Channel) => {
-    const items: MenuItem[] = [
-      { label: t('ch.markRead'), onSelect: () => markRead({ serverId, channelId: ch.id }) },
-      { label: t('ch.copyLink'), onSelect: () => copyText(`${publicOrigin()}/channels/${serverId}/${ch.id}`) },
-    ];
-    if (canManage) {
-      items.push({ separator: true });
-      items.push({ label: t('ch.edit'), onSelect: () => openOverlay({ kind: 'channel', serverId, channelId: ch.id }) });
-      items.push({ label: t('ch.moveUp'), onSelect: () => move(ch, -1) });
-      items.push({ label: t('ch.moveDown'), onSelect: () => move(ch, 1) });
-      items.push({
-        label: t('ch.delete'),
-        danger: true,
-        onSelect: async () => {
-          if (await confirmDialog({ title: t('ch.delete'), body: t('ch.deleteConfirm', { name: ch.name }), danger: true, confirmLabel: t('c.delete') })) {
-            try {
-              await deleteChannel(serverId, ch.id);
-            } catch (err) {
-              toastError(err);
-            }
-          }
-        },
-      });
-    }
-    openMenu(e, items);
-  };
-
-  const categoryMenu = (e: React.MouseEvent, catId: string, name: string) => {
-    if (!canManage) return;
-    openMenu(e, [
-      { label: t('ch.editCategory'), onSelect: () => openOverlay({ kind: 'category', serverId, categoryId: catId }) },
-      { label: t('sv.createChannel'), onSelect: () => openOverlay({ kind: 'channel', serverId, categoryId: catId }) },
-      {
-        label: t('ch.deleteCategory'),
-        danger: true,
-        onSelect: async () => {
-          if (await confirmDialog({ title: t('ch.deleteCategory'), body: t('ch.deleteCategoryConfirm', { name }), danger: true, confirmLabel: t('c.delete') })) {
-            try {
-              const inCat = (channels ?? []).filter((c) => c.categoryId === catId);
-              await updateServer(serverId, { categories: server.categories.filter((c) => c.id !== catId) });
-              if (inCat.length) await reorderChannels(serverId, orderChannels(channels ?? [], server.categories).map((c) => ({ id: c.id, categoryId: c.categoryId === catId ? null : c.categoryId })));
-            } catch (err) {
-              toastError(err);
-            }
-          }
-        },
-      },
-    ]);
-  };
-
   return (
     <div className="side-server">
       {welcome && server.welcome?.enabled && channels ? <WelcomeModal server={server} channels={channels} onClose={() => setWelcome(false)} /> : null}
@@ -412,10 +350,32 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
             const isCollapsed = g.id ? collapsed[g.id] : false;
             const shown = isCollapsed ? g.channels.filter((c) => c.id === channelId || isUnread(c, serverId, reads, me)) : g.channels;
             if (!g.id && g.channels.length === 0) return null;
+            if (g.id && g.channels.length === 0 && !canManage) return null;
             return (
               <section key={g.id ?? 'loose'} className="channel-group">
                 {g.id ? (
-                  <div className="category" onContextMenu={(e) => categoryMenu(e, g.id!, g.name)}>
+                  <Hold
+                    as="div"
+                    className="category"
+                    onMenu={(at) => {
+                      const category = server.categories.find((c) => c.id === g.id);
+                      if (!category) return;
+                      showActions(
+                        at,
+                        category.name,
+                        categoryMenuItems({
+                          server,
+                          category,
+                          channels: allChannels ?? [],
+                          canManage,
+                          collapsed: !!isCollapsed,
+                          onToggle: () => setCollapsed((c) => ({ ...c, [g.id!]: !c[g.id!] })),
+                          markRead: () => markServerRead(serverId, g.channels.map((c) => c.id)),
+                          t,
+                        }),
+                      );
+                    }}
+                  >
                     <button type="button" className="category-btn" aria-expanded={!isCollapsed} onClick={() => setCollapsed((c) => ({ ...c, [g.id!]: !c[g.id!] }))}>
                       <ChevronDown size={12} className="category-chev" aria-hidden />
                       <span>{g.name}</span>
@@ -427,7 +387,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                         </button>
                       </Tip>
                     ) : null}
-                  </div>
+                  </Hold>
                 ) : null}
                 <ul className="channel-list">
                   {shown.map((c) => {
@@ -436,7 +396,17 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                     const Icon = c.type === 'announcement' ? Megaphone : c.type === 'voice' ? Volume2 : c.type === 'forum' ? MessagesSquare : Hash;
                     const voice = c.type === 'voice';
                     return (
-                      <li key={c.id} className={['channel', c.id === channelId && 'is-active', unread && 'is-unread'].filter(Boolean).join(' ')} onContextMenu={(e) => channelMenu(e, c)}>
+                      <Hold
+                        key={c.id}
+                        className={['channel', c.id === channelId && 'is-active', unread && 'is-unread'].filter(Boolean).join(' ')}
+                        onMenu={(at) =>
+                          showActions(
+                            at,
+                            `${c.type === 'voice' ? '' : '#'}${c.name}`,
+                            roomMenuItems({ server, channel: c, channels: allChannels ?? [], canManage, canModerate: perms.has('manageMessages'), t, markRead: () => markRead({ serverId, channelId: c.id }) }),
+                          )
+                        }
+                      >
                         <a
                           href={`/channels/${serverId}/${c.id}`}
                           className="channel-link"
@@ -445,11 +415,13 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                             e.preventDefault();
                             navigate(`/channels/${serverId}/${c.id}`);
                             // Voice channels connect on click, like walking into a room.
-                            if (voice && server) joinRoom(voiceRoom(serverId, c.id, `${c.name} / ${server.name}`)).then((err) => err && toast(t('call.unsupported'), 'error'));
+                            if (voice && server && !writeBlock(server, member, c, me)) joinRoom(voiceRoom(serverId, c.id, `${c.name} / ${server.name}`)).then((err) => err && toast(t('call.unsupported'), 'error'));
                           }}
                         >
                           <Icon size={18} className="channel-icon" aria-hidden />
                           <span className="channel-name">{c.name}</span>
+                          {c.view !== 'all' ? <EyeOff size={13} className="channel-flag" aria-label={t('rs.private')} /> : null}
+                          {c.locked ? <Lock size={13} className="channel-flag" aria-label={t('rs.locked')} /> : null}
                         </a>
                         {mentions ? <span className="badge">{mentions}</span> : null}
                         <span className="channel-tools">
@@ -459,8 +431,8 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                             </button>
                           </Tip>
                           {canManage ? (
-                            <Tip label={t('ch.edit')}>
-                              <button type="button" className="icon-btn icon-btn-sm" aria-label={t('ch.edit')} onClick={() => openOverlay({ kind: 'channel', serverId, channelId: c.id })}>
+                            <Tip label={t('menu.roomSettings')}>
+                              <button type="button" className="icon-btn icon-btn-sm" aria-label={t('menu.roomSettings')} onClick={() => openOverlay({ kind: 'roomSettings', serverId, channelId: c.id })}>
                                 <Settings size={15} />
                               </button>
                             </Tip>
@@ -468,7 +440,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                         </span>
                         {voice ? <WatchLine serverId={serverId} channelId={c.id} /> : null}
                         {voice ? <VoiceChannelPeople basePath={`servers/${serverId}/channels/${c.id}`} /> : null}
-                      </li>
+                      </Hold>
                     );
                   })}
                 </ul>

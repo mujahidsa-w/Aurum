@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
 import { toast, toastError } from '../components/ui';
 import { joinRoom, voiceRoom } from '../lib/call';
-import { channelKey, isDmUnread, isUnread, useAllChannels, useDms, useInbox, useMyServerIds, useReadStates, useServer, useUser } from '../data/hooks';
+import { channelKey, isDmUnread, isUnread, useVisibleChannels, useDms, useInbox, useMyServerIds, useReadStates, useServer, useUser } from '../data/hooks';
 import { toMessage } from '../data/models';
 import { myUid, now$, useMe } from '../data/session';
 import type { Channel, DmChannel, InboxItem, Message } from '../data/types';
@@ -30,7 +30,7 @@ export function CatchUp() {
   const hour = new Date(now).getHours();
   const greet = hour < 5 ? t('cu.night') : hour < 12 ? t('cu.morning') : hour < 18 ? t('cu.afternoon') : t('cu.evening');
   const sids = useMyServerIds() ?? [];
-  const chans = useAllChannels(sids);
+  const chans = useVisibleChannels(sids);
   const reads = useReadStates();
   const inbox = useInbox() ?? [];
   const uid = myUid();

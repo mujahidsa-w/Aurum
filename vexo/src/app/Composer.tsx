@@ -1,4 +1,4 @@
-import { BarChart3, Clock, FileText, Hash, Mic, PlusCircle, SendHorizontal, Smile, Upload, X } from 'lucide-react';
+import { BarChart3, Clock, FileText, Hash, Mic, PlusCircle, SendHorizontal, Slash, Smile, Upload, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { closePopover, openMenu, openPopover, toast, toastError, useAutoResize } from '../components/ui';
@@ -14,6 +14,7 @@ import { canRecord, RecordingBar, useRecorder } from './VoiceRecorder';
 import { composerInsert$ } from './state';
 import { haptic } from '../lib/haptics';
 import { scheduleFrom, SendLaterModal } from './SendLater';
+import { commandsFor, COMMANDS, isCommandError, runCommand, usageOf, type CommandEnv } from './Commands';
 
 export interface ComposerHandle {
   addFiles: (files: File[]) => void;
@@ -21,7 +22,7 @@ export interface ComposerHandle {
 }
 
 interface Suggest {
-  kind: 'user' | 'channel' | 'emoji' | 'everyone' | 'custom';
+  kind: 'user' | 'channel' | 'emoji' | 'everyone' | 'custom' | 'command';
   id: string;
   label: string;
   sub?: string;
@@ -44,6 +45,10 @@ interface Props {
   /** The server's own emoji. */
   customEmoji?: ServerEmoji[];
   customLabel?: string;
+  /** In a space's rooms: moderation commands ("/clear 20"). */
+  commands?: CommandEnv | null;
+  /** A short line under the box, e.g. slowmode. */
+  note?: string | null;
 }
 
 interface Pending {
@@ -72,6 +77,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   const gifInput = useRef<HTMLInputElement>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [laterText, setLaterText] = useState<string | null>(null);
+  const lastSent = useRef(0);
+  const dismissed = useRef<string | null>(null);
   const recorder = useRecorder();
   const caret = useRef<number | null>(null);
   useAutoResize(ta, value, 300);
@@ -152,7 +159,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   }
 
   const computeSuggest = (text: string, caret: number) => {
+    // Closed with Escape: stay closed until the text changes.
+    if (dismissed.current !== null) {
+      if (dismissed.current === text) return setSuggest(null);
+      dismissed.current = null;
+    }
     const before = text.slice(0, caret);
+    // "/" at the start lists the commands you may use.
+    const cmd = props.commands ? before.match(/^\/([a-z]*)$/i) : null;
+    if (cmd && props.commands) {
+      const items = commandsFor(props.commands, cmd[1]).map((c): Suggest => ({ kind: 'command', id: c.name, label: usageOf(c), sub: t(c.desc), insert: `/${c.name} ` }));
+      return setSuggest(items.length ? { items, start: 0, end: caret, index: 0 } : null);
+    }
     const m = before.match(/(^|\s)([@#:])([\p{L}\p{N}_.-]*)$/u);
     if (!m) return setSuggest(null);
     const trigger = m[2];
@@ -227,8 +245,33 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
     haptic('tap');
     const raw = replaceShortcodes(value.trim());
     if (!raw && files.length === 0) return;
+    if (props.commands && /^\/[a-z]/i.test(raw) && !files.length) {
+      if (/^\/help\s*$/i.test(raw)) {
+        setValue('/');
+        computeSuggest('/', 1);
+        return;
+      }
+      setSending(true);
+      try {
+        const msg = await runCommand(props.commands, raw);
+        setValue('');
+        setSuggest(null);
+        toast(msg, 'success');
+      } catch (e) {
+        if (isCommandError(e)) toast(e.message, 'error');
+        else toastError(e);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     if (raw.length > 4000) {
       toast(t('msg.tooLong'), 'error');
+      return;
+    }
+    // Slowmode: wait between messages (the rules enforce it too).
+    if (target.slowmode && lastSent.current && Date.now() - lastSent.current < target.slowmode * 1000) {
+      toast(t('block.wait', { n: Math.ceil((target.slowmode * 1000 - (Date.now() - lastSent.current)) / 1000) }), 'info');
       return;
     }
     const out = props.resolveOutgoing(raw);
@@ -253,6 +296,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         }
         if (!attachments.length && !out.content) return;
       }
+      lastSent.current = Date.now();
       await sendMessage(target, {
         content: out.content,
         mentions: out.mentions,
@@ -281,8 +325,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   }
 
   const left = 4000 - value.length;
+  const typing = props.commands ? value.match(/^\/([a-z]+)\s/i) : null;
+  const hint = typing ? COMMANDS.find((c) => c.name === typing[1].toLowerCase()) : null;
   return (
     <div className="composer" ref={root}>
+      {hint && !suggest ? (
+        <div className="command-hint" role="status">
+          <code>{usageOf(hint)}</code>
+          <span>{t(hint.desc)}</span>
+        </div>
+      ) : null}
       {suggest ? (
         <div className="suggest" role="listbox">
           {suggest.items.map((s, i) => (
@@ -306,6 +358,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
                 <span className="suggest-emoji">{s.label}</span>
               ) : s.kind === 'custom' ? (
                 <img className="custom-emoji" src={s.label} alt="" width={22} height={22} />
+              ) : s.kind === 'command' ? (
+                <span className="suggest-cmd" aria-hidden>
+                  <Slash size={14} />
+                </span>
               ) : null}
               {s.kind !== 'emoji' && s.kind !== 'custom' ? <span className="suggest-label">{s.label}</span> : null}
               {s.sub ? <span className="suggest-sub">{s.sub}</span> : null}
@@ -420,13 +476,22 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
                 setSuggest({ ...suggest, index: (suggest.index + (e.key === 'ArrowDown' ? 1 : n - 1)) % n });
                 return;
               }
+              const pick = suggest.items[suggest.index];
+              // "/lock" typed in full: Enter runs it rather than completing it.
+              if (e.key === 'Enter' && pick.kind === 'command' && value.trim() === pick.insert.trim()) {
+                e.preventDefault();
+                setSuggest(null);
+                send();
+                return;
+              }
               if (e.key === 'Enter' || e.key === 'Tab') {
                 e.preventDefault();
-                applySuggest(suggest.items[suggest.index]);
+                applySuggest(pick);
                 return;
               }
               if (e.key === 'Escape') {
                 e.preventDefault();
+                dismissed.current = value;
                 setSuggest(null);
                 return;
               }
@@ -510,7 +575,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         />
       ) : null}
       {left < 300 ? <p className={left < 0 ? 'composer-limit is-over' : 'composer-limit'}>{t('msg.limit', { n: left })}</p> : null}
-      {sending ? <p className="composer-status">{t('msg.uploading')}</p> : null}
+      {sending ? <p className="composer-status">{t('msg.uploading')}</p> : props.note ? <p className="composer-status">{props.note}</p> : null}
     </div>
   );
 });

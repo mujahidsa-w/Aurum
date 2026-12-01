@@ -1,6 +1,6 @@
 // A space's front page: its cover, what is live, the latest announcement, events
 // and the most active posts, instead of dropping straight into the first room.
-import { collection, limit, orderBy, query } from 'firebase/firestore';
+import { collection, limit, query, where } from 'firebase/firestore';
 import { CalendarDays, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Radio, Settings, Star, UserPlus, Volume2 } from 'lucide-react';
 import { useMemo, type CSSProperties } from 'react';
 import { Avatar, hueFor, ServerIcon } from '../components/Avatar';
@@ -232,7 +232,9 @@ function UpcomingEvents({ server, channels }: { server: Server; channels: Channe
 /** The busiest threads and forum posts lately. */
 function TopPosts({ server, channels }: { server: Server; channels: Channel[] }) {
   const t = useT();
-  const list = useLiveQuery(`recentThreads:${server.id}`, () => query(collection(db, 'servers', server.id, 'threads'), orderBy('lastMessageAt', 'desc'), limit(20)), toThread);
+  // Only threads of rooms you can see (the rules check each room).
+  const ids = channels.filter((c) => c.type !== 'voice').map((c) => c.id).slice(0, 30);
+  const list = useLiveQuery(ids.length ? `recentThreads:${server.id}:${ids.join(',')}` : null, () => query(collection(db, 'servers', server.id, 'threads'), where('parentId', 'in', ids), limit(60)), toThread);
   const top = useMemo(() => (list ?? []).filter((x) => !x.archived && x.count > 0).sort((a, b) => b.count - a.count).slice(0, 3), [list]);
   if (!top.length) return null;
   return (

@@ -30,6 +30,42 @@ service cloud.firestore {
         || roles.hasAny(s.permRoles.get(perm, []));
     }
 
+    // ---------- who can see and write in a room ----------
+    function chanPath(sid, cid) { return /databases/$(database)/documents/servers/$(sid)/channels/$(cid); }
+    // 'all', 'roles' (people with one of these roles) or 'admins'. Admins and the owner always pass.
+    function accessOk(sid, mode, roles) {
+      return mode == 'all' || isAdmin(sid) || (mode == 'roles' && get(memberPath(sid, me())).data.roles.hasAny(roles));
+    }
+    function canSee(sid, cid) {
+      let c = get(chanPath(sid, cid)).data;
+      return accessOk(sid, c.get('view', 'all'), c.get('viewRoles', []));
+    }
+    function notTimedOut(sid) {
+      let m = get(memberPath(sid, me())).data;
+      return m.get('timeoutUntil', null) == null || m.timeoutUntil < request.time;
+    }
+    function canWrite(sid, cid) {
+      let c = get(chanPath(sid, cid)).data;
+      return accessOk(sid, c.get('view', 'all'), c.get('viewRoles', []))
+        && accessOk(sid, c.get('send', 'all'), c.get('sendRoles', []))
+        && (c.get('locked', false) != true || can(sid, 'manageMessages'))
+        && notTimedOut(sid);
+    }
+    // Slowmode: your previous message in this room was long enough ago (tracked in slow/{uid}).
+    function slowOk(sid, cid) {
+      let sm = get(chanPath(sid, cid)).data.get('slowmode', 0);
+      let slow = /databases/$(database)/documents/servers/$(sid)/channels/$(cid)/slow/$(me());
+      return sm == 0 || can(sid, 'manageMessages')
+        || (getAfter(slow).data.at == request.time && (!exists(slow) || get(slow).data.at + duration.value(sm, 's') <= request.time));
+    }
+    function isMod(sid) {
+      return can(sid, 'manageMessages') || can(sid, 'kick') || can(sid, 'ban') || can(sid, 'manageChannels') || can(sid, 'manageRoles');
+    }
+    // Notes left by moderation commands ("locked the room") come only from moderators.
+    function modOk(sid) { return request.resource.data.kind != 'mod' || isMod(sid); }
+    function threadParent(sid, tid) { return get(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.parentId; }
+    function threadParentAfter(sid, tid) { return getAfter(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.parentId; }
+
     function validNewMessage() {
       let d = request.resource.data;
       return d.authorId == me()
@@ -44,7 +80,7 @@ service cloud.firestore {
         && d.reactions is map && d.reactions.size() == 0
         && d.pinned == false
         && d.mentions is list && d.mentions.size() <= 50
-        && d.kind in ['default', 'join', 'ttl']
+        && d.kind in ['default', 'join', 'ttl', 'mod']
         && (!('ttl' in d) || d.ttl is int);
     }
     // Servers have no disappearing messages.
@@ -282,6 +318,12 @@ service cloud.firestore {
         allow update: if isMember(sid) && (
           (memberId == me() && onlyChanged(['nick']) && str(request.resource.data.nick, 32))
           || (can(sid, 'manageRoles') && onlyChanged(['roles']) && request.resource.data.roles.size() <= 30)
+          || (can(sid, 'manageRoles') && onlyChanged(['nick']) && str(request.resource.data.nick, 32))
+          // Time out (or forgive) someone: not yourself, not the owner.
+          || (can(sid, 'kick') && onlyChanged(['timeoutUntil']) && memberId != me()
+              && memberId != get(serverPath(sid)).data.ownerId
+              && (request.resource.data.timeoutUntil == null
+                  || (request.resource.data.timeoutUntil is timestamp && request.resource.data.timeoutUntil < request.time + duration.value(29, 'd'))))
         );
         allow delete: if signedIn() && (
           (memberId == me() && !existsAfter(serverPath(sid)))
@@ -293,9 +335,10 @@ service cloud.firestore {
 
       // Threads under messages, and posts in forum channels.
       match /threads/{tid} {
-        allow read: if isMember(sid);
+        allow read: if isMember(sid) && canSee(sid, resource.data.parentId);
         allow create: if isMember(sid) && validThread(request.resource.data)
-          && get(/databases/$(database)/documents/servers/$(sid)/channels/$(request.resource.data.parentId)).data.type in ['text', 'announcement', 'forum'];
+          && get(/databases/$(database)/documents/servers/$(sid)/channels/$(request.resource.data.parentId)).data.type in ['text', 'announcement', 'forum']
+          && canWrite(sid, request.resource.data.parentId);
         allow update: if isMember(sid) && (
           // a new message: activity and the count go up by one
           (onlyChanged(['lastMessageAt', 'lastMessageBy', 'count']) && request.resource.data.lastMessageBy == me()
@@ -306,10 +349,11 @@ service cloud.firestore {
         allow delete: if isMember(sid) && (resource.data.createdBy == me() || can(sid, 'manageMessages'));
 
         match /messages/{mid} {
-          allow read: if isMember(sid);
-          allow create: if isMember(sid) && validNewMessage() && keepsForever()
-            && getAfter(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.archived == false;
-          allow update: if isMember(sid) && (
+          allow read: if isMember(sid) && canSee(sid, threadParent(sid, tid));
+          allow create: if isMember(sid) && validNewMessage() && keepsForever() && modOk(sid)
+            && getAfter(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.archived == false
+            && canWrite(sid, threadParentAfter(sid, tid));
+          allow update: if isMember(sid) && canSee(sid, threadParent(sid, tid)) && (
             authorEdit()
             || onlyChanged(['reactions'])
             || (onlyChanged(['pinned']) && can(sid, 'manageMessages'))
@@ -342,6 +386,17 @@ service cloud.firestore {
             && resource.data.interested.toSet().difference(request.resource.data.interested.toSet()).hasOnly([me()]))
         );
         allow delete: if isMember(sid) && can(sid, 'manageServer');
+      }
+
+      // Moderation log: what moderators did, readable by moderators.
+      match /audit/{aid} {
+        allow read: if isMember(sid) && isMod(sid);
+        allow create: if isMember(sid) && isMod(sid)
+          && request.resource.data.keys().hasOnly(['by', 'action', 'target', 'detail', 'room', 'at'])
+          && request.resource.data.by == me() && request.resource.data.at == request.time
+          && str(request.resource.data.action, 32) && str(request.resource.data.detail, 300)
+          && (request.resource.data.target == null || request.resource.data.target is string)
+          && (request.resource.data.room == null || request.resource.data.room is string);
       }
 
       // Moments shared with the whole space.
@@ -386,11 +441,12 @@ service cloud.firestore {
         allow delete: if isMember(sid) && can(sid, 'manageChannels');
 
         match /messages/{mid} {
-          allow read: if isMember(sid);
-          allow create: if isMember(sid) && validNewMessage() && keepsForever()
+          allow read: if isMember(sid) && canSee(sid, cid);
+          allow create: if isMember(sid) && validNewMessage() && keepsForever() && modOk(sid)
             && (get(/databases/$(database)/documents/servers/$(sid)/channels/$(cid)).data.type != 'announcement'
-                || can(sid, 'manageMessages'));
-          allow update: if isMember(sid) && (
+                || can(sid, 'manageMessages'))
+            && canWrite(sid, cid) && slowOk(sid, cid);
+          allow update: if isMember(sid) && canSee(sid, cid) && (
             authorEdit()
             || onlyChanged(['reactions'])
             || (onlyChanged(['pinned']) && can(sid, 'manageMessages'))
@@ -398,34 +454,41 @@ service cloud.firestore {
           allow delete: if isMember(sid) && (resource.data.authorId == me() || can(sid, 'manageMessages'));
 
           match /votes/{uid} {
-            allow read: if isMember(sid);
-            allow create, update: if isMember(sid)
+            allow read: if isMember(sid) && canSee(sid, cid);
+            allow create, update: if isMember(sid) && canSee(sid, cid)
               && voteOk(uid, /databases/$(database)/documents/servers/$(sid)/channels/$(cid)/messages/$(mid));
             allow delete: if isMember(sid) && uid == me();
           }
         }
 
         match /typing/{tid} {
-          allow read: if isMember(sid);
-          allow write: if isMember(sid) && tid == me();
+          allow read: if isMember(sid) && canSee(sid, cid);
+          allow write: if isMember(sid) && tid == me() && canSee(sid, cid);
+        }
+
+        // Slowmode bookkeeping: when you last wrote here.
+        match /slow/{uid} {
+          allow read: if isMember(sid) && uid == me();
+          allow create, update: if isMember(sid) && uid == me()
+            && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
         }
 
         match /peers/{uid} {
-          allow read: if isMember(sid);
-          allow create, update: if isMember(sid) && peerOk(uid)
+          allow read: if isMember(sid) && canSee(sid, cid);
+          allow create, update: if isMember(sid) && peerOk(uid) && canWrite(sid, cid)
             && get(/databases/$(database)/documents/servers/$(sid)/channels/$(cid)).data.type == 'voice';
           // Leave, or (with Manage messages) disconnect someone.
           allow delete: if isMember(sid) && (uid == me() || can(sid, 'manageMessages'));
         }
         match /signals/{id} {
           allow read: if isMember(sid) && resource.data.to == me();
-          allow create: if isMember(sid) && signalOk();
+          allow create: if isMember(sid) && signalOk() && canSee(sid, cid);
           allow delete: if isMember(sid) && (resource.data.to == me() || resource.data.from == me());
         }
         // Watch together: what plays in a voice room. Anyone in the space can steer it.
         match /watch/{wid} {
-          allow read: if isMember(sid);
-          allow create, update: if isMember(sid) && wid == 'state' && validWatch(request.resource.data)
+          allow read: if isMember(sid) && canSee(sid, cid);
+          allow create, update: if isMember(sid) && wid == 'state' && validWatch(request.resource.data) && canWrite(sid, cid)
             && get(/databases/$(database)/documents/servers/$(sid)/channels/$(cid)).data.type == 'voice';
           allow delete: if isMember(sid);
         }
@@ -478,7 +541,7 @@ service cloud.firestore {
 
       match /messages/{mid} {
         allow read: if inDm(dmId);
-        allow create: if inDm(dmId) && notBlockedIn(dmId) && validNewMessage() && ttlMatches(dmId);
+        allow create: if inDm(dmId) && notBlockedIn(dmId) && validNewMessage() && ttlMatches(dmId) && request.resource.data.kind != 'mod';
         allow update: if inDm(dmId) && (authorEdit() || onlyChanged(['reactions']) || onlyChanged(['pinned']));
         // Your own messages, and anyone's once their time is up.
         allow delete: if inDm(dmId) && (resource.data.authorId == me()
@@ -646,7 +709,8 @@ service cloud.firestore {
         && d.createdAt == request.time
         && d.sendAt is timestamp && d.sendAt > request.time && d.sendAt < request.time + duration.value(31, 'd')
         && ((p.size() == 2 && p[0] == 'dms' && inDm(p[1]))
-          || (p.size() == 4 && p[0] == 'servers' && p[2] in ['channels', 'threads'] && isMember(p[1])));
+          || (p.size() == 4 && p[0] == 'servers' && p[2] == 'channels' && isMember(p[1]) && canWrite(p[1], p[3]))
+          || (p.size() == 4 && p[0] == 'servers' && p[2] == 'threads' && isMember(p[1])));
     }
     match /scheduled/{id} {
       allow read, delete: if signedIn() && resource.data.authorId == me();

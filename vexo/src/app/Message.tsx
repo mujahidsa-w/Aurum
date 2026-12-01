@@ -1,9 +1,10 @@
-import { Clock, CornerUpLeft, Download, FileText, Forward, MoreHorizontal, Pencil, Pin, Reply, SmilePlus, Timer } from 'lucide-react';
+import { Clock, CornerUpLeft, ShieldCheck, Download, FileText, Forward, MoreHorizontal, Pencil, Pin, Reply, SmilePlus, Timer } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Avatar } from '../components/Avatar';
 import { BadgeIcon, nameFxOf } from '../components/Cosmetics';
 import { confirmDialog, Modal, openMenu, openPopover, closePopover, Tip, toastError, useAutoResize, isTouch, type MenuItem } from '../components/ui';
-import { deleteMessage, editMessage, loadFile, toggleReaction } from '../data/api';
+import { deleteMessage, editMessage, loadFile, parseModNote, toggleReaction, type ModNote } from '../data/api';
+import { formatSeconds } from './Commands';
 import type { Attachment, ChatTarget, Member, Message, ServerEmoji, Thread, UserProfile } from '../data/types';
 import { isEmojiOnly, QUICK_REACTIONS, replaceShortcodes } from '../lib/emoji';
 import { formatBytes } from '../lib/image';
@@ -289,6 +290,26 @@ function MessageImpl({
     } else if (p.fired) e.preventDefault();
   };
 
+  if (msg.kind === 'mod') {
+    const note = parseModNote(msg.content);
+    return (
+      <div className="msg msg-system is-mod" data-mid={msg.id}>
+        <span className="msg-system-icon" aria-hidden>
+          <ShieldCheck size={15} />
+        </span>
+        <span className="msg-system-text">
+          <button type="button" className="msg-author-inline" onClick={(e) => showProfile(msg.authorId, e)} style={color ? { color } : undefined}>
+            {name}
+          </button>{' '}
+          {note ? describeMod(note, env.nameOf) : ''}
+        </span>
+        <time className="msg-system-time" dateTime={new Date(msg.createdAt).toISOString()} title={formatFull(msg.createdAt)}>
+          {formatStamp(msg.createdAt, tt('c.today'), tt('c.yesterday'))}
+        </time>
+      </div>
+    );
+  }
+
   if (msg.kind === 'ttl') {
     const secs = Number(msg.content) || 0;
     return (
@@ -515,3 +536,40 @@ function MessageImpl({
 }
 
 export const MessageItem = memo(MessageImpl);
+
+/** "locked this room.", "timed out Sara for 10 min. Reason: spam" */
+export function describeMod(n: ModNote, nameOf: (uid: string) => string) {
+  const who = n.n || (n.u ? nameOf(n.u) : '…');
+  const [head, ...rest] = String(n.v ?? '').split(' ');
+  const reason = (vals: string) => (vals ? ` ${t('mod.reason', { reason: vals })}` : '');
+  switch (n.a) {
+    case 'lock':
+      return t('mod.lock');
+    case 'unlock':
+      return t('mod.unlock');
+    case 'slow':
+      return Number(n.v) ? t('mod.slow', { time: formatSeconds(Number(n.v)) }) : t('mod.slowOff');
+    case 'clear':
+      return t('mod.clear', { n: Number(n.v) || 0 });
+    case 'topic':
+      return t('mod.topic');
+    case 'kick':
+      return t('mod.kick', { name: who }) + reason(String(n.v ?? ''));
+    case 'ban':
+      return t('mod.ban', { name: who }) + reason(String(n.v ?? ''));
+    case 'unban':
+      return t('mod.unban', { name: who });
+    case 'timeout':
+      return t('mod.timeout', { name: who, time: formatSeconds(Number(head) || 0) }) + reason(rest.join(' '));
+    case 'untimeout':
+      return t('mod.untimeout', { name: who });
+    case 'role':
+      return t('mod.role', { name: who, role: String(n.v ?? '') });
+    case 'unrole':
+      return t('mod.unrole', { name: who, role: String(n.v ?? '') });
+    case 'nick':
+      return t('mod.nick', { name: who });
+    default:
+      return '';
+  }
+}

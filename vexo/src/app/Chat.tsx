@@ -1,4 +1,4 @@
-import { ArrowDown, AtSign, ChevronLeft, Crown, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Pin, Search, Timer, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { ArrowDown, AtSign, ChevronLeft, Crown, Lock, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Pin, Search, Timer, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, GroupAvatar, ServerIcon } from '../components/Avatar';
 import { Button, closePopover, openMenu, openPopover, Spinner, Tip } from '../components/ui';
@@ -6,9 +6,11 @@ import { clearExpired, createThread, holdUnread, markRead, setDmTtl, TTL_CHOICES
 import { useLiveDoc } from '../data/live';
 import { toMessage } from '../data/models';
 import {
+  canSeeRoom,
   channelKey,
   displayNameIn,
   permsFor,
+  writeBlock,
   roleColor,
   topRole,
   useChannels,
@@ -39,6 +41,7 @@ import { nameColorOf, nameFxOf } from '../components/Cosmetics';
 import { Composer, type ComposerHandle } from './Composer';
 import { Lightbox, MessageItem, type MsgEnv } from './Message';
 import { SpaceHome } from './SpaceHome';
+import { formatSeconds, type CommandEnv } from './Commands';
 import { ScheduledPills } from './SendLater';
 import { memberMenu, ProfileCard, showProfilePopover } from './Profile';
 import { useDmTitle } from './Sidebars';
@@ -68,7 +71,9 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
   const users = useUsers((members ?? []).map((m) => m.uid));
   const channel = channels?.find((c) => c.id === channelId);
   const perms = permsFor(server, myMember);
-  const threads = useThreads(myMember && channel && channel.type !== 'voice' ? serverId : null, channel?.id);
+  const visible = !!channel && canSeeRoom(server, myMember, channel, me);
+  const threads = useThreads(myMember && channel && visible && channel.type !== 'voice' ? serverId : null, channel?.id);
+  const now = now$.use();
   const wide = useMedia('(min-width: 1100px)');
 
   if (server === null || myMember === null) {
@@ -80,7 +85,7 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
     );
   }
   if (channelId === 'home' && server && channels && members) {
-    return <SpaceHome server={server} channels={channels} members={members} users={users} />;
+    return <SpaceHome server={server} channels={channels.filter((c) => canSeeRoom(server, myMember, c, me))} members={members} users={users} />;
   }
   if (!server || !channels || !channelId || !channel) {
     if (channels && channels.length === 0 && server)
@@ -98,6 +103,30 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
     const u = users[`users/${m.uid}`];
     return { uid: m.uid, user: u, member: m, name: displayNameIn(u, m) };
   });
+  if (!visible) {
+    return (
+      <div className="chat">
+        <header className="chat-header">
+          <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
+            <MenuIcon size={22} />
+          </button>
+          <div className="chat-heading">
+            <Lock size={20} className="chat-title-icon" aria-hidden />
+            <h1 className="chat-title">{t('rs.private')}</h1>
+          </div>
+        </header>
+        <div className="main-empty">
+          <Lock size={40} aria-hidden />
+          <p>
+            <strong>{t('block.hidden')}</strong>
+          </p>
+          <p>{t('block.hiddenSub')}</p>
+          <Button onClick={() => navigate(`/channels/${serverId}/home`)}>{t('home.title')}</Button>
+        </div>
+      </div>
+    );
+  }
+  const block = writeBlock(server, myMember, channel, me, now);
   const header = (icon: ReactNode, extra?: ReactNode) => (
     <header className="chat-header">
       <button type="button" className="icon-btn mobile-only" aria-label={t('nav.openMenu')} onClick={() => mobile$.set('nav')}>
@@ -114,7 +143,7 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
     return (
       <div className="chat is-voice">
         {header(<Volume2 size={22} className="chat-title-icon" aria-hidden />)}
-        <VoiceChannelStage serverId={serverId} channelId={channel.id} title={`${channel.name} / ${server.name}`} />
+        <VoiceChannelStage serverId={serverId} channelId={channel.id} title={`${channel.name} / ${server.name}`} blocked={block === 'locked' ? t('block.locked') : block === 'timeout' || block === 'send' ? t('block.send') : null} />
       </div>
     );
   }
@@ -123,8 +152,17 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
   ) : null;
   if (channel.type === 'forum') return thread ?? <ForumView server={server} channel={channel} header={header(<MessagesSquare size={22} className="chat-title-icon" aria-hidden />)} />;
 
-  const canPost = channel.type !== 'announcement' || perms.has('manageMessages');
-  const target = channelTarget(serverId, channel.id);
+  const blockText =
+    block === 'announcement'
+      ? t('ch.readOnly')
+      : block === 'locked'
+        ? t('block.locked')
+        : block === 'timeout'
+          ? t('block.timeout', { time: new Date(myMember?.timeoutUntil ?? 0).toLocaleString(document.documentElement.lang || 'en', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) })
+          : block === 'send'
+            ? t('block.send')
+            : null;
+  const target = { ...channelTarget(serverId, channel.id), slowmode: perms.has('manageMessages') ? 0 : channel.slowmode };
   const openThread = async (m: Message) => {
     const existing = threads?.find((x) => x.messageId === m.id);
     if (existing) return navigate(`/channels/${serverId}/${channel.id}/t/${existing.id}`);
@@ -148,8 +186,10 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
       canManage={perms.has('manageMessages')}
       canPin={perms.has('manageMessages')}
       canMentionEveryone={perms.has('manageMessages')}
-      disabledReason={canPost ? null : t('ch.readOnly')}
+      disabledReason={blockText}
       placeholder={t('msg.placeholder', { name: `#${channel.name}` })}
+      commands={{ server, me, member: myMember ?? null, room: channel, target, people }}
+      note={channel.slowmode && !perms.has('manageMessages') ? t('block.slow', { time: formatSeconds(channel.slowmode) }) : null}
       threads={threads}
       onThread={openThread}
       headerExtra={<ThreadsButton serverId={serverId} channelId={channel.id} threads={threads ?? []} />}
@@ -157,6 +197,16 @@ export function ChannelView({ serverId, channelId, threadId }: { serverId: strin
         <>
           {channel.type === 'announcement' ? <Megaphone size={22} className="chat-title-icon" aria-hidden /> : <Hash size={22} className="chat-title-icon" aria-hidden />}
           <h1 className="chat-title">{channel.name}</h1>
+          {channel.locked ? (
+            <span className="room-flag" title={t('block.locked')}>
+              <Lock size={13} aria-hidden /> {t('rs.locked')}
+            </span>
+          ) : null}
+          {channel.slowmode ? (
+            <span className="room-flag" title={t('block.slow', { time: formatSeconds(channel.slowmode) })}>
+              <Timer size={13} aria-hidden /> {formatSeconds(channel.slowmode)}
+            </span>
+          ) : null}
           {channel.topic ? (
             <>
               <span className="chat-topic-sep" aria-hidden />
@@ -451,6 +501,10 @@ interface PaneProps {
   headerExtra?: ReactNode;
   /** Above the messages: a call, for example. */
   top?: ReactNode;
+  /** Moderation commands in this room. */
+  commands?: CommandEnv | null;
+  /** A line under the composer (slowmode). */
+  note?: string | null;
   /** Threads started in this channel, and starting one from a message. */
   threads?: Thread[];
   onThread?: (m: Message) => void;
@@ -839,6 +893,8 @@ function ChatPane(props: PaneProps) {
             resolveOutgoing={resolveOutgoing}
             customEmoji={emojis}
             customLabel={server?.name}
+            commands={props.commands}
+            note={props.note}
           />
           <TypingLine target={target} nameOf={nameOf} />
           {dragging ? (

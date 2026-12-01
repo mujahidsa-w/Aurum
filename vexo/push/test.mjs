@@ -249,5 +249,20 @@ ok('a muted space sends no push');
   ok('send later: due messages go out once, as their author, with pushes; others wait or are dropped');
 }
 
+// scheduled messages follow the room's rules
+{
+  const server = { ownerId: 'o', permRoles: { admin: ['ra'], manageMessages: ['rm'] } };
+  const m = { roles: [] };
+  assert.equal(worker.mayWrite(server, m, 'u', { type: 'text' }), true);
+  assert.equal(worker.mayWrite(server, m, 'u', { type: 'text', locked: true }), false, 'locked');
+  assert.equal(worker.mayWrite(server, { roles: ['rm'] }, 'u', { type: 'text', locked: true }), true, 'moderators write in locked rooms');
+  assert.equal(worker.mayWrite(server, m, 'u', { type: 'text', view: 'admins' }), false, 'private');
+  assert.equal(worker.mayWrite(server, { roles: ['ra'] }, 'u', { type: 'text', view: 'admins' }), true, 'admins see it');
+  assert.equal(worker.mayWrite(server, { roles: ['r1'] }, 'u', { type: 'text', view: 'roles', viewRoles: ['r1'], send: 'roles', sendRoles: ['r2'] }), false, 'may see but not write');
+  assert.equal(worker.mayWrite(server, { roles: [], timeoutUntil: Date.now() + 60000 }, 'u', { type: 'text' }), false, 'timed out');
+  assert.equal(worker.mayWrite(server, m, 'o', { type: 'announcement' }), true, 'the owner announces');
+  ok('scheduled messages: locked, private and timed-out rooms are skipped');
+}
+
 fcm.close();
 console.log(`\n${pass} checks passed`);

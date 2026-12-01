@@ -7,6 +7,9 @@ export type Overlay =
   | { kind: 'invite'; serverId: string }
   | { kind: 'channel'; serverId: string; channelId?: string; categoryId?: string | null }
   | { kind: 'category'; serverId: string; categoryId?: string }
+  | { kind: 'roomSettings'; serverId: string; channelId: string; tab?: string }
+  | { kind: 'categorySettings'; serverId: string; categoryId: string }
+  | { kind: 'timeout'; serverId: string; uid: string; name: string }
   | { kind: 'newDm'; addTo?: string }
   | { kind: 'nickname'; serverId: string }
   | { kind: 'profile'; userId: string; serverId?: string | null }

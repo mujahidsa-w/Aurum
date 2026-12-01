@@ -1,17 +1,18 @@
 import { ChevronDown, ChevronUp, Crown, MoreVertical, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Avatar, ImagePick } from '../components/Avatar';
-import { Button, confirmDialog, Field, Switch, TextArea, toast, toastError } from '../components/ui';
-import { addServerEmoji, avatarFromFile, deleteServer, deleteServerEmoji, saveRoles, transferOwnership, unbanMember, updateServer } from '../data/api';
-import { displayNameIn, permsFor, roleColor, useBans, useChannels, useMember, useMembers, useServer, useServerEmojis, useUser, useUsers } from '../data/hooks';
+import { Button, confirmDialog, Field, Spinner, Switch, TextArea, toast, toastError } from '../components/ui';
+import { addServerEmoji, avatarFromFile, deleteServer, deleteServerEmoji, loadAudit, parseModNote, saveRoles, transferOwnership, unbanMember, updateServer } from '../data/api';
+import { displayNameIn, isModerator, permsFor, roleColor, useBans, useChannels, useMember, useMembers, useServer, useServerEmojis, useUser, useUsers } from '../data/hooks';
 import { WelcomeSettings } from './Community';
 import { myUid } from '../data/session';
-import { PERMS, type Perm, type Role, type Server } from '../data/types';
+import { PERMS, type Channel, type Perm, type Role, type Server } from '../data/types';
 import { randomId } from '../lib/ids';
 import { useT, type Key } from '../lib/i18n';
 import { navigate } from '../lib/router';
-import { formatDate } from '../lib/time';
+import { formatDate, formatFull } from '../lib/time';
 import { memberMenu } from './Profile';
+import { describeMod } from './Message';
 import { closeOverlay } from './state';
 import { SaveBar, SettingsFrame } from './UserSettings';
 
@@ -33,6 +34,7 @@ export function ServerSettings({ serverId, tab }: { serverId: string; tab?: stri
     ...(perms.has('manageServer') ? [{ id: 'welcome', label: t('wl.settings'), group: server.name }] : []),
     { id: 'members', label: t('ss.members'), group: server.name },
     ...(perms.has('ban') ? [{ id: 'bans', label: t('ss.bans'), group: server.name }] : []),
+    ...(isModerator(server, myMember) ? [{ id: 'audit', label: t('audit.title'), group: server.name }] : []),
     ...(isOwner ? [{ id: 'delete', label: t('ss.delete'), danger: true }] : []),
   ];
   return (
@@ -43,6 +45,7 @@ export function ServerSettings({ serverId, tab }: { serverId: string; tab?: stri
       {active === 'welcome' ? <WelcomeSettings server={server} channels={channels ?? []} /> : null}
       {active === 'members' ? <Members server={server} /> : null}
       {active === 'bans' ? <Bans server={server} /> : null}
+      {active === 'audit' ? <AuditLog server={server} channels={channels ?? []} /> : null}
       {active === 'delete' ? <DeleteServer server={server} /> : null}
     </SettingsFrame>
   );
@@ -441,3 +444,48 @@ function DeleteServer({ server }: { server: Server }) {
   );
 }
 
+
+function AuditLog({ server, channels }: { server: Server; channels: Channel[] }) {
+  const t = useT();
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof loadAudit>> | null>(null);
+  useEffect(() => {
+    loadAudit(server.id).then(setRows, (e) => {
+      toastError(e);
+      setRows([]);
+    });
+  }, [server.id]);
+  const users = useUsers([...new Set((rows ?? []).map((r) => r.by))]);
+  return (
+    <section>
+      <h2 className="settings-title">{t('audit.title')}</h2>
+      <p className="focus-lead">{t('audit.sub')}</p>
+      {rows === null ? (
+        <Spinner />
+      ) : rows.length === 0 ? (
+        <p className="muted">{t('audit.empty')}</p>
+      ) : (
+        <ul className="audit-list">
+          {rows.map((r) => {
+            const note = parseModNote(r.detail);
+            const by = users[`users/${r.by}`];
+            const room = r.room ? channels.find((c) => c.id === r.room) : null;
+            return (
+              <li key={r.id} className="audit-row">
+                <Avatar user={by} size={32} />
+                <div>
+                  <p>
+                    <strong>{by?.displayName ?? '…'}</strong> {note ? describeMod(note, () => '…') : r.action}
+                  </p>
+                  <span>
+                    {formatFull(r.at)}
+                    {room ? ` · ${t('audit.in', { name: room.name })}` : ''}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
