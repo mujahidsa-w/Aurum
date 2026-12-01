@@ -170,7 +170,14 @@ export async function checkIn() {
   const t = today();
   if (w.daily === t) return;
   const streak = w.daily === t - 1 ? w.streak + 1 : 1;
-  await updateDoc(walletRef(), { coins: w.coins + checkinReward(streak), earned: w.earned + checkinReward(streak), daily: t, streak, best: Math.max(w.best, streak), act: 'checkin' });
+  const base = { coins: w.coins + checkinReward(streak), earned: w.earned + checkinReward(streak), daily: t, streak, act: 'checkin' };
+  try {
+    await updateDoc(walletRef(), { ...base, best: Math.max(w.best, streak) });
+  } catch (e) {
+    // Rules published before the best streak existed refuse it: check in without it.
+    if ((e as { code?: string }).code !== 'permission-denied') throw e;
+    await updateDoc(walletRef(), base);
+  }
   return checkinReward(streak);
 }
 
