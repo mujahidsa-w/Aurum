@@ -14,6 +14,7 @@ import { formatDate } from '../lib/time';
 import { insertIntoComposer, openOverlay } from './state';
 import { FocusLine } from './Focus';
 import { ProfileExtras } from './ProfilePlus';
+import { ProfileMoments } from './Moments';
 
 function statusLabel(p: string) {
   return tr(p === 'offline' ? 'status.offline' : (`status.${p}` as 'status.online'));
@@ -129,6 +130,7 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
         </p>
         <FocusLine user={user} />
         <ProfileExtras user={user} />
+        <ProfileMoments userId={userId} />
         {user.about ? (
           <section className="profile-section">
             <h4>{t('pf.about')}</h4>

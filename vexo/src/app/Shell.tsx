@@ -13,6 +13,7 @@ import { navigate, type Route } from '../lib/router';
 import { ChannelView, DmView } from './Chat';
 import { Discover } from './Discover';
 import { FriendsPage } from './Friends';
+import { CatchUp } from './CatchUp';
 import { MentionsPage, SavedPage } from './Inbox';
 import { QuestsPage, ShopPage } from './Rewards';
 import { Overlays } from './Overlays';
@@ -20,6 +21,7 @@ import { HomeSidebar, ServerSidebar } from './Sidebars';
 import { mobile$, openOverlay, overlay$ } from './state';
 import { Notifier } from './Notifier';
 import { ScheduledSender } from './SendLater';
+import { MomentsHost } from './Moments';
 import { CallAudio, IncomingCalls, VoiceBar } from './Call';
 import { useSwipePanes } from './useSwipePanes';
 import { useMedia } from './Community';
@@ -46,7 +48,7 @@ export function Shell({ route }: { route: Route }) {
   useSwipePanes(shellRef);
   // On phones the tab bar shows on top-level pages, not inside a conversation.
   const phone = useMedia('(max-width: 768px)');
-  const inConversation = (route.name === 'home' && !!route.dmId && !['mentions', 'quests', 'shop', 'saved'].includes(route.dmId)) || (route.name === 'server' && mobile === 'main' && route.channelId !== 'home');
+  const inConversation = (route.name === 'home' && !!route.dmId && !['mentions', 'quests', 'shop', 'saved', 'friends'].includes(route.dmId)) || (route.name === 'server' && mobile === 'main' && route.channelId !== 'home');
   const tabbar = phone && !inConversation;
 
   // On phones, navigating to a conversation shows it.
@@ -80,10 +82,12 @@ export function Shell({ route }: { route: Route }) {
         <ShopPage />
       ) : route.dmId === 'saved' ? (
         <SavedPage />
+      ) : route.dmId === 'friends' ? (
+        <FriendsPage />
       ) : route.dmId ? (
         <DmView dmId={route.dmId} key={route.dmId} />
       ) : (
-        <FriendsPage />
+        <CatchUp />
       );
   } else if (route.name === 'server') {
     sidebar = <ServerSidebar serverId={route.serverId} channelId={route.channelId} />;
@@ -110,6 +114,7 @@ export function Shell({ route }: { route: Route }) {
       <Overlays />
       <Notifier />
       <ScheduledSender />
+      <MomentsHost />
       <IncomingCalls />
       <CallAudio />
       {tabbar ? <TabBar route={route} pane={mobile} /> : null}
@@ -189,7 +194,7 @@ function RailServer({ sid, active, unread, mentions, muted }: { sid: string; act
   return (
     <RailItem
       label={server.name}
-      sub={mentions ? t('rail.mentions', { n: mentions }) : muted ? t('mute.muted') : unread ? t('rail.new') : t('rail.members', { n: server.memberCount })}
+      sub={mentions ? (mentions === 1 ? t('rail.mention1') : t('rail.mentions', { n: mentions })) : muted ? t('mute.muted') : unread ? t('rail.new') : (server.memberCount === 1 ? t('rail.member1') : t('rail.members', { n: server.memberCount }))}
       active={active}
       unread={unread && !muted}
       muted={muted}

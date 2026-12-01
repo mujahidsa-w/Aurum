@@ -42,7 +42,7 @@ import { addReactionCount, recordMessage } from './economy';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
 import { myUid, profileGate, session } from './session';
-import { targetUrl, type Scheduled, type Attachment, type Category, type ChannelType, type ChatTarget, type Gif, type Perm, type PollOption, type ReplyRef, type Role, type Server, type Status, type UserProfile } from './types';
+import { targetUrl, type Moment, type Scheduled, type Attachment, type Category, type ChannelType, type ChatTarget, type Gif, type Perm, type PollOption, type ReplyRef, type Role, type Server, type Status, type UserProfile } from './types';
 
 const BANNER_COLORS = ['#3b4a5a', '#4a3b5a', '#5a3b44', '#3b5a4e', '#5a4c3b', '#2f4f6b', '#6b3f2f'];
 
@@ -569,6 +569,7 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
         messageId: ref.id,
         snippet: (m.inboxSnippet ?? m.content).slice(0, 200),
         at: serverTimestamp(),
+        kind: (m.mentions ?? []).includes(to) ? 'mention' : 'reply',
       });
     }
   }
@@ -602,6 +603,31 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
   clearTyping(target);
   if ((m.kind ?? 'default') === 'default') recordMessage(ref);
   return ref.id;
+}
+
+// ---------- moments ----------
+export const MOMENT_MS = 24 * 3600000;
+export async function postMoment(m: { text: string; bg: number; file: File | null }, serverId: string | null) {
+  let image: string | null = null;
+  let thumb: string | null = null;
+  if (m.file) {
+    const full = await compressImage(m.file, { max: 1080, maxBytes: 520000, quality: 0.84 });
+    const small = await compressImage(m.file, { max: 160, maxBytes: 16000, quality: 0.7 });
+    image = randomId(20);
+    thumb = small.dataUrl;
+    await setDoc(doc(db, 'files', image), { owner: myUid(), data: full.dataUrl, mime: 'image/webp', name: 'moment.webp', size: full.bytes, createdAt: serverTimestamp() });
+  }
+  const col = serverId ? collection(db, 'servers', serverId, 'moments') : collection(db, 'users', myUid(), 'moments');
+  await addDoc(col, { authorId: myUid(), text: m.text.trim().slice(0, 200), bg: m.bg, image, thumb, createdAt: serverTimestamp(), seenBy: [] });
+}
+export function markMomentSeen(m: Moment) {
+  const me = myUid();
+  if (m.authorId === me || m.seenBy.includes(me)) return;
+  updateDoc(doc(db, m.path), { seenBy: arrayUnion(me) }).catch(() => {});
+}
+export async function deleteMoment(m: Moment) {
+  await deleteDoc(doc(db, m.path));
+  if (m.image && m.authorId === myUid()) deleteDoc(doc(db, 'files', m.image)).catch(() => {});
 }
 
 // ---------- send later ----------

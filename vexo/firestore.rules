@@ -87,6 +87,24 @@ service cloud.firestore {
         && get(msgPath).data.poll.endsAt > request.time;
     }
 
+    // Moments: a line or a photo that lasts a day. Viewers add only themselves to seenBy.
+    function validMoment(d) {
+      return d.keys().hasOnly(['authorId', 'text', 'bg', 'image', 'thumb', 'createdAt', 'seenBy'])
+        && d.authorId == me() && str(d.text, 200) && d.bg is int && d.bg >= 0 && d.bg < 8
+        && (d.image == null || (d.image is string && d.image.size() <= 40))
+        && optImage(d.thumb, 20000)
+        && (d.text.size() > 0 || d.image != null)
+        && d.createdAt == request.time && d.seenBy == [];
+    }
+    function seenOnly() {
+      return onlyChanged(['seenBy']) && request.resource.data.seenBy.size() <= 1000
+        && request.resource.data.seenBy.toSet().difference(resource.data.seenBy.toSet()).hasOnly([me()])
+        && resource.data.seenBy.toSet().difference(request.resource.data.seenBy.toSet()).size() == 0;
+    }
+    function friendOf(owner) {
+      return exists(relPath(owner, me())) && get(relPath(owner, me())).data.type == 'friend';
+    }
+
     function authorEdit() {
       return resource.data.authorId == me()
         && onlyChanged(['content', 'editedAt', 'mentions', 'mentionsEveryone'])
@@ -157,6 +175,14 @@ service cloud.firestore {
           && resource.data.type == 'outgoing' && request.resource.data.type == 'friend';
         // Unfriend, decline or cancel. A block cannot be removed by the blocked user.
         allow delete: if signedIn() && me() == other && resource.data.type != 'blocked';
+      }
+
+      // Moments for friends.
+      match /moments/{mid} {
+        allow read: if signedIn() && (me() == userId || friendOf(userId));
+        allow create: if signedIn() && me() == userId && validMoment(request.resource.data);
+        allow update: if signedIn() && me() != userId && friendOf(userId) && seenOnly();
+        allow delete: if signedIn() && me() == userId;
       }
 
       match /inbox/{itemId} {
@@ -310,6 +336,14 @@ service cloud.firestore {
             && resource.data.interested.toSet().difference(request.resource.data.interested.toSet()).hasOnly([me()]))
         );
         allow delete: if isMember(sid) && can(sid, 'manageServer');
+      }
+
+      // Moments shared with the whole space.
+      match /moments/{mid} {
+        allow read: if isMember(sid);
+        allow create: if isMember(sid) && validMoment(request.resource.data);
+        allow update: if isMember(sid) && seenOnly();
+        allow delete: if isMember(sid) && (resource.data.authorId == me() || can(sid, 'manageMessages'));
       }
 
       // Custom emoji, uploaded by people who can manage the server.

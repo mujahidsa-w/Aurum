@@ -196,6 +196,79 @@ const SP = process.argv[2] || require('os').tmpdir();
       await card.screenshot({ path: `${SP}/shots/v2-profile.png` });
     });
 
+
+    await step('moments: share a line with friends; a friend watches it; you see who saw it', async () => {
+      const since = new Date();
+      await H.put(`users/${ali}/relationships/${bea}`, { type: 'friend', since });
+      await H.put(`users/${bea}/relationships/${ali}`, { type: 'friend', since });
+      await A.goto(`${BASE}/channels/@me`);
+      await A.locator('.catchup-greet').waitFor();
+      await A.locator('.moment-plus').first().click();
+      await A.getByLabel("What's happening?").fill('Exam done!');
+      await A.getByRole('radio', { name: 'Background 3' }).click();
+      await A.getByRole('button', { name: 'Share', exact: true }).click();
+      await A.getByText('Moment shared.').waitFor();
+      await B.goto(`${BASE}/channels/@me`);
+      const ring = B.locator('.moment-bubble', { hasText: 'Ali' }).locator('.moment-ring:not(.is-seen)');
+      await ring.waitFor({ timeout: 10000 });
+      await ring.click();
+      await B.locator('.moment-viewer .moment-text', { hasText: 'Exam done!' }).waitFor();
+      await B.screenshot({ path: `${SP}/shots/v2-moment.png` });
+      await B.keyboard.press('Escape');
+      await B.locator('.moment-bubble', { hasText: 'Ali' }).locator('.moment-ring.is-seen').waitFor();
+      await A.getByRole('button', { name: 'Your moment' }).click();
+      await A.getByRole('button', { name: 'Seen by 1' }).click();
+      await A.locator('.moment-seen-list', { hasText: 'Bea' }).waitFor();
+      await A.keyboard.press('Escape');
+    });
+
+    await step('moments: a photo shared with a space shows on its home page, and on the profile', async () => {
+      await A.locator('.moment-plus').first().click();
+      const png = await A.screenshot({ clip: { x: 0, y: 0, width: 120, height: 90 } });
+      await A.locator('.moment-tools input[type=file]').setInputFiles({ name: 'pic.png', mimeType: 'image/png', buffer: png });
+      await A.locator('.moment-compose img').waitFor();
+      await A.getByLabel('Add a caption').fill('Our setup');
+      await A.locator('.moment-where label', { hasText: 'space' }).click();
+      await A.getByRole('button', { name: 'Share', exact: true }).click();
+      await A.getByText('Moment shared.').waitFor();
+      let ms = [];
+      for (let i = 0; i < 20 && !ms.length; i++) {
+        ms = await H.list(`servers/${sid}/moments`);
+        if (!ms.length) await A.waitForTimeout(300);
+      }
+      const friendsOnes = await H.list(`users/${ali}/moments`);
+      assert(ms.length === 1 && ms[0].image && ms[0].thumb, `space: ${ms.length}, friends: ${friendsOnes.length} ${JSON.stringify(friendsOnes.map((m) => m.text))}`);
+      await B.goto(`${BASE}/channels/${sid}/home`);
+      await B.locator('.space-home .moment-bubble', { hasText: 'Ali' }).click();
+      await B.locator('.moment-viewer .moment-caption', { hasText: 'Our setup' }).waitFor();
+      await B.locator('.moment-viewer img.moment-img:not(.is-thumb)').waitFor({ timeout: 10000 });
+      await B.keyboard.press('Escape');
+      await B.goto(`${BASE}/channels/@me/${dm}`);
+      await B.locator('.side-profile .profile-moment').first().waitFor({ timeout: 10000 });
+    });
+
+    await step('today: mentions, busy rooms and the most reacted message, all in one place', async () => {
+      const channels = await H.list(`servers/${sid}/channels`);
+      const general = channels.find((c) => c.name === 'general');
+      const now = Date.now();
+      await H.put(`servers/${sid}/channels/${general.id}/messages/hot1`, { authorId: ali, content: 'Who wants pizza tonight?', createdAt: new Date(now - 60000), editedAt: 0, replyTo: null, attachments: [], reactions: { '🍕': [ali, bea, 'x1'], '🔥': ['x2'] }, mentions: [], mentionsEveryone: false, pinned: false, kind: 'default' });
+      await H.put(`servers/${sid}/channels/${general.id}/messages/m9`, { authorId: ali, content: `see you <@${bea}>`, createdAt: new Date(now), editedAt: 0, replyTo: null, attachments: [], reactions: {}, mentions: [bea], mentionsEveryone: false, pinned: false, kind: 'default' });
+      await H.put(`servers/${sid}/channels/${general.id}`, { ...general, id: undefined, lastMessageAt: new Date(now), lastMessageBy: ali });
+      await H.put(`users/${bea}/inbox/m9`, { authorId: ali, serverId: sid, channelId: general.id, messageId: 'm9', snippet: 'see you @Bea', at: new Date(now), kind: 'mention' });
+      await B.goto(`${BASE}/channels/@me`);
+      const missed = B.locator('.catchup-missed');
+      await missed.locator('.missed-item', { hasText: 'mentioned you' }).waitFor({ timeout: 10000 });
+      await missed.locator('.missed-item', { hasText: 'Most reacted' }).filter({ hasText: 'Who wants pizza tonight?' }).waitFor({ timeout: 10000 });
+      await missed.locator('.missed-item', { hasText: 'new messages in' }).waitFor();
+      await B.locator('.catchup-dm', { hasText: 'Ali' }).waitFor();
+      await B.screenshot({ path: `${SP}/shots/v2-today.png` });
+      await missed.locator('.missed-item', { hasText: 'mentioned you' }).click();
+      await B.waitForURL(new RegExp(`/channels/${sid}/${general.id}`));
+      await B.locator('.msg', { hasText: 'see you' }).waitFor();
+      // friends moved to their own page
+      await B.goto(`${BASE}/channels/@me/friends`);
+      await B.locator('.side-link.is-active', { hasText: 'Friends' }).waitFor();
+    });
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);
   }

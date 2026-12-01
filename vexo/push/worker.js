@@ -622,7 +622,7 @@ async function sendOne(env, fs, id, s) {
     );
     for (const to of mentions) {
       writes.push({
-        update: { name: `${ROOT}/users/${to}/inbox/${mid}`, fields: toFields({ authorId: author, serverId: sid, channelId: kind === 'threads' ? place.parentId || '' : cid, ...(kind === 'threads' ? { threadId: cid } : {}), messageId: mid, snippet }) },
+        update: { name: `${ROOT}/users/${to}/inbox/${mid}`, fields: toFields({ authorId: author, serverId: sid, channelId: kind === 'threads' ? place.parentId || '' : cid, ...(kind === 'threads' ? { threadId: cid } : {}), messageId: mid, snippet, kind: 'mention' }) },
         updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
       });
     }

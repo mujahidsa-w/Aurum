@@ -19,6 +19,7 @@ import { formatStamp } from '../lib/time';
 import { db } from '../firebase';
 import { useRoomPeers } from './Call';
 import { mobile$, openOverlay } from './state';
+import { MomentsStrip } from './Moments';
 
 export function SpaceHome({ server, channels, members, users }: { server: Server; channels: Channel[]; members: Member[]; users: Record<string, UserProfile | null | undefined> }) {
   const t = useT();
@@ -57,7 +58,7 @@ export function SpaceHome({ server, channels, members, users }: { server: Server
               <h2>{server.name}</h2>
               {server.description || server.welcome?.description ? <p dir="auto">{server.description || server.welcome?.description}</p> : null}
               <p className="space-hero-meta">
-                <span>{t('rail.members', { n: server.memberCount })}</span>
+                <span>{(server.memberCount === 1 ? t('rail.member1') : t('rail.members', { n: server.memberCount }))}</span>
                 <span className="space-online">
                   <i aria-hidden /> {t('home.online', { n: online })}
                 </span>
@@ -76,6 +77,7 @@ export function SpaceHome({ server, channels, members, users }: { server: Server
           </div>
         </section>
 
+        <MomentsStrip space={server.id} />
         <div className="space-home-grid">
           <div className="space-home-col">
             {voice.map((c) => (
@@ -120,7 +122,7 @@ export function SpaceHome({ server, channels, members, users }: { server: Server
 }
 
 /** A voice room with people in it: who is there, and a button to join. */
-function LiveRoom({ server, channel }: { server: Server; channel: Channel }) {
+export function LiveRoom({ server, channel, withSpace }: { server: Server; channel: Channel; withSpace?: boolean }) {
   const t = useT();
   const basePath = `servers/${server.id}/channels/${channel.id}`;
   const peers = useRoomPeers(basePath);
@@ -134,7 +136,10 @@ function LiveRoom({ server, channel }: { server: Server; channel: Channel }) {
         </span>
         <span className="home-live-count">{t('home.listening', { n: peers.length })}</span>
       </div>
-      <h3>{channel.name}</h3>
+      <h3>
+        {channel.name}
+        {withSpace ? <span className="home-live-space"> · {server.name}</span> : null}
+      </h3>
       <div className="home-live-foot">
         <div className="avatar-stack">
           {peers.slice(0, 5).map((p) => (

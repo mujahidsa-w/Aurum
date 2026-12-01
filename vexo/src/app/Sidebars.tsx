@@ -1,4 +1,4 @@
-import { AtSign, BellOff, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Star, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
+import { AtSign, BellOff, Bookmark, ChevronDown, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Star, Sun, Target, UserPlus, Users, Volume2, X } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Avatar, GroupAvatar, hueFor, ServerIcon } from '../components/Avatar';
@@ -92,6 +92,17 @@ export function HomeSidebar({ activeDm }: { activeDm?: string }) {
           onClick={(e) => {
             e.preventDefault();
             navigate('/channels/@me');
+          }}
+        >
+          <Sun size={20} aria-hidden />
+          <span className="side-link-label">{t('cu.title')}</span>
+        </a>
+        <a
+          href="/channels/@me/friends"
+          className={['side-link', activeDm === 'friends' && 'is-active'].filter(Boolean).join(' ')}
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/channels/@me/friends');
           }}
         >
           <Users size={20} aria-hidden />
@@ -381,7 +392,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
           <span className="server-header-name">{server.name}</span>
           <ChevronDown size={18} aria-hidden />
         </button>
-        <p className="space-meta">{t('rail.members', { n: server.memberCount })}</p>
+        <p className="space-meta">{(server.memberCount === 1 ? t('rail.member1') : t('rail.members', { n: server.memberCount }))}</p>
       </div>
       <div className="side-body channels">
         <button type="button" className={channelId === 'home' ? 'side-link home-link-side is-active' : 'side-link home-link-side'} aria-current={channelId === 'home' ? 'page' : undefined} onClick={() => navigate(`/channels/${serverId}/home`)}>

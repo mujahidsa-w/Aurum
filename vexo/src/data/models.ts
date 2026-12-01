@@ -220,6 +220,7 @@ export function toInbox(id: string, d: DocumentData): InboxItem {
     snippet: s(d.snippet),
     at: toMillis(d.at),
     threadId: typeof d.threadId === 'string' ? d.threadId : null,
+    kind: d.kind === 'reply' ? 'reply' : 'mention',
   };
 }
 

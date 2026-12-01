@@ -203,6 +203,22 @@ export interface Scheduled {
   sendAt: number;
 }
 
+/** A line or a photo that lasts a day, for friends or for a whole space. */
+export interface Moment {
+  id: string;
+  /** Firestore path of the moment. */
+  path: string;
+  authorId: string;
+  /** The space it was shared with (null: friends). */
+  serverId: string | null;
+  text: string;
+  bg: number;
+  image: string | null;
+  thumb: string | null;
+  createdAt: number;
+  seenBy: string[];
+}
+
 export interface Reminder {
   id: string;
   due: number;
@@ -244,6 +260,8 @@ export interface InboxItem {
   snippet: string;
   at: number;
   threadId: string | null;
+  /** Mentioned, or replied to. */
+  kind: 'mention' | 'reply';
 }
 
 export interface Ban {

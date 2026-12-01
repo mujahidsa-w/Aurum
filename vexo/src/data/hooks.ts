@@ -1,10 +1,10 @@
-import { collection, limit, limitToLast, orderBy, query, where } from 'firebase/firestore';
+import { collection, limit, limitToLast, orderBy, query, Timestamp, where } from 'firebase/firestore';
 import { useMemo } from 'react';
 import { db } from '../firebase';
 import { useLiveDoc, useLiveDocs, useLiveQueries, useLiveQuery } from './live';
 import { toScheduled, toBan, toBookmark, toChannel, toDm, toInbox, toMember, toMessage, toRelationship, toReminder, toServer, toServerEmoji, toUser, toThread, toEvent } from './models';
 import { myUid, now$, session } from './session';
-import type { Channel, ChatTarget, Member, Perm, Server, UserProfile } from './types';
+import type { Channel, ChatTarget, Member, Moment, Perm, Server, UserProfile } from './types';
 
 export const useUser = (uid: string | null | undefined) => useLiveDoc(uid ? `users/${uid}` : null, toUser);
 export const useUsers = (uids: string[]) => useLiveDocs(uids.map((u) => `users/${u}`), toUser);
@@ -235,4 +235,56 @@ export function useScheduled() {
   const uid = session.use((s) => s.user?.uid ?? null);
   const list = useLiveQuery(uid ? `scheduled:${uid}` : null, () => query(collection(db, 'scheduled'), where('authorId', '==', uid)), toScheduled);
   return useMemo(() => (list ? [...list].sort((a, b) => a.sendAt - b.sendAt) : undefined), [list]);
+}
+
+const toMoment = (serverId: string | null) => (id: string, d: Record<string, unknown>, path?: string): Moment => ({
+  id,
+  path: path ?? '',
+  authorId: typeof d.authorId === 'string' ? d.authorId : '',
+  serverId,
+  text: typeof d.text === 'string' ? d.text : '',
+  bg: typeof d.bg === 'number' ? d.bg : 0,
+  image: typeof d.image === 'string' ? d.image : null,
+  thumb: typeof d.thumb === 'string' ? d.thumb : null,
+  createdAt: (d.createdAt as { toMillis?: () => number } | undefined)?.toMillis?.() ?? Date.now(),
+  seenBy: Array.isArray(d.seenBy) ? (d.seenBy as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+});
+
+export interface MomentGroup {
+  authorId: string;
+  items: Moment[];
+  unseen: boolean;
+}
+
+/** Moments from you, your friends and your spaces (or one space), grouped by person, newest people first. */
+export function useMoments(onlySpace?: string | null) {
+  const uid = session.use((s) => s.user?.uid ?? null);
+  const rels = useRelationships();
+  const spaces = useMyServerIds();
+  const now = now$.use();
+  // A query start that moves once an hour, so the listeners stay put in between.
+  const since = Math.floor(now / 3600000) * 3600000 - 24 * 3600000;
+  const people = useMemo(() => (onlySpace || !uid ? [] : [uid, ...(rels ?? []).filter((r) => r.type === 'friend').map((r) => r.id)].slice(0, 40)), [rels, uid, onlySpace]);
+  const sids = useMemo(() => (onlySpace ? [onlySpace] : (spaces ?? []).slice(0, 12)), [onlySpace, spaces]);
+  const specs = useMemo(
+    () => [
+      ...people.map((p) => ({ key: `moments:u:${p}:${since}`, makeQuery: () => query(collection(db, 'users', p, 'moments'), where('createdAt', '>', Timestamp.fromMillis(since))), path: `users/${p}/moments`, sid: null as string | null })),
+      ...sids.map((sid) => ({ key: `moments:s:${sid}:${since}`, makeQuery: () => query(collection(db, 'servers', sid, 'moments'), where('createdAt', '>', Timestamp.fromMillis(since))), path: `servers/${sid}/moments`, sid })),
+    ],
+    [people, sids, since],
+  );
+  const results = useLiveQueries(specs, (id, d) => ({ id, d }));
+  return useMemo(() => {
+    const all: Moment[] = [];
+    for (const sp of specs) for (const r of results[sp.key] ?? []) all.push(toMoment(sp.sid)(r.id, r.d, `${sp.path}/${r.id}`));
+    const live = all.filter((m) => m.createdAt > now - 24 * 3600000);
+    const by = new Map<string, Moment[]>();
+    for (const m of live) by.set(m.authorId, [...(by.get(m.authorId) ?? []), m]);
+    const groups: MomentGroup[] = [...by].map(([authorId, items]) => {
+      items.sort((a, b) => a.createdAt - b.createdAt);
+      return { authorId, items, unseen: authorId !== uid && items.some((m) => !m.seenBy.includes(uid ?? '')) };
+    });
+    groups.sort((a, b) => Number(b.authorId === uid) - Number(a.authorId === uid) || Number(b.unseen) - Number(a.unseen) || b.items[b.items.length - 1].createdAt - a.items[a.items.length - 1].createdAt);
+    return groups;
+  }, [specs, results, now, uid]);
 }
