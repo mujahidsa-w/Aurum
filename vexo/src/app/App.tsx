@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Logo } from '../components/Avatar';
-import { Button, Layers, Spinner } from '../components/ui';
+import { Button, Layers } from '../components/ui';
 import { useSession } from '../data/session';
 import { useT } from '../lib/i18n';
 import { initNative, isNative } from '../lib/native';
@@ -14,9 +14,14 @@ import { Shell } from './Shell';
 
 export function Splash() {
   return (
-    <div className="splash" role="status">
-      <Logo size={44} />
-      <Spinner />
+    <div className="splash" role="status" aria-label="Vexo">
+      <div className="splash-mark">
+        <Logo size={88} />
+      </div>
+      <div className="splash-word">Vexo</div>
+      <div className="splash-bar">
+        <i />
+      </div>
     </div>
   );
 }
