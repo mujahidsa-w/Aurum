@@ -1,3 +1,4 @@
+import { installTapSounds } from './lib/sfx';
 import '@fontsource-variable/readex-pro';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -17,3 +18,5 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+installTapSounds();

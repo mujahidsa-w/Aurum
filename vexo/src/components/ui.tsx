@@ -1,3 +1,4 @@
+import { sfx } from '../lib/sfx';
 import { Loader2, X } from 'lucide-react';
 import {
   forwardRef,
@@ -298,6 +299,7 @@ interface ToastItem {
 const toasts$ = createStore<ToastItem[]>([]);
 let toastId = 0;
 export function toast(text: string, tone: ToastItem['tone'] = 'info') {
+  if (tone !== 'info') sfx(tone);
   const id = ++toastId;
   toasts$.set((l) => [...l.slice(-3), { id, text, tone }]);
   setTimeout(() => toasts$.set((l) => l.filter((x) => x.id !== id)), tone === 'error' ? 6000 : 3500);

@@ -1,3 +1,4 @@
+import { sfx } from '../lib/sfx';
 import { BarChart3, Clock, FileText, Hash, Mic, PlusCircle, SendHorizontal, Slash, Smile, Upload, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
@@ -297,6 +298,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         if (!attachments.length && !out.content) return;
       }
       lastSent.current = Date.now();
+      sfx('send');
       await sendMessage(target, {
         content: out.content,
         mentions: out.mentions,
