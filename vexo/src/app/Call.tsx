@@ -85,7 +85,10 @@ export function CallAudio() {
 }
 
 // ---------- tiles ----------
-const liveVideo = (s: MediaStream | null | undefined) => !!s?.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
+// A remote camera track can be temporarily muted while ICE/decoding starts.
+// Do not hide the video tile during that short transition; the track's readyState
+// is the reliable signal that a video sender exists.
+const liveVideo = (s: MediaStream | null | undefined) => !!s?.getVideoTracks().some((t) => t.readyState === 'live');
 
 function VideoView({ stream, mirror, contain }: { stream: MediaStream; mirror?: boolean; contain?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);

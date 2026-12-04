@@ -130,6 +130,8 @@ interface Conn {
   listed: boolean;
   offeredAt: number;
   watchdog: ReturnType<typeof setInterval> | null;
+  retry: ReturnType<typeof setTimeout> | null;
+  remote: MediaStream;
 }
 
 let me = '';
@@ -175,6 +177,8 @@ function closeConn(uid: string) {
   if (!c) return;
   conns.delete(uid);
   if (c.watchdog) clearInterval(c.watchdog);
+  if (c.retry) clearTimeout(c.retry);
+  c.retry = null;
   try {
     c.pc.close();
   } catch {
@@ -205,6 +209,8 @@ function openConn(uid: string, peerSession: string): Conn {
     listed: false,
     offeredAt: 0,
     watchdog: null,
+    retry: null,
+    remote: new MediaStream(),
   };
   conns.set(uid, conn);
   // An offer that got lost (the other side was not ready yet): send it again until answered.
@@ -239,7 +245,10 @@ function openConn(uid: string, peerSession: string): Conn {
     if (candidate) send(conn, 'candidate', candidate.toJSON());
   };
   pc.ontrack = (e) => {
-    const stream = e.streams[0] ?? new MediaStream([e.track]);
+    // Browsers are allowed to deliver audio and video in separate events/streams.
+    // Keep one aggregate stream per peer so adding video never replaces the audio track.
+    if (!conn.remote.getTrackById(e.track.id)) conn.remote.addTrack(e.track);
+    const stream = conn.remote;
     if (e.track.kind === 'audio') trackSpeaking(uid, stream);
     const bump = () => patch((s) => ({ tick: s.tick + 1 }));
     e.track.onunmute = bump;
@@ -249,7 +258,18 @@ function openConn(uid: string, peerSession: string): Conn {
   };
   pc.onconnectionstatechange = () => {
     patch((s) => ({ links: { ...s.links, [uid]: pc.connectionState } }));
-    if (pc.connectionState === 'failed') pc.restartIce();
+    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+      pc.restartIce();
+      if (!conn.retry) {
+        conn.retry = setTimeout(() => {
+          conn.retry = null;
+          if (pc.connectionState === 'connected' || !conns.has(uid)) return;
+          const peer = call$.get().peers[uid];
+          closeConn(uid);
+          if (peer?.session && room) openConn(uid, peer.session).listed = true;
+        }, 5000);
+      }
+    }
   };
   return conn;
 }
