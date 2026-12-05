@@ -1,0 +1,2 @@
+# Vexo admins (usernames, one per line). Saving this file makes them admins.
+mujahid

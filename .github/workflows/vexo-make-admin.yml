@@ -1,12 +1,16 @@
 name: Vexo make admin
 
-# Run from the Actions tab: makes a Vexo user an admin (they see the cash-out requests).
+# Makes Vexo users admins (they see the cash-out requests): the usernames in vexo/admins.txt,
+# whenever that file changes, or one username from the Actions tab.
 on:
+  push:
+    branches: [main, claude/kind-thompson-8px446]
+    paths: ['vexo/admins.txt']
   workflow_dispatch:
     inputs:
       username:
         description: 'Vexo username (without @)'
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -26,4 +30,6 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           USERNAME: ${{ inputs.username }}
-        run: node vexo/scripts/make-admin.mjs "$USERNAME"
+        run: |
+          if [ -n "$USERNAME" ]; then node vexo/scripts/make-admin.mjs "$USERNAME"; exit 0; fi
+          grep -v '^#' vexo/admins.txt | tr -d ' \r' | grep -v '^$' | while read -r u; do node vexo/scripts/make-admin.mjs "$u"; done
