@@ -1061,6 +1061,10 @@ const en = {
   'gift.note': 'The big gifts play real footage full screen for both of you.',
   'gift.line': '{from} → {to}',
   'gift.replay': 'Play the gift again',
+  'buy.title': 'Buy coins',
+  'buy.sub': 'Secure payment by card through Lemon Squeezy. Coins arrive within a minute.',
+  'buy.soon': 'Buying coins opens soon.',
+  'buy.arrived': '{n} coins added to your wallet.',
 };
 
 export type Key = keyof typeof en;
@@ -2106,6 +2110,10 @@ const ar: Record<Key, string> = {
   'gift.note': 'الهدايا الكبيرة بتطلع فيديو حقيقي على كامل الشاشة عندكن التنين.',
   'gift.line': '{from} ← {to}',
   'gift.replay': 'شغّل الهدية مرة تانية',
+  'buy.title': 'اشتري عملات',
+  'buy.sub': 'دفع آمن بالبطاقة عن طريق Lemon Squeezy. العملات بتوصلك خلال دقيقة.',
+  'buy.soon': 'شراء العملات قريباً.',
+  'buy.arrived': 'انضاف {n} عملة لمحفظتك.',
 };
 
 const dicts = { en, ar };

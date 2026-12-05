@@ -1,3 +1,4 @@
+import { BuyCoins } from '../components/BuyCoins';
 import { CalendarCheck, Check, Coins, Heart, Mail, Menu as MenuIcon, MessageSquare, ShoppingBag, SmilePlus, Target, UserPlus, Users, UserRound } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
@@ -359,6 +360,7 @@ export function ShopPage() {
     <Page icon={<ShoppingBag size={22} className="chat-title-icon" aria-hidden />} title={t('eco.shop')} coins={w?.coins}>
       <p className="rewards-lead">{t('eco.shopSub')}</p>
       {w === null ? <p className="form-error">{t('err.rules')}</p> : null}
+      <BuyCoins />
       {SECTIONS.map((sec) => (
         <section key={sec.title} className={sec.legendary ? 'rewards-section is-legendary' : 'rewards-section'}>
           <div className="rewards-head">

@@ -616,7 +616,8 @@ service cloud.firestore {
 
     function walletKeys() {
       return ['coins', 'daily', 'streak', 'day', 'msgs', 'lastMsg', 'lastMsgAt', 'reacted', 'lastReact', 'lastEmoji',
-              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt', 'earned', 'best', 'gift'];
+              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt', 'earned', 'best', 'gift',
+              'bought', 'cashable', 'payout'];
     }
     // Every coin earned also counts toward your level (spending does not take it away).
     // Wallets from before levels start from the coins they hold.
@@ -736,6 +737,11 @@ service cloud.firestore {
         && onlyChanged(['claimed']) && request.resource.data.claimed == true
         && getAfter(/databases/$(database)/documents/wallets/$(me())).data.act == 'claim'
         && getAfter(/databases/$(database)/documents/wallets/$(me())).data.gift == gid;
+    }
+
+    // Coins bought with money: written only by the push sender after Lemon Squeezy confirms payment.
+    match /purchases/{order} {
+      allow read: if signedIn() && resource.data.uid == me();
     }
 
     match /wallets/{uid} {

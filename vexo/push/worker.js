@@ -59,6 +59,15 @@ export default {
       }
     }
     if (req.method === 'POST' && pathname === '/send-due' && env.EMULATOR === '1') return json(await sendDue(env));
+    // Coins for money: the packs on sale, and Lemon Squeezy telling us a payment went through.
+    if (req.method === 'GET' && pathname === '/coins') return json({ packs: coinPacks(env).map(({ coins, price, url }) => ({ coins, price, url })) });
+    if (req.method === 'POST' && pathname === '/lemon') {
+      try {
+        return json(await lemonWebhook(req, env));
+      } catch (e) {
+        return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
+      }
+    }
     if (req.method !== 'POST' || pathname !== '/notify') return json({ error: 'not-found' }, 404);
     try {
       return json(await notify(req, env));
@@ -721,4 +730,66 @@ setInterval(tick, 500);
       'Permissions-Policy': 'autoplay=*, encrypted-media=*, fullscreen=*, picture-in-picture=*',
     },
   });
+}
+
+
+// ---------- coins for money (Lemon Squeezy) ----------
+// COIN_PACKS (a Worker variable) lists what is on sale:
+//   [{"coins":100,"price":"$0.99","url":"https://STORE.lemonsqueezy.com/buy/UUID","variant":123456}, ...]
+// LEMON_SIGNING_SECRET (a Worker secret) is the webhook's signing secret.
+export function coinPacks(env) {
+  try {
+    const list = JSON.parse(env.COIN_PACKS || '[]');
+    return Array.isArray(list) ? list.filter((p) => p && Number.isInteger(p.coins) && p.coins > 0 && typeof p.url === 'string' && p.url.startsWith('https://')) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function hmacHex(secret, body) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function sameText(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Credit the coins of a paid order, once per order (purchases/{order} must not exist yet). */
+export async function lemonWebhook(req, env) {
+  const raw = await req.text();
+  if (!env.LEMON_SIGNING_SECRET) throw new HttpError(503, 'not-configured');
+  const sig = (req.headers.get('X-Signature') || '').toLowerCase();
+  if (!sameText(sig, await hmacHex(env.LEMON_SIGNING_SECRET, raw))) throw new HttpError(401, 'bad-signature');
+  const body = JSON.parse(raw);
+  if (body?.meta?.event_name !== 'order_created') return { ignored: 'event' };
+  const order = body.data || {};
+  const attrs = order.attributes || {};
+  if (attrs.status !== 'paid') return { ignored: 'status' };
+  if (attrs.test_mode && env.LEMON_ALLOW_TEST !== '1') return { ignored: 'test' };
+  const uid = String(body.meta?.custom_data?.uid || '');
+  const variant = String(attrs.first_order_item?.variant_id ?? '');
+  const pack = coinPacks(env).find((p) => String(p.variant) === variant);
+  if (!/^[A-Za-z0-9]{10,40}$/.test(uid) || !pack || !/^[A-Za-z0-9_-]{1,40}$/.test(String(order.id || ''))) throw new HttpError(400, 'unknown-order');
+  const fs = firestore(env, await accessToken(env));
+  try {
+    await fs.commit([
+      {
+        update: { name: `${ROOT}/purchases/${order.id}`, fields: toFields({ uid, coins: pack.coins, variant, total: attrs.total_formatted || "", at: new Date() }) },
+        currentDocument: { exists: false },
+      },
+      {
+        transform: { document: `${ROOT}/wallets/${uid}`, fieldTransforms: [{ fieldPath: 'coins', increment: { integerValue: String(pack.coins) } }, { fieldPath: 'bought', increment: { integerValue: String(pack.coins) } }] },
+        currentDocument: { exists: true },
+      },
+    ]);
+  } catch (e) {
+    // Lemon Squeezy retries a webhook until it gets a 200: an order already credited is fine.
+    if (/ALREADY_EXISTS|409|FAILED_PRECONDITION/.test(String(e?.message)) ) return { duplicate: true };
+    throw e;
+  }
+  return { credited: pack.coins, uid };
 }

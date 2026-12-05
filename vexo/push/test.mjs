@@ -280,5 +280,29 @@ ok('a muted space sends no push');
   ok('YouTube player page: served for frames, video and start time set, input cleaned');
 }
 
+// ---------- coins bought with money (Lemon Squeezy webhook) ----------
+{
+  const FS = 'http://127.0.0.1:8080/v1/projects/vexo-3d60f/databases/(default)/documents';
+  const uid = `buyer${Date.now().toString(36)}`;
+  await realFetch(`${FS}/wallets/${uid}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { coins: { integerValue: '5' } } }) });
+  const shop = { ...env, LEMON_SIGNING_SECRET: 'whsec_test', COIN_PACKS: JSON.stringify([{ coins: 550, price: '$4.99', url: 'https://vexo.lemonsqueezy.com/buy/abc', variant: 4242 }]) };
+  const order = `o${Date.now()}`;
+  const body = JSON.stringify({ meta: { event_name: 'order_created', custom_data: { uid } }, data: { id: order, attributes: { status: 'paid', test_mode: false, total_formatted: '$4.99', first_order_item: { variant_id: 4242 } } } });
+  const hook = async (b, sig) => worker.default.fetch(new Request('https://push.test/lemon', { method: 'POST', headers: { 'X-Signature': sig }, body: b }), shop);
+  globalThis.fetch = realFetch;
+  assert.equal((await hook(body, 'deadbeef')).status, 401, 'a wrong signature is refused');
+  const sig = await worker.hmacHex('whsec_test', body);
+  const first = await (await hook(body, sig)).json();
+  assert.equal(first.credited, 550, JSON.stringify(first));
+  const again = await (await hook(body, sig)).json();
+  assert.equal(again.duplicate, true, 'a retried webhook does not credit twice: ' + JSON.stringify(again));
+  const w = await (await realFetch(`${FS}/wallets/${uid}`, { headers: { Authorization: 'Bearer owner' } })).json();
+  assert.equal(w.fields.coins.integerValue, '555');
+  assert.equal(w.fields.bought.integerValue, '550');
+  const packs = await (await worker.default.fetch(new Request('https://push.test/coins'), shop)).json();
+  assert.deepEqual(packs.packs, [{ coins: 550, price: '$4.99', url: 'https://vexo.lemonsqueezy.com/buy/abc' }]);
+  ok('coin purchase: signed webhook credits the pack once; retries and bad signatures do nothing');
+}
+
 fcm.close();
 console.log(`\n${pass} checks passed`);
