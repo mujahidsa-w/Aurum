@@ -80,6 +80,53 @@ async function until(fn, ms = 15000) {
       await B.locator('.gift-card').nth(1).waitFor({ timeout: 10000 });
       await B.locator('.gift-card.is-big').screenshot({ path: `${SP}/shots/gift-card.png` });
     });
+
+    const walletOf = (uid) => H.get(`wallets/${uid}`);
+    const cashOut = async (coins) => {
+      await B.goto(`${BASE}/channels/@me/shop`);
+      await B.locator('.earn-card').getByRole('button', { name: 'Cash out' }).click();
+      await B.locator('.po-form input[type=number]').fill(String(coins));
+      await B.locator('.po-form').getByLabel('PayPal email').fill('sara@pay.test');
+      await B.locator('.po-adult input').check();
+      await B.locator('.modal').getByRole('button', { name: /^Request \$/ }).click();
+    };
+
+    await step('Sara cashes out her gift coins: they leave her wallet with the request', async () => {
+      const w0 = await walletOf(sara);
+      assert(w0.cashable === 7006, JSON.stringify({ cashable: w0.cashable }));
+      await cashOut(7000);
+      const w = await until(async () => {
+        const x = await walletOf(sara);
+        return x.coins === 6 && x.cashable === 6 ? x : null;
+      });
+      assert(w, JSON.stringify(await walletOf(sara)));
+      const p = (await H.list('payouts')).find((x) => x.uid === sara);
+      assert(p && p.status === 'pending' && p.cents === 3500 && p.method === 'paypal', JSON.stringify(p));
+    });
+
+    await step('an admin refuses it: the coins come back to Sara on their own', async () => {
+      await H.put(`admins/${ali}`, { at: new Date() });
+      await A.goto(`${BASE}/channels/@me/payouts`);
+      await A.locator('.po-row', { hasText: 'Sara' }).getByRole('button', { name: 'Refuse' }).click();
+      await A.locator('.modal').getByRole('button', { name: 'Refuse' }).click();
+      const w = await until(async () => {
+        const x = await walletOf(sara);
+        return x.coins === 7006 && x.cashable === 7006 ? x : null;
+      });
+      assert(w, JSON.stringify(await walletOf(sara)));
+      const p = (await H.list('payouts')).find((x) => x.uid === sara);
+      assert(p.status === 'rejected' && p.refunded === true, JSON.stringify(p));
+    });
+
+    await step('Sara asks again; the admin pays and marks it paid', async () => {
+      await cashOut(2000);
+      await until(async () => (await walletOf(sara)).cashable === 5006);
+      await A.goto(`${BASE}/channels/@me/payouts`);
+      await A.locator('.po-row', { hasText: '$10.00' }).getByRole('button', { name: 'Paid' }).click();
+      await A.locator('.modal').getByRole('button', { name: 'Paid' }).click();
+      await B.locator('.po-status.is-paid').waitFor({ timeout: 10000 });
+      await B.locator('.earnings').screenshot({ path: `${SP}/shots/earnings.png` });
+    });
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);
   }

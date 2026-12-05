@@ -101,6 +101,8 @@ export interface Wallet {
   owned: string[];
   /** The longest check-in streak so far (older wallets start from the current one). */
   best: number;
+  /** Coins from gifts that can be cashed out. */
+  cashable: number;
   /** Every coin ever earned: your level. Old wallets start from the coins they hold. */
   earned: number;
 }
@@ -145,6 +147,7 @@ export function watchWallet(uid: string | null) {
         owned: d.owned ?? [],
         earned: typeof d.earned === 'number' ? d.earned : d.coins ?? 0,
         best: Math.max(d.best ?? 0, d.streak ?? 0),
+        cashable: typeof d.cashable === 'number' ? d.cashable : 0,
       });
     },
     () => wallet$.set(null),

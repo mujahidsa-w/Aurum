@@ -1,3 +1,4 @@
+import { Earnings } from '../components/Earnings';
 import { BuyCoins } from '../components/BuyCoins';
 import { CalendarCheck, Check, Coins, Heart, Mail, Menu as MenuIcon, MessageSquare, ShoppingBag, SmilePlus, Target, UserPlus, Users, UserRound } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
@@ -361,6 +362,7 @@ export function ShopPage() {
       <p className="rewards-lead">{t('eco.shopSub')}</p>
       {w === null ? <p className="form-error">{t('err.rules')}</p> : null}
       <BuyCoins />
+      <Earnings />
       {SECTIONS.map((sec) => (
         <section key={sec.title} className={sec.legendary ? 'rewards-section is-legendary' : 'rewards-section'}>
           <div className="rewards-head">

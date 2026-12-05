@@ -9278,3 +9278,124 @@ html.is-native .user-panel {
   margin: 0;
   color: var(--text-3);
 }
+
+/* ===================== Earnings and cash-out ===================== */
+.earn-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(74, 222, 128, 0.12), rgba(34, 211, 238, 0.08));
+  border: 1px solid rgba(74, 222, 128, 0.22);
+}
+.earn-amount {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  color: #7dffb3;
+}
+.earn-amount strong {
+  font-size: 26px;
+  font-weight: 800;
+  color: #eafff2;
+}
+.earn-amount span {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.po-list,
+.po-rows {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.po-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+}
+.po-list li > span:first-child {
+  font-weight: 800;
+}
+.po-meta {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.po-status {
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 210, 122, 0.14);
+  color: #ffd27a;
+}
+.po-status.is-paid {
+  background: rgba(74, 222, 128, 0.14);
+  color: #7dffb3;
+}
+.po-status.is-rejected {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+}
+.po-form {
+  display: grid;
+  gap: 12px;
+}
+.po-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.po-adult {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+}
+.po-admin {
+  padding: 16px;
+}
+.po-total {
+  color: var(--text-2);
+}
+.po-row {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+}
+.po-who span,
+.po-amount span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.po-amount {
+  font-size: 20px;
+  font-weight: 800;
+  color: #7dffb3;
+}
+.po-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  text-decoration: underline dotted;
+}
+.po-actions {
+  display: flex;
+  gap: 8px;
+}

@@ -710,7 +710,8 @@ service cloud.firestore {
     }
     // Receiving: once per gift, its share (70%) and no more.
     function wClaim(b, a) {
-      return changed().hasOnly(['coins', 'act', 'gift', 'earned']) && earnedOk(b, a) && a.gift is string
+      return changed().hasOnly(['coins', 'act', 'gift', 'earned', 'cashable']) && earnedOk(b, a) && a.gift is string
+        && a.get('cashable', 0) == b.get('cashable', 0) + get(giftPath(a.gift)).data.share
         && get(giftPath(a.gift)).data.to == me()
         && get(giftPath(a.gift)).data.claimed == false
         && getAfter(giftPath(a.gift)).data.claimed == true
@@ -739,6 +740,54 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/wallets/$(me())).data.gift == gid;
     }
 
+    // ---------- cashing out: coins from gifts → money, paid by hand by an admin ----------
+    function isAppAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
+    function payoutPath(pid) { return /databases/$(database)/documents/payouts/$(pid); }
+    function myWalletAfter() { return getAfter(/databases/$(database)/documents/wallets/$(me())).data; }
+    match /admins/{uid} {
+      allow read: if signedIn() && me() == uid;
+    }
+    // Asking: the coins leave the wallet (and its cashable part) together with the request.
+    function wWithdraw(b, a) {
+      return changed().hasOnly(['coins', 'cashable', 'act', 'payout']) && a.payout is string
+        && !exists(payoutPath(a.payout))
+        && getAfter(payoutPath(a.payout)).data.uid == me()
+        && a.coins == b.coins - getAfter(payoutPath(a.payout)).data.coins
+        && a.cashable == b.get('cashable', 0) - getAfter(payoutPath(a.payout)).data.coins
+        && a.coins >= 0 && a.cashable >= 0;
+    }
+    // A refused request gives the coins back, once.
+    function wRefund(b, a) {
+      return changed().hasOnly(['coins', 'cashable', 'act', 'payout']) && a.payout is string
+        && get(payoutPath(a.payout)).data.uid == me()
+        && get(payoutPath(a.payout)).data.status == 'rejected'
+        && get(payoutPath(a.payout)).data.get('refunded', false) == false
+        && getAfter(payoutPath(a.payout)).data.refunded == true
+        && a.coins == b.coins + get(payoutPath(a.payout)).data.coins
+        && a.cashable == b.get('cashable', 0) + get(payoutPath(a.payout)).data.coins;
+    }
+    match /payouts/{pid} {
+      allow read: if signedIn() && (resource.data.uid == me() || isAppAdmin());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'coins', 'cents', 'method', 'details', 'status', 'at', 'adult'])
+        && request.resource.data.uid == me()
+        && request.resource.data.coins is int && request.resource.data.coins >= 2000 && request.resource.data.coins % 100 == 0
+        && request.resource.data.cents is int && request.resource.data.cents * 2 == request.resource.data.coins
+        && request.resource.data.method in ['paypal', 'whish', 'omt', 'bank', 'other']
+        && str(request.resource.data.details, 200) && request.resource.data.details.size() >= 4
+        && request.resource.data.status == 'pending' && request.resource.data.at == request.time
+        && request.resource.data.adult == true
+        && myWalletAfter().act == 'withdraw' && myWalletAfter().payout == pid;
+      allow update: if (isAppAdmin() && resource.data.status == 'pending'
+          && onlyChanged(['status', 'decidedAt', 'note'])
+          && request.resource.data.status in ['paid', 'rejected'] && request.resource.data.decidedAt == request.time
+          && (!('note' in request.resource.data) || str(request.resource.data.note, 200)))
+        || (signedIn() && resource.data.uid == me() && resource.data.status == 'rejected'
+          && resource.data.get('refunded', false) == false
+          && onlyChanged(['refunded']) && request.resource.data.refunded == true
+          && myWalletAfter().act == 'refund' && myWalletAfter().payout == pid);
+    }
+
     // Coins bought with money: written only by the push sender after Lemon Squeezy confirms payment.
     match /purchases/{order} {
       allow read: if signedIn() && resource.data.uid == me();
@@ -762,7 +811,9 @@ service cloud.firestore {
           || wOnce(resource.data, request.resource.data)
           || wBuy(resource.data, request.resource.data)
           || (request.resource.data.act == 'gift' && wGift(resource.data, request.resource.data))
-          || (request.resource.data.act == 'claim' && wClaim(resource.data, request.resource.data)));
+          || (request.resource.data.act == 'claim' && wClaim(resource.data, request.resource.data))
+          || (request.resource.data.act == 'withdraw' && wWithdraw(resource.data, request.resource.data))
+          || (request.resource.data.act == 'refund' && wRefund(resource.data, request.resource.data)));
     }
 
     // Send later: a message waiting for its time. The author's app sends it when it is

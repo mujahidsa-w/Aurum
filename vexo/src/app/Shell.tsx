@@ -4,6 +4,8 @@ import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { cheerRanks } from '../components/Ranks';
 import { announceReceived } from '../components/Gifts';
 import { watchGifts } from '../data/gifts';
+import { watchMyPayouts } from '../data/payouts';
+import { AdminPayouts } from '../components/Earnings';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -45,6 +47,8 @@ export function Shell({ route }: { route: Route }) {
   }, [wallet, meProfile]);
   // Gifts sent to you: claim your share and show them, wherever you are.
   useEffect(() => watchGifts(meId, announceReceived), [meId]);
+  // A refused cash-out request gives its coins back.
+  useEffect(() => watchMyPayouts(meId, () => {}), [meId]);
   // A badge that just moved up a tier gets a cheer.
   useEffect(() => {
     if (meProfile) cheerRanks(meProfile);
@@ -100,6 +104,8 @@ export function Shell({ route }: { route: Route }) {
         <MessagesPage />
       ) : route.dmId === 'you' ? (
         <MePage />
+      ) : route.dmId === 'payouts' ? (
+        <AdminPayouts />
       ) : route.dmId ? (
         <DmView dmId={route.dmId} key={route.dmId} />
       ) : (

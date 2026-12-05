@@ -92,7 +92,7 @@ async function claimNext() {
   busy = true;
   try {
     const batch = writeBatch(db);
-    batch.update(walletRef(), { coins: w.coins + next.share, earned: w.earned + next.share, act: 'claim', gift: next.id });
+    batch.update(walletRef(), { coins: w.coins + next.share, earned: w.earned + next.share, cashable: w.cashable + next.share, act: 'claim', gift: next.id });
     batch.update(doc(db, 'gifts', next.id), { claimed: true });
     await batch.commit();
     queue = queue.filter((p) => p.id !== next.id);
