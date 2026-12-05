@@ -12,6 +12,11 @@ export interface UserProfile {
   banner: string | null;
   about: string;
   pronouns: string;
+  /** Where they are and their link (profile). */
+  location: string;
+  website: string;
+  /** The blue tick, given by an admin. */
+  verified: boolean;
   status: Status;
   customStatus: string;
   lastActive: number;

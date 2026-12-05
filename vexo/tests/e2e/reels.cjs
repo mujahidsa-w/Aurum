@@ -67,7 +67,7 @@ const REELS = {
   });
   await new Promise((r) => server.listen(9996, '127.0.0.1', r));
   const b = await chromium.launch({ channel: 'chromium', args: ['--autoplay-policy=no-user-gesture-required'] });
-  const page = async () => (await b.newContext({ viewport: { width: 420, height: 860 } })).newPage();
+  const page = async () => (await b.newContext({ viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })).newPage();
   const A = await page();
   const B = await page();
   H.watch(A, 'A');
@@ -88,18 +88,21 @@ const REELS = {
     await register(B, `rb${RUN}@t.dev`, 'Sara', `rb_${RUN}`);
     const ali = await H.uidOf(A);
     const sara = await H.uidOf(B);
+    let rid = '';
     await step('Ali posts a reel: the video goes to storage, the record to the database', async () => {
       await A.goto(`${BASE}/channels/@me/reels`);
-      await A.locator('.reels-add').click();
+      await A.locator('.tab-create').click();
       await A.locator('.reel-new input[type=file]').setInputFiles(path.join(__dirname, '../../public/fx/lion.mp4'));
       await A.locator('.reel-new-preview').waitFor();
       await A.locator('.reel-new input.input').fill('My lion 🦁');
       await A.getByRole('button', { name: 'Post' }).click();
       await A.getByText('Your reel is up!').waitFor({ timeout: 20000 });
       assert([...store.keys()].some((k) => k.startsWith(`reels/${ali}/`)), 'stored under his id');
+      rid = (await until(async () => (await H.list('reels')).find((x) => x.author === ali)))?.id;
+      assert(rid, 'record made');
     });
     await step('Sara sees it play in the feed', async () => {
-      await B.goto(`${BASE}/channels/@me/reels`);
+      await B.goto(`${BASE}/channels/@me/reels?r=${rid}`);
       await B.locator('.reel').first().waitFor();
       const ok = await until(() => B.evaluate(() => { const v = document.querySelector('.reel-video'); return !!v && v.videoWidth > 0 && !v.paused; }), 20000);
       assert(ok, 'the reel plays');
@@ -108,28 +111,47 @@ const REELS = {
       await B.screenshot({ path: `${SP}/shots/reels.png` });
     });
     await step('Sara likes it (once)', async () => {
-      await B.locator('.reel-act', { hasText: '0' }).first().click();
-      const r = await until(async () => (await H.list('reels')).find((x) => x.author === ali && x.likes === 1));
+      await B.locator('.reel').first().getByRole('button', { name: 'Like' }).click();
+      const r = await until(async () => (await H.list('reels')).find((x) => x.id === rid && x.likes === 1));
       assert(r, 'one like');
     });
     await step('watching counts a view', async () => {
-      const r = await until(async () => (await H.list('reels')).find((x) => x.author === ali && x.views >= 1));
+      const r = await until(async () => (await H.list('reels')).find((x) => x.id === rid && x.views >= 1));
       assert(r, 'a view was counted');
     });
     await step('Sara comments on the reel; it shows in the comments', async () => {
       await B.locator('.reel').first().getByRole('button', { name: 'Comments' }).click();
       await B.locator('.reel-c-send input').fill('Nice lion!');
       await B.locator('.reel-c-send input').press('Enter');
-      await B.locator('.reel-c', { hasText: 'Nice lion!' }).waitFor({ timeout: 10000 });
+      await B.locator('.reel-c', { hasText: 'Nice lion!' }).first().waitFor({ timeout: 10000 });
       await B.keyboard.press('Escape');
     });
     await step('Sara follows Ali: his reel is in her Following tab and his profile counts her', async () => {
-      await B.locator('.reel').first().locator('.reel-follow').click();
+      await B.locator('.reel').first().locator('.reel-creator-follow').click();
       assert(await until(async () => (await H.get(`follows/${sara}_${ali}`))?.to === ali), 'follow saved');
       await B.getByRole('tab', { name: 'Following' }).click();
       await B.locator('.reel').first().waitFor();
       await B.getByText('My lion 🦁').first().waitFor();
-      await B.getByRole('tab', { name: 'For you' }).click();
+      await B.goto(`${BASE}/channels/@me/reels?r=${rid}`);
+      await B.locator('.reel').first().waitFor();
+    });
+    await step('Sara saves it: it is in her profile, under Saved', async () => {
+      await B.locator('.reel').first().getByRole('button', { name: 'Save' }).click();
+      assert(await until(async () => (await H.get(`saves/${sara}_${rid}`))), 'save stored');
+      await B.goto(`${BASE}/channels/@me/profile`);
+      await B.getByRole('tab', { name: 'Saved' }).click();
+      await B.locator('.vp-grid .vp-tile').first().waitFor({ timeout: 10000 });
+    });
+    await step("Ali's profile page: 1 follower, 1 like, his video in the grid", async () => {
+      await B.goto(`${BASE}/channels/@me/profile?u=${ali}`);
+      await B.locator('.vp-stats').getByText('Followers').waitFor();
+      const stats = await B.locator('.vp-stats').innerText();
+      assert(/1\s*Followers/.test(stats) && /1\s*Likes/.test(stats), stats);
+      await B.locator('.vp-grid .vp-tile').first().waitFor();
+      await B.waitForTimeout(800);
+      await B.screenshot({ path: `${SP}/shots/vibe-profile.png` });
+      await B.goto(`${BASE}/channels/@me/reels?r=${rid}`);
+      await B.locator('.reel').first().waitFor();
     });
     await step('Sara sends a rose: Ali gets 7 coins', async () => {
       await fetch(`${FS}/wallets/${sara}?updateMask.fieldPaths=coins`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { coins: { integerValue: '50' } } }) });

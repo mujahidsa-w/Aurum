@@ -291,7 +291,7 @@ function AccountTab({ onEditProfile }: { onEditProfile: () => void }) {
 function ProfileTab() {
   const t = useT();
   const me = useMe();
-  const initial = me ? { displayName: me.displayName, pronouns: me.pronouns, about: me.about, avatar: me.avatar, banner: me.banner, bannerColor: me.bannerColor, games: me.games } : null;
+  const initial = me ? { displayName: me.displayName, pronouns: me.pronouns, location: me.location, website: me.website, about: me.about, avatar: me.avatar, banner: me.banner, bannerColor: me.bannerColor, games: me.games } : null;
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -308,6 +308,8 @@ function ProfileTab() {
         <div className="stack">
           <Field label={t('us.displayName')} value={draft.displayName} onChange={(e) => set('displayName', e.target.value)} maxLength={32} />
           <Field label={t('us.pronouns')} value={draft.pronouns} onChange={(e) => set('pronouns', e.target.value)} maxLength={40} placeholder={t('us.pronounsPlaceholder')} />
+          <Field label={t('vp.location')} value={draft.location} onChange={(e) => set('location', e.target.value)} maxLength={60} placeholder={t('vp.locationPh')} />
+          <Field label={t('vp.website')} value={draft.website} onChange={(e) => set('website', e.target.value)} maxLength={120} placeholder="vibe.app/you" />
           <div className="field">
             <span className="field-label">{t('us.avatar')}</span>
             <ImagePick value={draft.avatar} shape="circle" size={80} label={t('us.changeAvatar')} onPick={async (f) => set('avatar', await avatarFromFile(f).catch(() => draft.avatar))} onClear={() => set('avatar', null)} />

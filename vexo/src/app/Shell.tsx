@@ -9,6 +9,7 @@ import { AdminPayouts } from '../components/Earnings';
 import { LivesPage } from './Live';
 import { NewReelHost, openNewReel, ReelsPage } from './Reels';
 import { ExplorePage } from './Explore';
+import { ProfilePage } from './ProfilePage';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -107,6 +108,8 @@ export function Shell({ route }: { route: Route }) {
         <MessagesPage />
       ) : route.dmId === 'you' ? (
         <MePage />
+      ) : route.dmId === 'profile' ? (
+        <ProfilePage key={typeof location !== 'undefined' ? location.search : ''} />
       ) : route.dmId === 'explore' ? (
         <ExplorePage />
       ) : route.dmId === 'reels' ? (
@@ -156,14 +159,14 @@ export function Shell({ route }: { route: Route }) {
 
 /** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
 /** Pages under /channels/@me that are not conversations. */
-const PAGES = ['explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
+const PAGES = ['profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
 
 function TabBar({ route, pane }: { route: Route; pane: string }) {
   const t = useT();
   const me = useMe();
   const page = route.name === 'home' ? route.dmId ?? '' : '';
   // VIBE: Home is the video feed; Discover; the glowing ＋; Messages; Profile.
-  const active = pane === 'nav' ? '' : page === 'reels' ? 'home' : page === 'explore' || page === 'lives' || page === 'spaces' || route.name === 'discover' ? 'explore' : page === 'messages' || page === 'friends' || (route.name === 'home' && !page) ? 'messages' : page === 'you' ? 'me' : '';
+  const active = pane === 'nav' ? '' : page === 'reels' ? 'home' : page === 'explore' || page === 'lives' || page === 'spaces' || route.name === 'discover' ? 'explore' : page === 'messages' || page === 'friends' || (route.name === 'home' && !page) ? 'messages' : page === 'you' || page === 'profile' ? 'me' : '';
   const go = (to: string) => () => {
     mobile$.set('main');
     navigate(to);
@@ -173,7 +176,7 @@ function TabBar({ route, pane }: { route: Route; pane: string }) {
     { id: 'explore', label: t('ex.title'), icon: <Compass size={22} />, go: go('/channels/@me/explore') },
     { id: 'create', label: t('reel.new'), icon: <Plus size={26} strokeWidth={2.6} />, go: openNewReel },
     { id: 'messages', label: t('tab.messages'), icon: <MessageCircle size={22} />, go: go('/channels/@me/messages') },
-    { id: 'me', label: t('tab.profile'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/you') },
+    { id: 'me', label: t('tab.profile'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/profile') },
   ];
   return (
     <nav className="tabbar" aria-label={t('tab.label')}>

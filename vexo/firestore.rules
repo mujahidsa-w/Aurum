@@ -178,7 +178,8 @@ service cloud.firestore {
         && (!('tz' in d) || str(d.tz, 64))
         && (!('games' in d) || (d.games is list && d.games.size() <= 6))
         && (!('xp' in d) || d.xp is int) && (!('streak' in d) || d.streak is int) && (!('streakDay' in d) || d.streakDay is int)
-        && (!('bestStreak' in d) || d.bestStreak is int);
+        && (!('bestStreak' in d) || d.bestStreak is int)
+        && (!('location' in d) || str(d.location, 60)) && (!('website' in d) || str(d.website, 120));
     }
     // Level and streak on a profile can only follow the wallet (they are copied from it).
     function myWallet() { return get(/databases/$(database)/documents/wallets/$(me())).data; }
@@ -193,14 +194,15 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if signedIn();
       allow create: if signedIn() && me() == userId && validUser(request.resource.data)
-        && !('xp' in request.resource.data) && !('streak' in request.resource.data) && !('bestStreak' in request.resource.data)
+        && !('xp' in request.resource.data) && !('streak' in request.resource.data) && !('bestStreak' in request.resource.data) && !('verified' in request.resource.data)
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
       allow update: if signedIn() && me() == userId && validUser(request.resource.data)
         && (request.resource.data.username == resource.data.username
             || getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId)
         && (request.resource.data.get('cosmetics', {}) == resource.data.get('cosmetics', {})
             || cosmeticsOwned(request.resource.data.cosmetics))
-        && statsOk(request.resource.data, resource.data);
+        && statsOk(request.resource.data, resource.data)
+        && request.resource.data.get('verified', false) == resource.data.get('verified', false);
       allow delete: if signedIn() && me() == userId;
 
       // Mirror of the servers this user belongs to (drives the server rail).
@@ -537,7 +539,26 @@ service cloud.firestore {
 
     // Reels: short videos stored on R2 by the push sender; the record points at the file.
     function reelPath(rid) { return /databases/$(database)/documents/reels/$(rid); }
-    function likePath(rid) { return /databases/$(database)/documents/reels/$(rid)/likes/$(me()); }
+    // Likes and saves live at the top level ({uid}_{reel}) so profiles can list them.
+    function likePath(rid) { return /databases/$(database)/documents/likes/$(me() + '_' + rid); }
+    match /likes/{lid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && lid == me() + '_' + request.resource.data.reel
+        && request.resource.data.keys().hasOnly(['uid', 'reel', 'at']) && request.resource.data.uid == me()
+        && request.resource.data.at == request.time
+        && getAfter(reelPath(request.resource.data.reel)).data.likes == get(reelPath(request.resource.data.reel)).data.likes + 1;
+      allow delete: if signedIn() && resource.data.uid == me()
+        && (!exists(reelPath(resource.data.reel))
+          || getAfter(reelPath(resource.data.reel)).data.likes == get(reelPath(resource.data.reel)).data.likes - 1);
+    }
+    // Saved reels: private to whoever saved them.
+    match /saves/{sid} {
+      allow read: if signedIn() && resource.data.uid == me();
+      allow create: if signedIn() && sid == me() + '_' + request.resource.data.reel
+        && request.resource.data.keys().hasOnly(['uid', 'reel', 'at']) && request.resource.data.uid == me()
+        && request.resource.data.at == request.time;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
     match /reels/{rid} {
       allow read: if signedIn();
       allow create: if signedIn()
@@ -554,11 +575,6 @@ service cloud.firestore {
         && ((request.resource.data.likes == resource.data.likes + 1 && !exists(likePath(rid)) && existsAfter(likePath(rid)))
           || (request.resource.data.likes == resource.data.likes - 1 && exists(likePath(rid)) && !existsAfter(likePath(rid))));
       allow delete: if signedIn() && resource.data.author == me();
-      match /likes/{uid} {
-        allow read: if signedIn();
-        allow create: if signedIn() && uid == me() && getAfter(reelPath(rid)).data.likes == get(reelPath(rid)).data.likes + 1;
-        allow delete: if signedIn() && uid == me() && getAfter(reelPath(rid)).data.likes == get(reelPath(rid)).data.likes - 1;
-      }
       match /messages/{mid} {
         allow read: if signedIn();
         allow create: if signedIn() && validNewMessage() && keepsForever() && request.resource.data.kind == 'default';

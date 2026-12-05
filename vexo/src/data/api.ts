@@ -133,7 +133,7 @@ export async function createProfile(uid: string, displayName: string, username: 
   }
 }
 
-export async function updateProfile(patch: Partial<Pick<UserProfile, 'displayName' | 'avatar' | 'banner' | 'bannerColor' | 'about' | 'pronouns' | 'customStatus' | 'games'>>) {
+export async function updateProfile(patch: Partial<Pick<UserProfile, 'displayName' | 'avatar' | 'banner' | 'bannerColor' | 'about' | 'pronouns' | 'customStatus' | 'games' | 'location' | 'website'>>) {
   await updateDoc(doc(db, 'users', myUid()), patch);
 }
 

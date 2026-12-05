@@ -10,7 +10,6 @@ import type { UserProfile } from '../data/types';
 import { db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
-import { showProfilePopover } from './Profile';
 import { fmtN, reelScore, reelUrl, useAllReels, type Reel } from './Reels';
 
 function usePeopleSearch(q: string) {
@@ -36,7 +35,7 @@ function useLiveCount() {
 function Creator({ uid, likes }: { uid: string; likes: number }) {
   const u = useUser(uid);
   return (
-    <button type="button" className="ex-creator" onClick={(e) => showProfilePopover(e.currentTarget, uid, null)}>
+    <button type="button" className="ex-creator" onClick={() => navigate(`/channels/@me/profile?u=${uid}`)}>
       <Avatar user={u} size={58} />
       <strong>{u?.displayName ?? '…'}</strong>
       <span>♥ {fmtN(likes)}</span>
@@ -95,7 +94,7 @@ export function ExplorePage() {
         <ul className="ex-people">
           {people.map((u) => (
             <li key={u.id}>
-              <button type="button" className="ex-person" onClick={(e) => showProfilePopover(e.currentTarget, u.id, null)}>
+              <button type="button" className="ex-person" onClick={() => navigate(`/channels/@me/profile?u=${u.id}`)}>
                 <Avatar user={u} size={40} />
                 <span>
                   <strong>{u.displayName}</strong>

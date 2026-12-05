@@ -2,7 +2,7 @@
 // The video files live on Cloudflare R2 behind the push sender (/reels/upload, /reels/v/…);
 // Firestore holds the record (reels/{id}).
 import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
-import { Eye, Heart, MessageCircle, Plus, Send, Share2, Trash2, UserPlus, Volume2, VolumeX } from 'lucide-react';
+import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Music2, Plus, Send, Share2, Trash2, VolumeX } from 'lucide-react';
 import { sendMessage } from '../data/api';
 import { toMessage } from '../data/models';
 import type { Message } from '../data/types';
@@ -149,9 +149,9 @@ export async function postReel(file: File, caption: string, onProgress?: (p: num
 
 async function toggleLike(r: Reel, liked: boolean) {
   const b = writeBatch(db);
-  const like = doc(db, 'reels', r.id, 'likes', myUid());
+  const like = doc(db, 'likes', `${myUid()}_${r.id}`);
   if (liked) b.delete(like);
-  else b.set(like, { at: serverTimestamp() });
+  else b.set(like, { uid: myUid(), reel: r.id, at: serverTimestamp() });
   b.update(doc(db, 'reels', r.id), { likes: increment(liked ? -1 : 1) });
   await b.commit();
 }
@@ -227,6 +227,9 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
   const [liked, setLiked] = useState(false);
   const [burst, setBurst] = useState(0);
   const [comments, setComments] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [commentCount, setCommentCount] = useState(0);
+  useEffect(() => onSnapshot(collection(db, 'reels', r.id, 'messages'), (qs) => setCommentCount(qs.size), () => {}), [r.id]);
   const mine = r.author === myUid();
   // Plays only while it fills the screen; counts one view per session.
   useEffect(() => {
@@ -252,10 +255,28 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
     if (video.current) video.current.muted = muted;
   }, [muted]);
   useEffect(() => {
-    void getDoc(doc(db, 'reels', r.id, 'likes', myUid()))
+    void getDoc(doc(db, 'likes', `${myUid()}_${r.id}`))
       .then((d) => setLiked(d.exists()))
       .catch(() => {});
+    void getDoc(doc(db, 'saves', `${myUid()}_${r.id}`))
+      .then((d) => setSaved(d.exists()))
+      .catch(() => {});
   }, [r.id]);
+  const save = async () => {
+    const was = saved;
+    setSaved(!was);
+    const ref = doc(db, 'saves', `${myUid()}_${r.id}`);
+    try {
+      if (was) await deleteDoc(ref);
+      else {
+        await setDoc(ref, { uid: myUid(), reel: r.id, at: serverTimestamp() });
+        toast(t('reel.saved'), 'success');
+      }
+    } catch {
+      setSaved(was);
+    }
+  };
+  const openAuthor = () => navigate(`/channels/@me/profile?u=${r.author}`);
   const like = async () => {
     const was = liked;
     setLiked(!was);
@@ -271,20 +292,33 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
       <video ref={video} className="reel-video" src={reelUrl(r.key)} loop playsInline muted={muted} preload="metadata" onDoubleClick={() => !liked && void like()} onClick={onMute} />
       {burst ? <Heart key={burst} className="reel-burst" size={110} fill="currentColor" aria-hidden /> : null}
       <div className="reel-side">
+        <div className="reel-creator">
+          <button type="button" className="reel-creator-pic" aria-label={author?.displayName} onClick={openAuthor}>
+            <Avatar user={author} size={48} noFrame />
+          </button>
+          {!mine && !following.has(r.author) ? (
+            <button type="button" className="reel-creator-follow" aria-label={t('reel.follow')} onClick={() => void setFollow(r.author, true).catch(toastError)}>
+              <Plus size={14} strokeWidth={3} />
+            </button>
+          ) : null}
+        </div>
         <button type="button" className={liked ? 'reel-act is-on' : 'reel-act'} aria-pressed={liked} aria-label={t('reel.like')} onClick={() => void like()}>
-          <Heart size={28} fill={liked ? 'currentColor' : 'none'} />
+          <Heart size={32} fill={liked ? 'currentColor' : '#fff'} strokeWidth={liked ? 2 : 0} />
           <span>{fmtN(r.likes)}</span>
         </button>
         <button type="button" className="reel-act" aria-label={t('reel.comment')} onClick={() => setComments(true)}>
-          <MessageCircle size={28} />
+          <MessageCircle size={32} fill="#fff" strokeWidth={0} />
+          <span>{fmtN(commentCount)}</span>
+        </button>
+        <button type="button" className="reel-act" aria-label={t('reel.share')} onClick={() => void shareReel(r, t)}>
+          <Share2 size={30} />
+          <span>{t('reel.share')}</span>
+        </button>
+        <button type="button" className={saved ? 'reel-act is-saved' : 'reel-act'} aria-pressed={saved} aria-label={t('reel.save')} onClick={() => void save()}>
+          <Bookmark size={30} fill={saved ? 'currentColor' : '#fff'} strokeWidth={0} />
+          <span>{saved ? t('reel.savedShort') : t('reel.save')}</span>
         </button>
         {!mine ? <GiftButton target={reelTarget(r.id)} to={r.author} className="reel-act reel-gift" /> : null}
-        <button type="button" className="reel-act" aria-label={t('reel.share')} onClick={() => void shareReel(r, t)}>
-          <Share2 size={26} />
-        </button>
-        <button type="button" className="reel-act" aria-label={muted ? t('reel.unmute') : t('reel.mute')} onClick={onMute}>
-          {muted ? <VolumeX size={26} /> : <Volume2 size={26} />}
-        </button>
         {mine ? (
           <button
             type="button"
@@ -294,28 +328,27 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
               if (await confirmDialog({ title: t('reel.delete'), body: t('reel.deleteSure'), danger: true, confirmLabel: t('reel.delete') })) await deleteDoc(doc(db, 'reels', r.id)).catch(toastError);
             }}
           >
-            <Trash2 size={24} />
+            <Trash2 size={26} />
           </button>
         ) : null}
+        <button type="button" className="reel-disc" aria-label={muted ? t('reel.unmute') : t('reel.mute')} onClick={onMute}>
+          <Avatar user={author} size={30} noFrame />
+          {muted ? <VolumeX size={12} className="reel-disc-mute" aria-hidden /> : null}
+        </button>
       </div>
       <div className="reel-info">
-        <div className="reel-author">
-          <Avatar user={author} size={34} />
-          <strong>{author?.displayName ?? '…'}</strong>
-          {!mine && !following.has(r.author) ? (
-            <button type="button" className="reel-follow" onClick={() => void setFollow(r.author, true).catch(toastError)}>
-              <UserPlus size={14} aria-hidden /> {t('reel.follow')}
-            </button>
-          ) : null}
-        </div>
-        <span className="reel-views">
-          <Eye size={13} aria-hidden /> {fmtN(r.views)}
-        </span>
+        <button type="button" className="reel-author" onClick={openAuthor}>
+          <strong>@{author?.username ?? '…'}</strong>
+          {author?.verified ? <BadgeCheck size={16} className="verified" aria-label={t('vp.verified')} /> : null}
+        </button>
         {r.caption ? (
           <p className="reel-caption" dir="auto">
-            {r.caption}
+            {r.caption.split(/(#[\p{L}\p{N}_]+)/u).map((part, k) => (part.startsWith('#') ? <b key={k}>{part}</b> : part))}
           </p>
         ) : null}
+        <span className="reel-sound">
+          <Music2 size={14} aria-hidden /> {t('reel.originalSound', { name: author?.displayName ?? '' })} · <Eye size={13} aria-hidden /> {fmtN(r.views)}
+        </span>
       </div>
       {comments ? <Comments r={r} onClose={() => setComments(false)} /> : null}
     </section>
