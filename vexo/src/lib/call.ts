@@ -126,6 +126,7 @@ interface Conn {
   pending: RTCIceCandidateInit[];
   queue: Promise<unknown>;
   videoSender: RTCRtpSender | null;
+  audioSender: RTCRtpSender | null;
   /** Seen in the room's list; until then the connection came from their first message. */
   listed: boolean;
   offeredAt: number;
@@ -206,6 +207,7 @@ function openConn(uid: string, peerSession: string): Conn {
     pending: [],
     queue: Promise.resolve(),
     videoSender: null,
+    audioSender: null,
     listed: false,
     offeredAt: 0,
     watchdog: null,
@@ -228,6 +230,7 @@ function openConn(uid: string, peerSession: string): Conn {
   for (const tr of local?.getTracks() ?? []) {
     const sender = pc.addTrack(tr, local!);
     if (tr.kind === 'video') conn.videoSender = sender;
+    else conn.audioSender = sender;
   }
   pc.onnegotiationneeded = async () => {
     try {
@@ -258,18 +261,9 @@ function openConn(uid: string, peerSession: string): Conn {
   };
   pc.onconnectionstatechange = () => {
     patch((s) => ({ links: { ...s.links, [uid]: pc.connectionState } }));
-    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-      pc.restartIce();
-      if (!conn.retry) {
-        conn.retry = setTimeout(() => {
-          conn.retry = null;
-          if (pc.connectionState === 'connected' || !conns.has(uid)) return;
-          const peer = call$.get().peers[uid];
-          closeConn(uid);
-          if (peer?.session && room) openConn(uid, peer.session).listed = true;
-        }, 5000);
-      }
-    }
+    // A failed link asks both sides for a fresh route (ICE restart) over the same connection.
+    // Rebuilding the connection on one side only would leave the two ends out of step.
+    if (pc.connectionState === 'failed') pc.restartIce();
   };
   return conn;
 }
@@ -361,24 +355,15 @@ export async function joinRoom(r: Room, opts: { video?: boolean } = {}): Promise
   seq = 0;
   patch({ ...IDLE, room: r, phase: 'joining', joinedAt: Date.now() });
 
-  let stream: MediaStream;
-  let noMic = false;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: opts.video ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false,
-    });
-  } catch {
-    // No microphone (or not allowed): join to listen, muted.
-    stream = new MediaStream();
-    noMic = true;
-    if (opts.video) {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
-      } catch {
-        /* neither */
-      }
-    }
+  // The microphone and the camera are asked for separately: on iPhones one request for both
+  // can fail as a whole, which used to leave the call with video and no voice.
+  const stream = new MediaStream();
+  const mic = await getMic();
+  if (mic) stream.addTrack(mic);
+  const noMic = !mic;
+  if (opts.video) {
+    const cam = await getCamera();
+    if (cam) stream.addTrack(cam);
   }
   if (token !== joinToken) {
     stream.getTracks().forEach((t) => t.stop());
@@ -386,6 +371,7 @@ export async function joinRoom(r: Room, opts: { video?: boolean } = {}): Promise
   }
   local = stream;
   videoTrack = stream.getVideoTracks()[0] ?? null;
+  if (mic) watchMic(mic);
   trackSpeaking(me, stream);
   servers = await iceServers();
   patch({ local: stream, noMic, muted: noMic, video: !!videoTrack });
@@ -445,7 +431,83 @@ export async function joinRoom(r: Room, opts: { video?: boolean } = {}): Promise
 
   beat = setInterval(publish, HEARTBEAT_MS);
   window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisible);
   return null;
+}
+
+// ---------- keeping the microphone and camera alive (iPhones stop them) ----------
+async function getMic(): Promise<MediaStreamTrack | null> {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    return s.getAudioTracks()[0] ?? null;
+  } catch {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      return s.getAudioTracks()[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+}
+async function getCamera(facing: 'user' | 'environment' = 'user'): Promise<MediaStreamTrack | null> {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: facing } });
+    return s.getVideoTracks()[0] ?? null;
+  } catch {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: true });
+      return s.getVideoTracks()[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+}
+/** When the system takes the microphone away (a phone call, the app in the background), get it back. */
+function watchMic(track: MediaStreamTrack) {
+  track.onended = () => {
+    if (room && local?.getAudioTracks()[0] === track) void reacquireMic();
+  };
+}
+let reacquiring = false;
+async function reacquireMic() {
+  if (reacquiring || !room) return;
+  reacquiring = true;
+  try {
+    const t = await getMic();
+    if (room) await useAudioTrack(t);
+  } finally {
+    reacquiring = false;
+  }
+}
+async function useAudioTrack(track: MediaStreamTrack | null) {
+  if (!local) return;
+  const old = local.getAudioTracks()[0];
+  if (old && old !== track) {
+    local.removeTrack(old);
+    old.onended = null;
+    old.stop();
+  }
+  const s = call$.get();
+  if (track) {
+    track.enabled = !s.muted && !s.deafened;
+    local.addTrack(track);
+    watchMic(track);
+  }
+  for (const c of conns.values()) {
+    if (c.audioSender) await c.audioSender.replaceTrack(track).catch(() => {});
+    else if (track) c.audioSender = c.pc.addTrack(track, local); // renegotiates on its own
+  }
+  untrack(me);
+  trackSpeaking(me, local);
+  patch({ noMic: !track, ...(track ? {} : { muted: true }) });
+  publish();
+}
+function onVisible() {
+  if (document.visibilityState !== 'visible' || !room) return;
+  const s = call$.get();
+  const mic = local?.getAudioTracks()[0];
+  if (!s.noMic && (!mic || mic.readyState === 'ended')) void reacquireMic();
+  if (s.video && !s.screen && (!videoTrack || videoTrack.readyState === 'ended')) void setVideo(true);
 }
 
 function onPageHide() {
@@ -461,6 +523,7 @@ export async function leaveRoom(removeSelf = true) {
   if (beat) clearInterval(beat);
   beat = null;
   window.removeEventListener('pagehide', onPageHide);
+  document.removeEventListener('visibilitychange', onVisible);
   for (const uid of [...conns.keys()]) closeConn(uid);
   untrack(me);
   local?.getTracks().forEach((t) => t.stop());
@@ -474,12 +537,21 @@ export async function leaveRoom(removeSelf = true) {
   if (r.kind === 'dm' && othersLeft === 0) await updateDoc(doc(db, 'dms', r.id), { call: null }).catch(() => {});
 }
 
-export function setMuted(muted: boolean) {
+/** Mute or unmute. Unmuting without a microphone asks for it again; false when it still is not there. */
+export async function setMuted(muted: boolean): Promise<boolean> {
   const s = call$.get();
-  if (s.noMic) return;
+  if (s.noMic) {
+    if (muted || !room) return false;
+    const t = await getMic();
+    if (!t) return false;
+    patch({ muted: false });
+    await useAudioTrack(t);
+    return true;
+  }
   local?.getAudioTracks().forEach((t) => (t.enabled = !muted));
   patch({ muted, ...(muted ? {} : { deafened: false }) });
   publish();
+  return true;
 }
 
 export function setDeafened(deafened: boolean) {
@@ -511,15 +583,15 @@ export async function setVideo(on: boolean): Promise<boolean> {
     publish();
     return true;
   }
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } });
-    await useVideoTrack(s.getVideoTracks()[0]);
-    patch({ video: true, screen: false });
-    publish();
-    return true;
-  } catch {
+  const cam = await getCamera();
+  if (!cam || !room) {
+    cam?.stop();
     return false;
   }
+  await useVideoTrack(cam);
+  patch({ video: true, screen: false });
+  publish();
+  return true;
 }
 
 export const canShareScreen = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices;

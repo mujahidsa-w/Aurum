@@ -65,8 +65,23 @@ function RemoteAudio({ stream, muted }: { stream: MediaStream; muted: boolean })
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (el.srcObject !== stream) el.srcObject = stream;
-    el.play().catch(() => {});
+    // The voice can arrive after the video on the same stream: start playing again when it does.
+    const start = () => {
+      if (el.srcObject !== stream) el.srcObject = stream;
+      el.play().catch(() => {});
+    };
+    start();
+    stream.addEventListener('addtrack', start);
+    const tracks = stream.getAudioTracks();
+    tracks.forEach((t) => t.addEventListener('unmute', start));
+    // A browser that blocked playing on its own plays at the next tap.
+    const onTap = () => el.paused && start();
+    window.addEventListener('pointerdown', onTap);
+    return () => {
+      stream.removeEventListener('addtrack', start);
+      tracks.forEach((t) => t.removeEventListener('unmute', start));
+      window.removeEventListener('pointerdown', onTap);
+    };
   }, [stream]);
   return <audio ref={ref} autoPlay muted={muted} />;
 }
@@ -172,7 +187,7 @@ function Controls() {
   const phone = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   return (
     <div className="call-controls" role="toolbar" aria-label={t('call.controls')}>
-      <RoundButton label={s.noMic ? t('call.noMic') : s.muted ? t('call.unmute') : t('call.mute')} active={!s.muted && !s.noMic} onClick={() => (s.noMic ? toast(t('call.noMicHelp'), 'info') : setMuted(!s.muted))}>
+      <RoundButton label={s.noMic ? t('call.noMic') : s.muted ? t('call.unmute') : t('call.mute')} active={!s.muted && !s.noMic} onClick={() => void setMuted(s.noMic ? false : !s.muted).then((ok) => !ok && s.noMic && toast(t('call.noMicHelp'), 'info'))}>
         {s.muted || s.noMic ? <MicOff size={22} /> : <Mic size={22} />}
       </RoundButton>
       <RoundButton
