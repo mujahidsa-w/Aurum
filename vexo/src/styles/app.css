@@ -8676,3 +8676,81 @@ html.is-native .user-panel {
 .msg:active .msg-bubble {
   transform: scale(0.985);
 }
+
+/* ===================== Vexo 3: the new look ===================== */
+/* Deep ink surfaces, the logo's coral-to-violet as the brand, rounder and calmer. */
+:root[data-theme='dark'] {
+  --bg-ink: #07080c;
+  --bg-rail: #0d0f15;
+  --bg-side: #0f1118;
+  --bg-main: #11131b;
+  --bg-raised: #181b25;
+  --bg-input: #161924;
+  --bg-float: #141722;
+  --bg-bubble: #1a1e2a;
+  --line: rgba(220, 225, 255, 0.07);
+  --line-strong: rgba(220, 225, 255, 0.13);
+  --text: #eef0f6;
+  --text-2: #a8aec2;
+  --text-3: #7a8197;
+  --accent: #ff5f6d;
+  --accent-hi: #ff7a86;
+  --accent-lo: #ee4a59;
+  --accent-ink: #ffffff;
+  --accent-text: #ff8f9a;
+  --accent-soft: rgba(255, 95, 109, 0.15);
+  --accent-faint: rgba(255, 95, 109, 0.08);
+  --card: #12141d;
+  --card-2: #191c27;
+  --card-line: rgba(255, 255, 255, 0.06);
+}
+:root {
+  --brand: linear-gradient(135deg, #ff9a5a 0%, #ff5f6d 50%, #7b5cff 100%);
+}
+/* brand gradient on the main actions */
+.btn-primary,
+.button.is-primary,
+.btn.is-primary,
+.composer-send,
+.pill.is-level {
+  background: var(--brand) !important;
+  color: #fff !important;
+  border: 0;
+}
+/* the selected tab and active items carry the brand */
+.tab-bar [aria-current='page'],
+.tab-bar .is-active {
+  color: #ff7a86;
+}
+.channel.is-active,
+.channel-link.is-active,
+.nav-item.is-active {
+  background: linear-gradient(90deg, rgba(255, 95, 109, 0.16), rgba(123, 92, 255, 0.08));
+  color: var(--text);
+}
+/* own messages in brand colours */
+.msg.is-mine .msg-bubble,
+.msg.is-own .msg-bubble,
+.bubble.is-mine {
+  background: var(--brand);
+  color: #fff;
+}
+/* rounder, softer islands */
+.me-card,
+.shop-item,
+.modal,
+.popover,
+.menu,
+.composer {
+  border-radius: 20px;
+}
+/* headings get a touch of the brand */
+.page-head h1,
+.rewards-head h2,
+.me-name {
+  letter-spacing: -0.01em;
+}
+.tab-bar {
+  background: rgba(13, 15, 21, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
