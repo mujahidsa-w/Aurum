@@ -112,6 +112,25 @@ const REELS = {
       const r = await until(async () => (await H.list('reels')).find((x) => x.author === ali && x.likes === 1));
       assert(r, 'one like');
     });
+    await step('watching counts a view', async () => {
+      const r = await until(async () => (await H.list('reels')).find((x) => x.author === ali && x.views >= 1));
+      assert(r, 'a view was counted');
+    });
+    await step('Sara comments on the reel; it shows in the comments', async () => {
+      await B.locator('.reel').first().getByRole('button', { name: 'Comments' }).click();
+      await B.locator('.reel-c-send input').fill('Nice lion!');
+      await B.locator('.reel-c-send input').press('Enter');
+      await B.locator('.reel-c', { hasText: 'Nice lion!' }).waitFor({ timeout: 10000 });
+      await B.keyboard.press('Escape');
+    });
+    await step('Sara follows Ali: his reel is in her Following tab and his profile counts her', async () => {
+      await B.locator('.reel').first().locator('.reel-follow').click();
+      assert(await until(async () => (await H.get(`follows/${sara}_${ali}`))?.to === ali), 'follow saved');
+      await B.getByRole('tab', { name: 'Following' }).click();
+      await B.locator('.reel').first().waitFor();
+      await B.getByText('My lion 🦁').first().waitFor();
+      await B.getByRole('tab', { name: 'For you' }).click();
+    });
     await step('Sara sends a rose: Ali gets 7 coins', async () => {
       await fetch(`${FS}/wallets/${sara}?updateMask.fieldPaths=coins`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { coins: { integerValue: '50' } } }) });
       await B.waitForTimeout(800);

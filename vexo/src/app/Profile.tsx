@@ -1,3 +1,4 @@
+import { ProfileReels } from './Reels';
 import { Crown, Gift as GiftIcon, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
 import { openGiftPicker } from '../components/Gifts';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -170,6 +171,7 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
             </p>
           </section>
         ) : null}
+        <ProfileReels uid={userId} onOpen={onClose} />
         <section className="profile-section profile-dates">
           <div>
             <h4>{t('pf.memberSince')}</h4>

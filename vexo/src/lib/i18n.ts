@@ -1124,6 +1124,20 @@ const en = {
   'reel.videoOnly': 'Pick a video.',
   'reel.tooBig': 'That video is too big (600 MB at most).',
   'reel.tooLong': 'Reels are up to {n} seconds.',
+  'reel.copied': 'Link copied.',
+  'reel.comments': 'Comments ({n})',
+  'reel.noComments': 'No comments yet. Say something!',
+  'reel.commentPh': 'Add a comment…',
+  'reel.comment': 'Comments',
+  'reel.share': 'Share',
+  'reel.follow': 'Follow',
+  'reel.following': 'Following',
+  'reel.forYou': 'For you',
+  'reel.noneFollowing': 'Follow people to see their reels here.',
+  'reel.compressing': 'Making it smaller',
+  'reel.uploading': 'Uploading',
+  'reel.followers': '{n} followers',
+  'reel.followingOne': 'Following',
 };
 
 export type Key = keyof typeof en;
@@ -2232,6 +2246,20 @@ const ar: Record<Key, string> = {
   'reel.videoOnly': 'اختار فيديو.',
   'reel.tooBig': 'الفيديو كبير كتير (أقصى شي 600 ميغا).',
   'reel.tooLong': 'الريل لحد {n} ثانية.',
+  'reel.copied': 'انسخ الرابط.',
+  'reel.comments': 'التعليقات ({n})',
+  'reel.noComments': 'ما في تعليقات لسا. قول شي!',
+  'reel.commentPh': 'اكتب تعليق…',
+  'reel.comment': 'تعليقات',
+  'reel.share': 'مشاركة',
+  'reel.follow': 'تابع',
+  'reel.following': 'متابَعين',
+  'reel.forYou': 'لك',
+  'reel.noneFollowing': 'تابع ناس لتشوف ريلزهم هون.',
+  'reel.compressing': 'عم صغّر الفيديو',
+  'reel.uploading': 'عم يرفع',
+  'reel.followers': '{n} متابِع',
+  'reel.followingOne': 'عم تتابعه',
 };
 
 const dicts = { en, ar };
