@@ -77,13 +77,15 @@ export const itemById = (id: string | null | undefined) => (id ? ITEMS.find((i) 
 
 export type DailyQuest = 'checkin' | 'daily_msgs' | 'daily_react';
 export type OnceQuest = 'once_profile' | 'once_friend' | 'once_server' | 'once_verify';
-export const DAILY_REWARD = { daily_msgs: 40, daily_react: 25 } as const;
-export const ONCE_REWARD: Record<OnceQuest, number> = { once_profile: 100, once_friend: 75, once_server: 50, once_verify: 50 };
-export const MSG_GOAL = 10;
-export const REACT_GOAL = 5;
+// Free coins are a trickle on purpose (one or two for very easy tasks); most coins are bought.
+export const DAILY_REWARD = { daily_msgs: 2, daily_react: 1 } as const;
+export const ONCE_REWARD: Record<OnceQuest, number> = { once_profile: 2, once_friend: 2, once_server: 2, once_verify: 2 };
+export const MSG_GOAL = 1;
+export const REACT_GOAL = 1;
 
+/** One coin a day; two from a week's streak. */
 export function checkinReward(streak: number) {
-  return 20 + (streak > 7 ? 30 : (streak - 1) * 5);
+  return streak >= 7 ? 2 : 1;
 }
 
 export interface Wallet {

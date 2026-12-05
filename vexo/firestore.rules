@@ -630,7 +630,7 @@ service cloud.firestore {
         && (a.get('best', 0) == b.get('best', 0) || a.get('best', 0) == (a.streak > b.get('best', 0) ? a.streak : b.get('best', 0)))
         && b.daily < t && a.daily == t
         && a.streak == (b.daily == t - 1 ? b.streak + 1 : 1)
-        && a.coins == b.coins + 20 + (a.streak > 7 ? 30 : (a.streak - 1) * 5);
+        && a.coins == b.coins + (a.streak >= 7 ? 2 : 1);
     }
 
     function wMsg(b, a) {
@@ -665,9 +665,9 @@ service cloud.firestore {
       let keys = a.claimed.diff(b.claimed).affectedKeys();
       return a.act == 'quest' && changed().hasOnly(['coins', 'claimed', 'act', 'earned']) && earnedOk(b, a) && b.day == t
         && ((keys.hasOnly(['daily_msgs']) && b.claimed.get('daily_msgs', 0) < t && a.claimed.daily_msgs == t
-              && b.msgs >= 10 && a.coins == b.coins + 40)
+              && b.msgs >= 1 && a.coins == b.coins + 2)
           || (keys.hasOnly(['daily_react']) && b.claimed.get('daily_react', 0) < t && a.claimed.daily_react == t
-              && b.reacted.size() >= 5 && a.coins == b.coins + 25));
+              && b.reacted.size() >= 1 && a.coins == b.coins + 1));
     }
 
     function newDone(b, a, id) {
@@ -678,12 +678,12 @@ service cloud.firestore {
       let profile = get(/databases/$(database)/documents/users/$(me())).data;
       return a.act == 'once' && changed().hasOnly(['coins', 'done', 'proof', 'act', 'earned']) && earnedOk(b, a)
         && a.done.size() == b.done.size() + 1 && a.done.hasAll(b.done)
-        && ((newDone(b, a, 'once_profile') && profile.avatar != null && profile.about.size() > 0 && a.coins == b.coins + 100)
+        && ((newDone(b, a, 'once_profile') && profile.avatar != null && profile.about.size() > 0 && a.coins == b.coins + 2)
           || (newDone(b, a, 'once_friend') && a.proof is string
-              && get(relPath(me(), a.proof)).data.type == 'friend' && a.coins == b.coins + 75)
+              && get(relPath(me(), a.proof)).data.type == 'friend' && a.coins == b.coins + 2)
           || (newDone(b, a, 'once_server') && a.proof is string
-              && exists(memberPath(a.proof, me())) && a.coins == b.coins + 50)
-          || (newDone(b, a, 'once_verify') && request.auth.token.email_verified == true && a.coins == b.coins + 50));
+              && exists(memberPath(a.proof, me())) && a.coins == b.coins + 2)
+          || (newDone(b, a, 'once_verify') && request.auth.token.email_verified == true && a.coins == b.coins + 2));
     }
 
     function wBuy(b, a) {

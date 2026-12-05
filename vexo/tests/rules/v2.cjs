@@ -83,12 +83,12 @@ const msg = (uid, extra = {}) => ({ authorId: uid, content: 'hi', createdAt: ser
   await setDoc(doc(A.db, 'wallets', A.uid), { coins: 0, daily: 0, streak: 0, day: 0, msgs: 0, lastMsgAt: Timestamp.fromMillis(0), reacted: [], claimed: {}, done: [], owned: [], act: 'new' });
   await expect('a level higher than the coins earned', false, () => updateDoc(doc(A.db, 'users', A.uid), { xp: 5000 }));
   const day = Math.floor(Date.now() / 86400000);
-  await expect('check in counts toward the level', true, () => updateDoc(doc(A.db, 'wallets', A.uid), { coins: 20, earned: 20, daily: day, streak: 1, act: 'checkin' }));
+  await expect('check in counts toward the level', true, () => updateDoc(doc(A.db, 'wallets', A.uid), { coins: 1, earned: 1, daily: day, streak: 1, act: 'checkin' }));
   await expect('check in that inflates the level', false, async () => {
     await setDoc(doc(B.db, 'wallets', B.uid), { coins: 0, daily: 0, streak: 0, day: 0, msgs: 0, lastMsgAt: Timestamp.fromMillis(0), reacted: [], claimed: {}, done: [], owned: [], act: 'new' });
-    await updateDoc(doc(B.db, 'wallets', B.uid), { coins: 20, earned: 9000, daily: day, streak: 1, act: 'checkin' });
+    await updateDoc(doc(B.db, 'wallets', B.uid), { coins: 1, earned: 9000, daily: day, streak: 1, act: 'checkin' });
   });
-  await expect('copy the level to the profile', true, () => updateDoc(doc(A.db, 'users', A.uid), { xp: 20, streak: 1, streakDay: day }));
+  await expect('copy the level to the profile', true, () => updateDoc(doc(A.db, 'users', A.uid), { xp: 1, streak: 1, streakDay: day }));
   await expect('a longer streak than the wallet', false, () => updateDoc(doc(A.db, 'users', A.uid), { streak: 30, streakDay: day }));
 
   // ---------- focus modes ----------

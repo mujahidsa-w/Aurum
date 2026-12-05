@@ -161,14 +161,14 @@ const SP = process.argv[2] || require('os').tmpdir();
 
     await step('profile 2.0: checking in raises your level; level, streak and games show on your profile', async () => {
       await A.goto(`${BASE}/channels/@me/quests`);
-      await A.locator('.quest', { hasText: 'Check in today' }).getByRole('button', { name: /Claim 20/ }).click();
+      await A.locator('.quest', { hasText: 'Check in today' }).getByRole('button', { name: /Claim 1\b/ }).click();
       for (let i = 0; i < 20; i++) {
         const w = await H.get(`wallets/${ali}`);
-        if (w?.earned === 20) break;
+        if (w?.earned === 1) break;
         await A.waitForTimeout(300);
       }
       const w = await H.get(`wallets/${ali}`);
-      assert(w.earned === 20 && w.coins === 20, `wallet ${JSON.stringify({ e: w.earned, c: w.coins })}`);
+      assert(w.earned === 1 && w.coins === 1, `wallet ${JSON.stringify({ e: w.earned, c: w.coins })}`);
       // the admin gives coins (as if earned over time); the app copies the level to the profile
       const day = Math.floor(Date.now() / 86400000);
       await H.put(`wallets/${ali}`, { ...w, coins: 1300, earned: 1300, streak: 9, daily: day });
