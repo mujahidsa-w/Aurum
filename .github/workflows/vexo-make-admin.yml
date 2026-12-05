@@ -1,0 +1,29 @@
+name: Vexo make admin
+
+# Run from the Actions tab: makes a Vexo user an admin (they see the cash-out requests).
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: 'Vexo username (without @)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vexo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Make admin
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          USERNAME: ${{ inputs.username }}
+        run: node vexo/scripts/make-admin.mjs "$USERNAME"
