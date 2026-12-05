@@ -12,8 +12,10 @@ import { toMillis } from './time';
  */
 export interface Room {
   basePath: string;
-  kind: 'dm' | 'voice';
+  kind: 'dm' | 'voice' | 'live';
   serverId: string | null;
+  /** Lives: who streams. Viewers connect to them only, and send nothing. */
+  host?: string;
   id: string; // dm id or channel id
   title: string;
   url: string;
@@ -342,7 +344,7 @@ function untrack(uid: string) {
 export type JoinError = 'mic-denied' | 'unsupported' | 'busy';
 
 /** Join a room (leaving any other). Resolves when connected to Firestore; people connect as they are found. */
-export async function joinRoom(r: Room, opts: { video?: boolean } = {}): Promise<JoinError | null> {
+export async function joinRoom(r: Room, opts: { video?: boolean; watch?: boolean } = {}): Promise<JoinError | null> {
   const uid = auth.currentUser?.uid;
   if (!uid) return 'unsupported';
   if (room?.basePath === r.basePath) return null;
@@ -358,10 +360,10 @@ export async function joinRoom(r: Room, opts: { video?: boolean } = {}): Promise
   // The microphone and the camera are asked for separately: on iPhones one request for both
   // can fail as a whole, which used to leave the call with video and no voice.
   const stream = new MediaStream();
-  const mic = await getMic();
+  const mic = opts.watch ? null : await getMic();
   if (mic) stream.addTrack(mic);
   const noMic = !mic;
-  if (opts.video) {
+  if (opts.video && !opts.watch) {
     const cam = await getCamera();
     if (cam) stream.addTrack(cam);
   }
@@ -417,6 +419,8 @@ export async function joinRoom(r: Room, opts: { video?: boolean } = {}): Promise
         else if (p) c.listed = true;
       }
       for (const p of live) {
+        // In a live only the host and each viewer connect (viewers don't connect to each other).
+        if (r.kind === 'live' && me !== r.host && p.uid !== r.host) continue;
         if (!conns.has(p.uid) && p.session) openConn(p.uid, p.session).listed = true;
       }
       // Someone removed us (another device joined with this account): stop here.

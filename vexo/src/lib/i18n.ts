@@ -1096,6 +1096,16 @@ const en = {
   'po.reject': 'Refuse',
   'po.confirmPaid': 'Mark {amount} to {name} as paid? Do this after you have sent the money.',
   'po.confirmReject': 'Refuse {amount} to {name}? Their coins go back to them.',
+  'live.title': 'Lives',
+  'live.go': 'Go live',
+  'live.goSub': 'Your camera and voice go out to whoever opens your live. Best for up to about 20 viewers.',
+  'live.titlePh': 'What is your live about?',
+  'live.start': 'Start',
+  'live.none': 'Nobody is live right now. Be the first!',
+  'live.connecting': 'Connecting…',
+  'live.say': 'Say something…',
+  'live.end': 'End live',
+  'live.ended': 'The live has ended.',
 };
 
 export type Key = keyof typeof en;
@@ -2176,6 +2186,16 @@ const ar: Record<Key, string> = {
   'po.reject': 'رفض',
   'po.confirmPaid': 'تعلّم إنو {amount} لـ {name} اندفعوا؟ اعملها بعد ما تبعت المصاري.',
   'po.confirmReject': 'ترفض طلب {amount} لـ {name}؟ عملاته بترجعله.',
+  'live.title': 'لايفات',
+  'live.go': 'ابدأ لايف',
+  'live.goSub': 'كاميرتك وصوتك بيوصلوا لكل مين بيفتح اللايف. الأفضل لحد 20 مشاهد تقريباً.',
+  'live.titlePh': 'عن شو اللايف؟',
+  'live.start': 'ابدأ',
+  'live.none': 'ما حدا عامل لايف هلق. كون أول واحد!',
+  'live.connecting': 'عم يتصل…',
+  'live.say': 'قول شي…',
+  'live.end': 'سكّر اللايف',
+  'live.ended': 'اللايف خلص.',
 };
 
 const dicts = { en, ar };

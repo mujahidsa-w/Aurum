@@ -9399,3 +9399,182 @@ html.is-native .user-panel {
   display: flex;
   gap: 8px;
 }
+
+/* ===================== Lives ===================== */
+.lives-page .page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lives-page {
+  padding: 16px;
+}
+.live-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.live-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  text-align: start;
+  color: var(--text);
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+}
+.live-card-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.live-card-text span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.live-pill {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #ff2d55;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  box-shadow: 0 0 14px rgba(255, 45, 85, 0.7);
+  animation: live-blink 1.6s ease-in-out infinite;
+}
+@keyframes live-blink {
+  50% {
+    opacity: 0.65;
+  }
+}
+.live-view {
+  position: fixed;
+  inset: 0;
+  z-index: 45; /* under dialogs (50), toasts (90) and the gift show (200) */
+  background: #000;
+  color: #fff;
+}
+.live-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.live-video.is-mirror {
+  transform: scaleX(-1);
+}
+.live-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+.live-top {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  inset-inline: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.live-who {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+.live-who span {
+  font-size: 12px;
+  opacity: 0.85;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.live-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  font-weight: 700;
+}
+.live-close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+.live-bottom {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 60px 12px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.65));
+}
+.live-comments {
+  max-height: 34vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 25%);
+  mask-image: linear-gradient(180deg, transparent, #000 25%);
+}
+.live-comment {
+  justify-self: start;
+  max-width: 85%;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.4);
+  font-size: 14px;
+}
+.live-comment strong {
+  color: #ffd27a;
+  margin-inline-end: 4px;
+}
+.live-send {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.live-send .input {
+  flex: 1;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.live-send .composer-send {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.live-gift {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: linear-gradient(135deg, #ffd56b, #ff4f7b);
+  color: #fff;
+}

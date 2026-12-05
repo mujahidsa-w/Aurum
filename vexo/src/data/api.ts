@@ -584,7 +584,9 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
       : target.kind === 'thread'
         ? doc(db, 'servers', target.serverId!, 'threads', target.channelId)
         : doc(db, 'dms', target.channelId);
-  if (target.kind === 'dm') {
+  if (target.kind === 'live') {
+    /* a live's comments have no parent to touch */
+  } else if (target.kind === 'dm') {
     const preview = (m.inboxSnippet ?? m.content).trim() || (m.attachments?.length ? '📎' : '');
     batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, lastSnippet: preview.slice(0, 140) });
   } else if (target.kind === 'thread') batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, count: increment(1) });

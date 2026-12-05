@@ -1,5 +1,5 @@
 // The pages behind the phone tab bar: your spaces, your messages, and you.
-import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign } from 'lucide-react';
+import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign, Radio } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { LegendScene } from '../components/Legend';
 import { RankList } from '../components/Ranks';
@@ -123,6 +123,9 @@ export function MessagesPage() {
         <button type="button" className="quick-link" onClick={() => navigate('/channels/@me/friends')}>
           <Users size={18} aria-hidden /> {t('nav.friends')}
           {pending ? <span className="count-badge">{pending}</span> : null}
+        </button>
+        <button type="button" className="quick-link" onClick={() => navigate('/channels/@me/lives')}>
+          <Radio size={18} aria-hidden /> {t('live.title')}
         </button>
         <button type="button" className="quick-link" onClick={() => navigate('/channels/@me/mentions')}>
           <AtSign size={18} aria-hidden /> {t('nav.inbox')}

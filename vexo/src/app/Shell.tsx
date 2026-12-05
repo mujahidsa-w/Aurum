@@ -6,6 +6,7 @@ import { announceReceived } from '../components/Gifts';
 import { watchGifts } from '../data/gifts';
 import { watchMyPayouts } from '../data/payouts';
 import { AdminPayouts } from '../components/Earnings';
+import { LivesPage } from './Live';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -104,6 +105,8 @@ export function Shell({ route }: { route: Route }) {
         <MessagesPage />
       ) : route.dmId === 'you' ? (
         <MePage />
+      ) : route.dmId === 'lives' ? (
+        <LivesPage />
       ) : route.dmId === 'payouts' ? (
         <AdminPayouts />
       ) : route.dmId ? (

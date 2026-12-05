@@ -296,9 +296,9 @@ export interface Ban {
 
 /** Where a conversation's messages live. */
 export interface ChatTarget {
-  kind: 'channel' | 'dm' | 'thread';
+  kind: 'channel' | 'dm' | 'thread' | 'live';
   serverId: string | null;
-  channelId: string; // channel id, dm id or thread id
+  channelId: string; // channel id, dm id, thread id or live id
   basePath: string; // collection path that holds `messages` and `typing`
   /** Threads: the channel they belong to. */
   parentId?: string;
@@ -313,6 +313,9 @@ export function channelTarget(serverId: string, channelId: string): ChatTarget {
 }
 export function dmTarget(dmId: string): ChatTarget {
   return { kind: 'dm', serverId: null, channelId: dmId, basePath: `dms/${dmId}` };
+}
+export function liveTarget(liveId: string): ChatTarget {
+  return { kind: 'live', serverId: null, channelId: liveId, basePath: `lives/${liveId}` };
 }
 export function threadTarget(serverId: string, threadId: string, parentId: string): ChatTarget {
   return { kind: 'thread', serverId, channelId: threadId, basePath: `servers/${serverId}/threads/${threadId}`, parentId };
