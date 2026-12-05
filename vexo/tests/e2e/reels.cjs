@@ -23,6 +23,25 @@ const until = async (fn, ms = 15000) => {
 // R2, in memory
 const store = new Map();
 const REELS = {
+  createMultipartUpload(key, opts) {
+    const id = 'u' + Math.random().toString(36).slice(2);
+    store.set('mp:' + id, { key, opts, parts: new Map() });
+    return { uploadId: id };
+  },
+  resumeMultipartUpload(key, id) {
+    const up = store.get('mp:' + id);
+    return {
+      uploadPart: async (n, body) => (up.parts.set(n, new Uint8Array(body)), { partNumber: n, etag: 'e' + n }),
+      complete: async (parts) => {
+        const all = parts.map((p) => up.parts.get(p.partNumber));
+        const data = new Uint8Array(all.reduce((s, a) => s + a.length, 0));
+        let o = 0;
+        for (const a of all) (data.set(a, o), (o += a.length));
+        store.set(key, { data, type: up.opts?.httpMetadata?.contentType });
+        store.delete('mp:' + id);
+      },
+    };
+  },
   async put(key, body, opts) {
     store.set(key, { data: new Uint8Array(body), type: opts?.httpMetadata?.contentType });
   },

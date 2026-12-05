@@ -20,7 +20,7 @@ const ACTIVE_MS = 4 * 60000; // a browser that is open on Vexo right now is skip
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range',
   'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
   'Access-Control-Max-Age': '86400',
@@ -61,9 +61,9 @@ export default {
     }
     if (req.method === 'POST' && pathname === '/send-due' && env.EMULATOR === '1') return json(await sendDue(env));
     // Reels: upload a video (signed in) and play it back (with ranges, for seeking).
-    if (pathname === '/reels/upload' && req.method === 'POST') {
+    if (pathname.startsWith('/reels/upload') && (req.method === 'POST' || req.method === 'PUT')) {
       try {
-        return json(await reelUpload(req, env));
+        return json(await reelUpload(req, env, pathname));
       } catch (e) {
         return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
       }
@@ -806,27 +806,56 @@ export async function lemonWebhook(req, env) {
 
 
 // ---------- reels (Cloudflare R2, binding REELS) ----------
-export const REEL_MAX_BYTES = 60 * 1024 * 1024;
+export const REEL_MAX_BYTES = 600 * 1024 * 1024;
+/** A Worker takes at most 100 MB per request, so big videos go up in parts (R2 multipart). */
+export const REEL_PART_BYTES = 40 * 1024 * 1024;
 const REEL_TYPES = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+const KEY_RE = /^reels\/([A-Za-z0-9]{6,40})\/[a-z0-9]{10,40}\.(mp4|mov|webm)$/;
 
-/** The body is the video itself; the key returned goes in the reel's Firestore record. */
-export async function reelUpload(req, env) {
+/**
+ * POST /reels/upload/start {type, size}        → {key, uploadId, partSize}
+ * PUT  /reels/upload/part?key&uploadId&n (body) → {partNumber, etag}
+ * POST /reels/upload/done {key, uploadId, parts} → {key}
+ * The key returned goes in the reel's Firestore record.
+ */
+export async function reelUpload(req, env, pathname) {
   if (!env.REELS) throw new HttpError(503, 'reels-not-configured');
   const auth = req.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'sign-in-required');
   const uid = await verifyIdToken(auth.slice(7), env);
-  if (!allowed(uid)) throw new HttpError(429, 'slow-down');
-  const type = (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
-  const ext = REEL_TYPES[type];
-  if (!ext) throw new HttpError(415, 'video-only');
-  const size = Number(req.headers.get('Content-Length') || 0);
-  if (size > REEL_MAX_BYTES) throw new HttpError(413, 'too-big');
-  const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-  const key = `reels/${uid}/${id}.${ext}`;
-  const body = await req.arrayBuffer();
-  if (!body.byteLength || body.byteLength > REEL_MAX_BYTES) throw new HttpError(413, 'too-big');
-  await env.REELS.put(key, body, { httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } });
-  return { key, bytes: body.byteLength };
+  const mine = (key) => {
+    const m = KEY_RE.exec(String(key || ''));
+    if (!m || m[1] !== uid) throw new HttpError(403, 'not-yours');
+    return String(key);
+  };
+  if (pathname === '/reels/upload/start') {
+    if (!allowed(uid)) throw new HttpError(429, 'slow-down');
+    const { type, size } = await req.json().catch(() => ({}));
+    const ext = REEL_TYPES[String(type || '').toLowerCase()];
+    if (!ext) throw new HttpError(415, 'video-only');
+    if (!(size > 0) || size > REEL_MAX_BYTES) throw new HttpError(413, 'too-big');
+    const key = `reels/${uid}/${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}.${ext}`;
+    const up = await env.REELS.createMultipartUpload(key, { httpMetadata: { contentType: String(type).toLowerCase(), cacheControl: 'public, max-age=31536000, immutable' } });
+    return { key, uploadId: up.uploadId, partSize: REEL_PART_BYTES };
+  }
+  if (pathname === '/reels/upload/part') {
+    const q = new URL(req.url).searchParams;
+    const key = mine(q.get('key'));
+    const n = Number(q.get('n'));
+    if (!Number.isInteger(n) || n < 1 || n > Math.ceil(REEL_MAX_BYTES / REEL_PART_BYTES)) throw new HttpError(400, 'bad-part');
+    const body = await req.arrayBuffer();
+    if (!body.byteLength || body.byteLength > REEL_PART_BYTES) throw new HttpError(413, 'too-big');
+    const part = await env.REELS.resumeMultipartUpload(key, String(q.get('uploadId') || '')).uploadPart(n, body);
+    return { partNumber: part.partNumber, etag: part.etag };
+  }
+  if (pathname === '/reels/upload/done') {
+    const { key, uploadId, parts } = await req.json().catch(() => ({}));
+    const k = mine(key);
+    if (!Array.isArray(parts) || !parts.length) throw new HttpError(400, 'no-parts');
+    await env.REELS.resumeMultipartUpload(k, String(uploadId || '')).complete(parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) })));
+    return { key: k };
+  }
+  throw new HttpError(404, 'not-found');
 }
 
 export async function reelGet(req, env, key) {

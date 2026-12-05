@@ -23,7 +23,7 @@ export interface Reel {
   createdAt: number;
 }
 export const MAX_REEL_SECONDS = 60;
-export const MAX_REEL_BYTES = 60 * 1024 * 1024;
+export const MAX_REEL_BYTES = 600 * 1024 * 1024;
 export const reelUrl = (key: string) => `${PUSH_URL}/reels/v/${key}`;
 
 function useReels() {
@@ -67,25 +67,40 @@ function durationOf(file: File) {
 export async function postReel(file: File, caption: string, onProgress?: (p: number) => void) {
   const token = await auth.currentUser?.getIdToken();
   if (!token || !PUSH_URL) throw new Error('not-ready');
-  // An upload with progress: XMLHttpRequest reports it, fetch does not.
-  const key = await new Promise<string>((ok, fail) => {
-    const x = new XMLHttpRequest();
-    x.open('POST', `${PUSH_URL}/reels/upload`);
-    x.setRequestHeader('Authorization', `Bearer ${token}`);
-    x.setRequestHeader('Content-Type', file.type || 'video/mp4');
-    x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    x.onload = () => {
-      try {
-        const j = JSON.parse(x.responseText);
-        if (x.status === 200 && j.key) ok(j.key);
-        else fail(new Error(j.error || `upload ${x.status}`));
-      } catch {
-        fail(new Error(`upload ${x.status}`));
-      }
-    };
-    x.onerror = () => fail(new Error('network'));
-    x.send(file);
-  });
+  const call = async (path: string, init: RequestInit) => {
+    const r = await fetch(`${PUSH_URL}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `upload ${r.status}`);
+    return j;
+  };
+  // Big videos go up in parts (a server takes at most 100 MB at once), with progress.
+  const start = await call('/reels/upload/start', { method: 'POST', body: JSON.stringify({ type: file.type || 'video/mp4', size: file.size }) });
+  const partSize: number = start.partSize;
+  const parts: { partNumber: number; etag: string }[] = [];
+  let sent = 0;
+  for (let n = 1, at = 0; at < file.size; n++, at += partSize) {
+    const blob = file.slice(at, Math.min(file.size, at + partSize));
+    const part = await new Promise<{ partNumber: number; etag: string }>((ok, fail) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', `${PUSH_URL}/reels/upload/part?key=${encodeURIComponent(start.key)}&uploadId=${encodeURIComponent(start.uploadId)}&n=${n}`);
+      x.setRequestHeader('Authorization', `Bearer ${token}`);
+      x.upload.onprogress = (e) => onProgress?.((sent + e.loaded) / file.size);
+      x.onload = () => {
+        try {
+          const j = JSON.parse(x.responseText);
+          if (x.status === 200 && j.etag) ok(j);
+          else fail(new Error(j.error || `upload ${x.status}`));
+        } catch {
+          fail(new Error(`upload ${x.status}`));
+        }
+      };
+      x.onerror = () => fail(new Error('network'));
+      x.send(blob);
+    });
+    sent += blob.size;
+    parts.push(part);
+  }
+  const { key } = await call('/reels/upload/done', { method: 'POST', body: JSON.stringify({ key: start.key, uploadId: start.uploadId, parts }) });
   const ref = doc(collection(db, 'reels'));
   await setDoc(ref, { author: myUid(), key, caption: caption.trim().slice(0, 300), createdAt: serverTimestamp(), likes: 0 });
   return ref.id;

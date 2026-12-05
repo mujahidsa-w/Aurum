@@ -1122,7 +1122,7 @@ const en = {
   'reel.failed': 'The upload failed. Try again.',
   'reel.notReady': 'Reels are not set up yet (video storage).',
   'reel.videoOnly': 'Pick a video.',
-  'reel.tooBig': 'That video is too big (60 MB at most).',
+  'reel.tooBig': 'That video is too big (600 MB at most).',
   'reel.tooLong': 'Reels are up to {n} seconds.',
 };
 
@@ -2230,7 +2230,7 @@ const ar: Record<Key, string> = {
   'reel.failed': 'فشل الرفع. جرّب كمان مرة.',
   'reel.notReady': 'الريلز لسا مش جاهزة (تخزين الفيديو).',
   'reel.videoOnly': 'اختار فيديو.',
-  'reel.tooBig': 'الفيديو كبير كتير (أقصى شي 60 ميغا).',
+  'reel.tooBig': 'الفيديو كبير كتير (أقصى شي 600 ميغا).',
   'reel.tooLong': 'الريل لحد {n} ثانية.',
 };
 
