@@ -1052,6 +1052,15 @@ const en = {
   'rk.max': 'Top rank reached',
   'rk.up': 'Your {track} badge is now {tier}!',
   'eco.footage': 'Real footage: {by} · {license}',
+  'gift.title': 'Send a gift',
+  'gift.sub': 'To {name}. They get 70% of its price in coins.',
+  'gift.balance': 'You have {n} coins',
+  'gift.notEnough': 'Not enough coins for this gift.',
+  'gift.confirm': 'Send {gift} to {name} for {n} coins?',
+  'gift.send': 'Send gift',
+  'gift.note': 'The big gifts play real footage full screen for both of you.',
+  'gift.line': '{from} → {to}',
+  'gift.replay': 'Play the gift again',
 };
 
 export type Key = keyof typeof en;
@@ -2088,6 +2097,15 @@ const ar: Record<Key, string> = {
   'rk.max': 'وصلت لأعلى رتبة',
   'rk.up': 'شارة {track} صارت {tier}!',
   'eco.footage': 'تصوير حقيقي: {by} · {license}',
+  'gift.title': 'ابعت هدية',
+  'gift.sub': 'لـ {name}. بيوصله 70% من سعرها عملات.',
+  'gift.balance': 'معك {n} عملة',
+  'gift.notEnough': 'ما معك عملات كفاية لهالهدية.',
+  'gift.confirm': 'تبعت {gift} لـ {name} بـ {n} عملة؟',
+  'gift.send': 'ابعت الهدية',
+  'gift.note': 'الهدايا الكبيرة بتطلع فيديو حقيقي على كامل الشاشة عندكن التنين.',
+  'gift.line': '{from} ← {to}',
+  'gift.replay': 'شغّل الهدية مرة تانية',
 };
 
 const dicts = { en, ar };

@@ -2,6 +2,8 @@ import { BellRing, Compass, Home, Layers, MessageCircle, Plus, Search, Settings,
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { cheerRanks } from '../components/Ranks';
+import { announceReceived } from '../components/Gifts';
+import { watchGifts } from '../data/gifts';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -41,6 +43,8 @@ export function Shell({ route }: { route: Route }) {
   useEffect(() => {
     if (wallet && meProfile) syncStats(wallet, meProfile);
   }, [wallet, meProfile]);
+  // Gifts sent to you: claim your share and show them, wherever you are.
+  useEffect(() => watchGifts(meId, announceReceived), [meId]);
   // A badge that just moved up a tier gets a cheer.
   useEffect(() => {
     if (meProfile) cheerRanks(meProfile);

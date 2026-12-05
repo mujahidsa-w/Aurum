@@ -8915,3 +8915,313 @@ html.is-native .user-panel {
 ::selection {
   background: rgba(255, 93, 120, 0.35);
 }
+
+/* ===================== Gifts ===================== */
+.gift-modal .modal-body {
+  display: grid;
+  gap: 12px;
+}
+.gift-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: rgba(255, 196, 84, 0.12);
+  color: #ffd27a;
+  font-weight: 700;
+  font-size: 13px;
+}
+.gift-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gift-tile {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 0.86;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 10px 6px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi);
+  color: var(--text);
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), box-shadow 0.2s ease;
+}
+.gift-tile:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: var(--glass-hi), 0 14px 30px -14px rgba(255, 79, 123, 0.8);
+}
+.gift-tile.is-big {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#12141d, #12141d) padding-box,
+    linear-gradient(135deg, #ffd56b, #ff4f7b, #8b5cf6) border-box;
+}
+.gift-tile-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent 92%);
+  mask-image: linear-gradient(180deg, #000 30%, transparent 92%);
+}
+.gift-tile-emoji {
+  position: relative;
+  font-size: 34px;
+  line-height: 1;
+  margin-bottom: auto;
+  margin-top: 6px;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.5));
+}
+.gift-tile.is-big .gift-tile-emoji {
+  font-size: 30px;
+}
+.gift-tile-name {
+  position: relative;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
+}
+.gift-tile-price {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd27a;
+}
+.gift-tile.is-short {
+  opacity: 0.45;
+}
+.gift-tile-busy {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45) radial-gradient(circle, transparent 30%, transparent 31%);
+}
+.gift-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.composer-gift {
+  color: #ff8ea0;
+}
+
+/* in the conversation */
+.gift-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 300px);
+  padding: 12px 14px;
+  margin: 2px 0;
+  overflow: hidden;
+  border-radius: 20px;
+  text-align: start;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(255, 138, 91, 0.22), rgba(255, 79, 123, 0.2) 50%, rgba(139, 92, 246, 0.24));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 30px -18px rgba(255, 79, 123, 0.9);
+}
+.gift-card.is-big {
+  min-height: 92px;
+}
+.gift-card-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.5;
+}
+.gift-card.is-big::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(8, 9, 14, 0.75), rgba(8, 9, 14, 0.2));
+}
+[dir='rtl'] .gift-card.is-big::before {
+  background: linear-gradient(270deg, rgba(8, 9, 14, 0.75), rgba(8, 9, 14, 0.2));
+}
+.gift-card-emoji {
+  position: relative;
+  font-size: 38px;
+  line-height: 1;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  animation: gift-bob 2.4s ease-in-out infinite;
+}
+.gift-card-text {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.gift-card-text strong {
+  font-size: 15px;
+  color: #fff;
+}
+.gift-card-plus {
+  color: #7dffb3;
+  font-weight: 800;
+}
+.gift-card-price {
+  color: #ffd27a;
+  font-weight: 700;
+}
+@keyframes gift-bob {
+  50% {
+    transform: translateY(-3px) rotate(-4deg);
+  }
+}
+
+/* the big moment */
+.gift-show {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  animation: gift-in 0.35s ease-out both, gift-out 0.45s ease-in 2.8s both;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 79, 123, 0.28), rgba(6, 7, 11, 0.55) 60%);
+}
+.gift-show.is-big {
+  animation: gift-in 0.4s ease-out both, gift-out 0.5s ease-in 4.7s both;
+  background: #05060a;
+}
+.gift-show-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: gift-zoom 5.2s ease-out both;
+}
+.gift-show-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 55%, transparent 30%, rgba(0, 0, 0, 0.65) 100%), linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.55));
+}
+.gift-show:not(.is-big) .gift-show-shade {
+  display: none;
+}
+.gift-show-main {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 0 24px;
+}
+.gift-show-emoji {
+  font-size: clamp(96px, 26vw, 170px);
+  line-height: 1;
+  filter: drop-shadow(0 18px 40px rgba(255, 79, 123, 0.6));
+  animation: gift-pop 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.4) both, gift-bob 2.2s ease-in-out 0.9s infinite;
+}
+.gift-show.is-big .gift-show-emoji {
+  font-size: clamp(70px, 18vw, 120px);
+  margin-top: 30vh;
+}
+.gift-show-name {
+  font-size: clamp(30px, 8vw, 56px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  background: linear-gradient(90deg, #fff, #ffd27a, #ff8ea0, #c4b5fd, #fff);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.6));
+  animation: gift-rise 0.6s 0.25s ease-out both, rank-text 3s linear infinite;
+}
+.gift-show-who {
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-weight: 700;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: gift-rise 0.6s 0.45s ease-out both;
+}
+.gift-show-burst span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 30px;
+  opacity: 0;
+  animation: gift-fly 1.6s cubic-bezier(0.1, 0.7, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 40ms + 0.15s);
+  --dist: 42vmin;
+}
+@keyframes gift-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--r)) translateY(0) scale(0.3);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--r)) translateY(calc(var(--dist) * -1)) scale(1.1);
+  }
+}
+@keyframes gift-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes gift-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes gift-pop {
+  0% {
+    transform: scale(0.2) rotate(-20deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.25) rotate(6deg);
+    opacity: 1;
+  }
+}
+@keyframes gift-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes gift-zoom {
+  from {
+    transform: scale(1.18);
+  }
+}
+:root[data-motion='reduced'] .gift-show *,
+:root[data-motion='reduced'] .gift-card-emoji {
+  animation-duration: 0.01s !important;
+  animation-iteration-count: 1 !important;
+}

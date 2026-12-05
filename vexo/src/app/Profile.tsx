@@ -1,4 +1,5 @@
-import { Crown, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
+import { Crown, Gift as GiftIcon, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
+import { openGiftPicker } from '../components/Gifts';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Aura, auraOf, BadgeIcon, BannerArt, legendOf, nameColorOf, nameFxOf, themeVars } from '../components/Cosmetics';
@@ -108,6 +109,27 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
                 {rel === 'incoming' ? t('fr.accept') : t('pf.addFriend')}
               </Button>
             )
+          ) : null}
+          {!isMe && rel !== 'blocked' ? (
+            <Tip label={t('gift.title')}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="profile-gift"
+                aria-label={t('gift.title')}
+                onClick={async () => {
+                  try {
+                    const id = await openDm(userId);
+                    onClose?.();
+                    openGiftPicker(dmTarget(id), userId);
+                  } catch (e) {
+                    toastError(e);
+                  }
+                }}
+              >
+                <GiftIcon size={16} aria-hidden />
+              </Button>
+            </Tip>
           ) : null}
           {isMe ? (
             <Button

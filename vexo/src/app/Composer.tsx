@@ -1,3 +1,5 @@
+import { GiftButton } from '../components/Gifts';
+import { myUid } from '../data/session';
 import { sfx } from '../lib/sfx';
 import { BarChart3, Clock, FileText, Hash, Mic, PlusCircle, SendHorizontal, Slash, Smile, Upload, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
@@ -61,6 +63,9 @@ interface Pending {
 const draftKey = (t: ChatTarget) => `vexo:draft:${t.basePath}`;
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(props, ref) {
+  // One-to-one conversations get a gift button (the other person is the one to receive it).
+  const others = props.people.filter((p) => p.uid !== myUid());
+  const giftTo = props.target.kind === 'dm' && others.length === 1 ? others[0].uid : null;
   const t = useT();
   const { target } = props;
   const [value, setValue] = useState(() => {
@@ -547,6 +552,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         >
           <Smile size={22} />
         </button>
+        {giftTo ? <GiftButton target={props.target} to={giftTo} /> : null}
         </div>
         {!value.trim() && !files.length && canRecord() ? (
           <button type="button" className="composer-btn composer-mic" aria-label={t('vm.record')} title={t('vm.record')} disabled={sending} onClick={record}>

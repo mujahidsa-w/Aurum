@@ -149,7 +149,7 @@ export function watchWallet(uid: string | null) {
   );
 }
 
-const walletRef = () => doc(db, 'wallets', myUid());
+export const walletRef = () => doc(db, 'wallets', myUid());
 
 // Progress for today (counters from another day count as zero).
 export function progress(w: Wallet | null | undefined) {

@@ -1,3 +1,4 @@
+import { GiftPickerHost, GiftShowHost } from '../components/Gifts';
 import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, MessagesSquare, Search, Sparkles, Users, Volume2 } from 'lucide-react';
 import { CategorySettings, RoomSettings, TimeoutModal } from './RoomSettings';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -62,6 +63,8 @@ export function Overlays() {
       {o?.kind === 'report' ? <ReportModal target={o.target} msg={o.msg} snippet={o.snippet} /> : null}
       <BanHost />
       <ProfileSheetHost />
+      <GiftPickerHost />
+      <GiftShowHost />
     </>
   );
 }

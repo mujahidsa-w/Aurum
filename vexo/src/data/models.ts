@@ -150,6 +150,7 @@ export function toMessage(id: string, d: DocumentData): Message {
     ttl: typeof d.ttl === 'number' && d.ttl > 0 ? d.ttl : 0,
     forwarded: d.forwarded && typeof d.forwarded === 'object' ? { authorId: s(d.forwarded.authorId), from: s(d.forwarded.from) } : null,
     sticker: typeof d.sticker === 'string' ? d.sticker : null,
+    gift: d.gift && typeof d.gift.id === 'string' && typeof d.gift.to === 'string' ? { id: d.gift.id, to: d.gift.to, gid: s(d.gift.gid) } : null,
     scheduled: d.scheduled === true,
     gif: d.gif && typeof d.gif.url === 'string' ? { url: d.gif.url, w: Number(d.gif.w) || 300, h: Number(d.gif.h) || 200 } : null,
     poll:

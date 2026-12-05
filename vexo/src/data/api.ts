@@ -33,6 +33,7 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { dmIdFor, normalizeUsername, randomId, USERNAME_RE } from '../lib/ids';
@@ -531,12 +532,17 @@ export interface OutgoingMessage {
   forwarded?: { authorId: string; from: string } | null;
   /** Written earlier with "Send later". */
   scheduled?: boolean;
+  /** A gift: which one, to whom, and its record. */
+  gift?: { id: string; to: string; gid: string };
+  /** More writes that must land together with the message (a gift's payment). */
+  extraWrites?: (batch: WriteBatch, messagePath: string) => void;
 }
 
 /** Stickers, GIFs and polls travel as extra fields on the message. */
 function extras(m: OutgoingMessage) {
   return {
     ...(m.sticker ? { sticker: m.sticker } : {}),
+    ...(m.gift ? { gift: { id: m.gift.id, to: m.gift.to, gid: m.gift.gid } } : {}),
     ...(m.gif ? { gif: { url: m.gif.url, w: Math.round(m.gif.w), h: Math.round(m.gif.h) } } : {}),
     ...(m.poll
       ? {
@@ -583,6 +589,7 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
     batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, lastSnippet: preview.slice(0, 140) });
   } else if (target.kind === 'thread') batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid, count: increment(1) });
   else batch.update(parent, { lastMessageAt: serverTimestamp(), lastMessageBy: uid });
+  m.extraWrites?.(batch, ref.path);
   // Slowmode: the rules check when you last wrote in this room.
   if (target.kind === 'channel' && target.slowmode) batch.set(doc(db, target.basePath, 'slow', uid), { at: serverTimestamp() });
   const notify = new Set(m.mentions ?? []);

@@ -198,6 +198,8 @@ export interface Message {
   /** Sent with "Send later". */
   scheduled: boolean;
   poll: Poll | null;
+  /** A gift sent with coins. */
+  gift: { id: string; to: string; gid: string } | null;
   pending?: boolean;
 }
 

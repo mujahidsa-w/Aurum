@@ -3,7 +3,7 @@
 import { prefs } from './prefs';
 
 let ctx: AudioContext | null = null;
-type Kind = 'tap' | 'send' | 'success' | 'error' | 'open';
+type Kind = 'tap' | 'send' | 'success' | 'error' | 'open' | 'gift' | 'giftBig';
 
 function tone(c: AudioContext, at: number, freq: number, to: number, dur: number, vol: number, type: OscillatorType = 'sine') {
   const o = c.createOscillator();
@@ -30,6 +30,12 @@ export function sfx(kind: Kind) {
     else if (kind === 'send') {
       tone(ctx, t, 420, 1100, 0.16, 0.06);
       tone(ctx, t + 0.05, 900, 1600, 0.1, 0.03, 'triangle');
+    } else if (kind === 'gift') {
+      [988, 1319, 1568, 2093].forEach((f, i) => tone(ctx!, t + i * 0.07, f, f, 0.28, 0.05));
+    } else if (kind === 'giftBig') {
+      tone(ctx, t, 110, 45, 0.9, 0.16, 'sine');
+      tone(ctx, t, 220, 70, 0.6, 0.06, 'triangle');
+      [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(ctx!, t + 0.25 + i * 0.09, f, f * 1.01, 0.45, 0.045));
     } else if (kind === 'success') {
       tone(ctx, t, 784, 784, 0.14, 0.06);
       tone(ctx, t + 0.09, 1175, 1175, 0.22, 0.06);

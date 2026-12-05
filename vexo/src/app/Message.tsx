@@ -1,3 +1,4 @@
+import { GiftCard } from '../components/Gifts';
 import { Clock, CornerUpLeft, ShieldCheck, Download, FileText, Forward, MoreHorizontal, Pencil, Pin, Reply, SmilePlus, Timer } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Avatar } from '../components/Avatar';
@@ -473,6 +474,7 @@ function MessageImpl({
           <VoicePlayer key={a.id} a={a} />
         ))}
         {msg.sticker ? <StickerView code={msg.sticker} /> : null}
+        {msg.gift ? <GiftCard msg={msg} /> : null}
         {msg.gif ? <GifView gif={msg.gif} onOpen={onImage} /> : null}
         {msg.poll ? <PollCard msg={msg} target={env.target} me={env.me} /> : null}
         {yt ? <YouTubeEmbed id={yt} /> : null}

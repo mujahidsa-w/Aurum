@@ -66,6 +66,15 @@ service cloud.firestore {
     function threadParent(sid, tid) { return get(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.parentId; }
     function threadParentAfter(sid, tid) { return getAfter(/databases/$(database)/documents/servers/$(sid)/threads/$(tid)).data.parentId; }
 
+    // A gift travels as a message pointing at its gift record, written in the same batch.
+    function giftPath(gid) { return /databases/$(database)/documents/gifts/$(gid); }
+    function giftMessageOk(g) {
+      return g is map && g.keys().hasOnly(['id', 'to', 'gid']) && g.gid is string
+        && getAfter(giftPath(g.gid)).data.from == me()
+        && getAfter(giftPath(g.gid)).data.to == g.to
+        && getAfter(giftPath(g.gid)).data.item == g.id;
+    }
+
     function validNewMessage() {
       let d = request.resource.data;
       return d.authorId == me()
@@ -73,7 +82,8 @@ service cloud.firestore {
         && d.createdAt == request.time
         && d.editedAt == 0
         && d.attachments is list && d.attachments.size() <= 10
-        && (d.content.size() > 0 || d.attachments.size() > 0 || d.kind == 'join' || 'sticker' in d || 'gif' in d || 'poll' in d)
+        && (d.content.size() > 0 || d.attachments.size() > 0 || d.kind == 'join' || 'sticker' in d || 'gif' in d || 'poll' in d || 'gift' in d)
+        && (!('gift' in d) || giftMessageOk(d.gift))
         && (!('sticker' in d) || (d.sticker is string && d.sticker.matches('^[0-9a-f_]{2,40}$')))
         && (!('gif' in d) || (d.gif is map && d.gif.url is string && d.gif.url.size() < 600 && d.gif.url.matches('^https://[A-Za-z0-9.-]+/.*')))
         && (!('poll' in d) || validPoll(d.poll))
@@ -606,7 +616,7 @@ service cloud.firestore {
 
     function walletKeys() {
       return ['coins', 'daily', 'streak', 'day', 'msgs', 'lastMsg', 'lastMsgAt', 'reacted', 'lastReact', 'lastEmoji',
-              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt', 'earned', 'best'];
+              'claimed', 'done', 'proof', 'owned', 'item', 'act', 'createdAt', 'earned', 'best', 'gift'];
     }
     // Every coin earned also counts toward your level (spending does not take it away).
     // Wallets from before levels start from the coins they hold.
@@ -684,6 +694,50 @@ service cloud.firestore {
         && a.coins == b.coins - prices()[a.item] && a.coins >= 0;
     }
 
+    function giftPrices() {
+      return {
+        'rose': 10, 'heart': 50, 'fire': 99, 'crown': 299, 'diamond': 499, 'rocket': 999,
+        'storm': 1999, 'wolf': 2999, 'eagle': 3999, 'tiger': 4999, 'lion': 9999
+      };
+    }
+    // Sending: the coins go down by exactly the gift's price, with its record made in the same batch.
+    function wGift(b, a) {
+      return changed().hasOnly(['coins', 'act', 'gift']) && a.gift is string
+        && !exists(giftPath(a.gift))
+        && getAfter(giftPath(a.gift)).data.from == me()
+        && a.coins == b.coins - getAfter(giftPath(a.gift)).data.price && a.coins >= 0;
+    }
+    // Receiving: once per gift, its share (70%) and no more.
+    function wClaim(b, a) {
+      return changed().hasOnly(['coins', 'act', 'gift', 'earned']) && earnedOk(b, a) && a.gift is string
+        && get(giftPath(a.gift)).data.to == me()
+        && get(giftPath(a.gift)).data.claimed == false
+        && getAfter(giftPath(a.gift)).data.claimed == true
+        && a.coins == b.coins + get(giftPath(a.gift)).data.share;
+    }
+
+    match /gifts/{gid} {
+      allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'item', 'price', 'share', 'at', 'claimed', 'msg'])
+        && request.resource.data.from == me()
+        && request.resource.data.to is string && request.resource.data.to != me()
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.to))
+        && giftPrices().keys().hasAny([request.resource.data.item])
+        && request.resource.data.price == giftPrices()[request.resource.data.item]
+        && request.resource.data.share == math.floor(request.resource.data.price * 7 / 10)
+        && request.resource.data.claimed == false
+        && request.resource.data.at == request.time
+        && msgPathOk(request.resource.data.msg)
+        && docAfter(request.resource.data.msg).gift.gid == gid
+        && getAfter(/databases/$(database)/documents/wallets/$(me())).data.act == 'gift'
+        && getAfter(/databases/$(database)/documents/wallets/$(me())).data.gift == gid;
+      allow update: if signedIn() && resource.data.to == me() && resource.data.claimed == false
+        && onlyChanged(['claimed']) && request.resource.data.claimed == true
+        && getAfter(/databases/$(database)/documents/wallets/$(me())).data.act == 'claim'
+        && getAfter(/databases/$(database)/documents/wallets/$(me())).data.gift == gid;
+    }
+
     match /wallets/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create: if signedIn() && me() == uid
@@ -700,7 +754,9 @@ service cloud.firestore {
           || wReact(resource.data, request.resource.data)
           || wQuest(resource.data, request.resource.data)
           || wOnce(resource.data, request.resource.data)
-          || wBuy(resource.data, request.resource.data));
+          || wBuy(resource.data, request.resource.data)
+          || (request.resource.data.act == 'gift' && wGift(resource.data, request.resource.data))
+          || (request.resource.data.act == 'claim' && wClaim(resource.data, request.resource.data)));
     }
 
     // Send later: a message waiting for its time. The author's app sends it when it is
