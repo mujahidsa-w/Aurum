@@ -1,6 +1,6 @@
 {
-  "name": "Vexo",
-  "short_name": "Vexo",
+  "name": "VIBE",
+  "short_name": "VIBE",
   "description": "A home for your communities: servers, channels, friends and messages in real time.",
   "id": "/",
   "start_url": "/channels/@me",

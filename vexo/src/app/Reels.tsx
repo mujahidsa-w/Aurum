@@ -19,6 +19,7 @@ import { auth, db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { PUSH_URL } from '../lib/push';
 import { navigate } from '../lib/router';
+import { createStore } from '../lib/store';
 
 export interface Reel {
   id: string;
@@ -64,8 +65,19 @@ const score = (r: Reel) => r.likes * 4 + r.views * 0.3 - (Date.now() - r.created
 export const MAX_REEL_SECONDS = 60;
 export const MAX_REEL_BYTES = 600 * 1024 * 1024;
 export const reelUrl = (key: string) => `${PUSH_URL}/reels/v/${key}`;
+/** The ＋ in the tab bar opens "New reel" from anywhere. */
+export const newReel$ = createStore(false);
+export const openNewReel = () => newReel$.set(true);
+export function NewReelHost() {
+  const on = newReel$.use();
+  return on ? <NewReel onClose={() => newReel$.set(false)} /> : null;
+}
+export { useReelsFeed as useAllReels };
 
 function useReels() {
+  return useReelsFeed();
+}
+function useReelsFeed() {
   const [list, setList] = useState<Reel[] | null>(null);
   useEffect(
     () =>
@@ -150,7 +162,7 @@ const fmtN = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? 
 async function shareReel(r: Reel, t: ReturnType<typeof useT>) {
   const url = `${location.origin}/channels/@me/reels?r=${r.id}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'Vexo', text: r.caption || 'Vexo', url });
+    if (navigator.share) await navigator.share({ title: 'VIBE', text: r.caption || 'VIBE', url });
     else {
       await navigator.clipboard.writeText(url);
       toast(t('reel.copied'), 'success');
@@ -373,12 +385,12 @@ function NewReel({ onClose }: { onClose: () => void }) {
   );
 }
 
+export { score as reelScore, fmtN };
 export function ReelsPage() {
   const t = useT();
   const all = useReels();
   const following = useFollowing();
   const [muted, setMuted] = useState(true);
-  const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<'foryou' | 'following'>('foryou');
   // A shared link (?r=…) opens on that reel.
   const [first] = useState(() => new URLSearchParams(location.search).get('r'));
@@ -397,13 +409,13 @@ export function ReelsPage() {
           {t('reel.forYou')}
         </button>
       </div>
-      <button type="button" className="reels-add" aria-label={t('reel.new')} onClick={() => setAdding(true)}>
+      <button type="button" className="reels-add" aria-label={t('reel.new')} onClick={openNewReel}>
         <Plus size={22} /> <span>{t('reel.new')}</span>
       </button>
       {reels === null ? null : reels.length === 0 ? (
         <div className="reels-empty">
           <p>{tab === 'following' ? t('reel.noneFollowing') : t('reel.none')}</p>
-          <Button onClick={() => setAdding(true)}>{t('reel.new')}</Button>
+          <Button onClick={openNewReel}>{t('reel.new')}</Button>
         </div>
       ) : (
         <div className="reels-feed">
@@ -412,7 +424,6 @@ export function ReelsPage() {
           ))}
         </div>
       )}
-      {adding ? <NewReel onClose={() => setAdding(false)} /> : null}
     </div>
   );
 }

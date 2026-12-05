@@ -1,4 +1,4 @@
-import { BellRing, Clapperboard, Compass, Home, Layers, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
+import { BellRing, Compass, Home, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { cheerRanks } from '../components/Ranks';
@@ -7,7 +7,8 @@ import { watchGifts } from '../data/gifts';
 import { watchMyPayouts } from '../data/payouts';
 import { AdminPayouts } from '../components/Earnings';
 import { LivesPage } from './Live';
-import { ReelsPage } from './Reels';
+import { NewReelHost, openNewReel, ReelsPage } from './Reels';
+import { ExplorePage } from './Explore';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -106,6 +107,8 @@ export function Shell({ route }: { route: Route }) {
         <MessagesPage />
       ) : route.dmId === 'you' ? (
         <MePage />
+      ) : route.dmId === 'explore' ? (
+        <ExplorePage />
       ) : route.dmId === 'reels' ? (
         <ReelsPage />
       ) : route.dmId === 'lives' ? (
@@ -146,36 +149,38 @@ export function Shell({ route }: { route: Route }) {
       <IncomingCalls />
       <CallAudio />
       {tabbar ? <TabBar route={route} pane={mobile} /> : null}
+      <NewReelHost />
     </div>
   );
 }
 
 /** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
 /** Pages under /channels/@me that are not conversations. */
-const PAGES = ['reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
+const PAGES = ['explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
 
 function TabBar({ route, pane }: { route: Route; pane: string }) {
   const t = useT();
   const me = useMe();
   const page = route.name === 'home' ? route.dmId ?? '' : '';
-  const active = pane === 'nav' ? '' : route.name === 'server' || route.name === 'discover' || page === 'spaces' ? 'spaces' : page === 'messages' || page === 'friends' ? 'messages' : page === 'you' ? 'me' : page === 'reels' ? 'reels' : route.name === 'home' && !page ? 'home' : '';
+  // VIBE: Home is the video feed; Discover; the glowing ＋; Messages; Profile.
+  const active = pane === 'nav' ? '' : page === 'reels' ? 'home' : page === 'explore' || page === 'lives' || page === 'spaces' || route.name === 'discover' ? 'explore' : page === 'messages' || page === 'friends' || (route.name === 'home' && !page) ? 'messages' : page === 'you' ? 'me' : '';
   const go = (to: string) => () => {
     mobile$.set('main');
     navigate(to);
   };
   const tabs = [
-    { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: go('/channels/@me') },
-    { id: 'spaces', label: t('tab.spaces'), icon: <Layers size={22} />, go: go('/channels/@me/spaces') },
-    { id: 'reels', label: t('reel.title'), icon: <Clapperboard size={22} />, go: go('/channels/@me/reels') },
+    { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: go('/channels/@me/reels') },
+    { id: 'explore', label: t('ex.title'), icon: <Compass size={22} />, go: go('/channels/@me/explore') },
+    { id: 'create', label: t('reel.new'), icon: <Plus size={26} strokeWidth={2.6} />, go: openNewReel },
     { id: 'messages', label: t('tab.messages'), icon: <MessageCircle size={22} />, go: go('/channels/@me/messages') },
-    { id: 'me', label: t('tab.me'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/you') },
+    { id: 'me', label: t('tab.profile'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/you') },
   ];
   return (
     <nav className="tabbar" aria-label={t('tab.label')}>
       {tabs.map((x) => (
-        <button key={x.id} type="button" className={x.id === active ? 'tab is-on' : 'tab'} aria-current={x.id === active ? 'page' : undefined} onClick={x.go}>
+        <button key={x.id} type="button" className={['tab', x.id === active && 'is-on', x.id === 'create' && 'tab-create'].filter(Boolean).join(' ')} aria-current={x.id === active ? 'page' : undefined} aria-label={x.label} onClick={x.go}>
           {x.icon}
-          <span>{x.label}</span>
+          {x.id === 'create' ? null : <span>{x.label}</span>}
         </button>
       ))}
     </nav>
@@ -292,7 +297,7 @@ function ServerRail({ route }: { route: Route }) {
 
   const totalUnread = unreadDms.length + pending + Object.values(serverState).reduce((n, s) => n + s.mentions, 0);
   useEffect(() => {
-    document.title = totalUnread ? `(${totalUnread}) Vexo` : 'Vexo';
+    document.title = totalUnread ? `(${totalUnread}) VIBE` : 'VIBE';
   }, [totalUnread]);
 
   const homeActive = route.name === 'home';
@@ -301,7 +306,7 @@ function ServerRail({ route }: { route: Route }) {
       <div className="rail-scroll">
         <div className="rail-brand" aria-hidden>
           <Logo size={26} />
-          <span>Vexo</span>
+          <span>VIBE</span>
         </div>
         <RailItem
           label={t('nav.home')}

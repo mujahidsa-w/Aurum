@@ -39,8 +39,8 @@ function nameOf(uid: string) {
   let p = names.get(uid);
   if (!p) {
     p = getDoc(doc(db, 'users', uid))
-      .then((s) => (s.data()?.displayName as string) || (s.data()?.username as string) || 'Vexo')
-      .catch(() => 'Vexo');
+      .then((s) => (s.data()?.displayName as string) || (s.data()?.username as string) || 'VIBE')
+      .catch(() => 'VIBE');
     names.set(uid, p);
   }
   return p;

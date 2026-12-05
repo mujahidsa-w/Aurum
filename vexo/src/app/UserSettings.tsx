@@ -105,12 +105,12 @@ export function UserSettings({ tab }: { tab?: string }) {
   const nav = [
     { id: 'account', label: t('us.account'), group: t('us.title') },
     { id: 'profile', label: t('us.profile'), group: t('us.title') },
-    { id: 'appearance', label: t('us.appearance'), group: 'Vexo' },
-    { id: 'language', label: t('us.language'), group: 'Vexo' },
-    { id: 'notifications', label: t('us.notifications'), group: 'Vexo' },
-    { id: 'focus', label: t('focus.title'), group: 'Vexo' },
-    { id: 'keybinds', label: t('us.keybinds'), group: 'Vexo' },
-    { id: 'about', label: t('us.about'), group: 'Vexo' },
+    { id: 'appearance', label: t('us.appearance'), group: 'VIBE' },
+    { id: 'language', label: t('us.language'), group: 'VIBE' },
+    { id: 'notifications', label: t('us.notifications'), group: 'VIBE' },
+    { id: 'focus', label: t('focus.title'), group: 'VIBE' },
+    { id: 'keybinds', label: t('us.keybinds'), group: 'VIBE' },
+    { id: 'about', label: t('us.about'), group: 'VIBE' },
     {
       id: 'logout',
       label: t('us.logout'),
@@ -599,7 +599,7 @@ function AboutTab() {
   return (
     <section className="about">
       <Logo size={56} />
-      <h2 className="settings-title">Vexo</h2>
+      <h2 className="settings-title">VIBE</h2>
       <p>{t('us.aboutBody')}</p>
       <dl className="about-meta">
         <div>

@@ -90,19 +90,18 @@ export function ServerIcon({ name, icon, id, size = 48 }: { name: string; icon: 
 export function Logo({ size = 28, wordmark = false }: { size?: number; wordmark?: boolean }) {
   return (
     <span className="logo">
-      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden={wordmark || undefined} role={wordmark ? undefined : 'img'} aria-label={wordmark ? undefined : 'Vexo'}>
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden={wordmark || undefined} role={wordmark ? undefined : 'img'} aria-label={wordmark ? undefined : 'VIBE'}>
         <defs>
           <linearGradient id="vx-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#ff9a5a" />
-            <stop offset="0.55" stopColor="#ff5f6d" />
-            <stop offset="1" stopColor="#7b5cff" />
+            <stop offset="0" stopColor="#ff8a00" />
+            <stop offset="1" stopColor="#ff3d00" />
           </linearGradient>
         </defs>
-        <rect width="64" height="64" rx="18" fill="url(#vx-bg)" />
-        <path d="M17 19h8.5L32 35.5 38.5 19H47L35.6 46h-7.2z" fill="#fff" />
-        <path d="M38.5 19H47l-4.2 10z" fill="#fff" opacity="0.55" />
+        <rect width="64" height="64" rx="18" fill="#0d0d0d" />
+        <path d="M12 16h11l9 21 9-21h11L37.5 50h-11z" fill="url(#vx-bg)" />
+        <path d="M27.5 20.5 38 26.5 27.5 32.5z" fill="#fff" />
       </svg>
-      {wordmark ? <span className="logo-word">Vexo</span> : null}
+      {wordmark ? <span className="logo-word">VIBE</span> : null}
     </span>
   );
 }

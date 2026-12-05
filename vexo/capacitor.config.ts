@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.mujahid.vexo',
-  appName: 'Vexo',
+  appName: 'VIBE',
   webDir: 'dist',
   backgroundColor: '#0c1014',
   ios: {

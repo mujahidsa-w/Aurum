@@ -14,11 +14,11 @@ import { Shell } from './Shell';
 
 export function Splash() {
   return (
-    <div className="splash" role="status" aria-label="Vexo">
+    <div className="splash" role="status" aria-label="VIBE">
       <div className="splash-mark">
         <Logo size={88} />
       </div>
-      <div className="splash-word">Vexo</div>
+      <div className="splash-word">VIBE</div>
       <div className="splash-bar">
         <i />
       </div>
