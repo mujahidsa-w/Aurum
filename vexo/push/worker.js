@@ -21,7 +21,8 @@ const ACTIVE_MS = 4 * 60000; // a browser that is open on Vexo right now is skip
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range',
+  'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -59,6 +60,15 @@ export default {
       }
     }
     if (req.method === 'POST' && pathname === '/send-due' && env.EMULATOR === '1') return json(await sendDue(env));
+    // Reels: upload a video (signed in) and play it back (with ranges, for seeking).
+    if (pathname === '/reels/upload' && req.method === 'POST') {
+      try {
+        return json(await reelUpload(req, env));
+      } catch (e) {
+        return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
+      }
+    }
+    if (pathname.startsWith('/reels/v/') && (req.method === 'GET' || req.method === 'HEAD')) return reelGet(req, env, pathname.slice('/reels/v/'.length));
     // Coins for money: the packs on sale, and Lemon Squeezy telling us a payment went through.
     if (req.method === 'GET' && pathname === '/coins') return json({ packs: coinPacks(env).map(({ coins, price, url }) => ({ coins, price, url })) });
     if (req.method === 'POST' && pathname === '/lemon') {
@@ -792,4 +802,48 @@ export async function lemonWebhook(req, env) {
     throw e;
   }
   return { credited: pack.coins, uid };
+}
+
+
+// ---------- reels (Cloudflare R2, binding REELS) ----------
+export const REEL_MAX_BYTES = 60 * 1024 * 1024;
+const REEL_TYPES = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+
+/** The body is the video itself; the key returned goes in the reel's Firestore record. */
+export async function reelUpload(req, env) {
+  if (!env.REELS) throw new HttpError(503, 'reels-not-configured');
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'sign-in-required');
+  const uid = await verifyIdToken(auth.slice(7), env);
+  if (!allowed(uid)) throw new HttpError(429, 'slow-down');
+  const type = (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  const ext = REEL_TYPES[type];
+  if (!ext) throw new HttpError(415, 'video-only');
+  const size = Number(req.headers.get('Content-Length') || 0);
+  if (size > REEL_MAX_BYTES) throw new HttpError(413, 'too-big');
+  const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+  const key = `reels/${uid}/${id}.${ext}`;
+  const body = await req.arrayBuffer();
+  if (!body.byteLength || body.byteLength > REEL_MAX_BYTES) throw new HttpError(413, 'too-big');
+  await env.REELS.put(key, body, { httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } });
+  return { key, bytes: body.byteLength };
+}
+
+export async function reelGet(req, env, key) {
+  if (!env.REELS || !/^reels\/[A-Za-z0-9]{6,40}\/[a-z0-9]{10,40}\.(mp4|mov|webm)$/.test(key)) return json({ error: 'not-found' }, 404);
+  const range = req.headers.get('Range');
+  let r;
+  const m = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+  if (m) {
+    const offset = Number(m[1]);
+    r = await env.REELS.get(key, { range: m[2] ? { offset, length: Number(m[2]) - offset + 1 } : { offset } });
+  } else r = await env.REELS.get(key);
+  if (!r) return json({ error: 'not-found' }, 404);
+  const headers = { ...CORS, 'Content-Type': r.httpMetadata?.contentType || 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable' };
+  if (m) {
+    const start = Number(m[1]);
+    const end = start + (r.range?.length ?? r.size - start) - 1;
+    return new Response(req.method === 'HEAD' ? null : r.body, { status: 206, headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${r.size}`, 'Content-Length': String(end - start + 1) } });
+  }
+  return new Response(req.method === 'HEAD' ? null : r.body, { headers: { ...headers, 'Content-Length': String(r.size) } });
 }

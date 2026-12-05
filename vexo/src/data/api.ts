@@ -584,7 +584,7 @@ export async function sendMessage(target: ChatTarget, m: OutgoingMessage) {
       : target.kind === 'thread'
         ? doc(db, 'servers', target.serverId!, 'threads', target.channelId)
         : doc(db, 'dms', target.channelId);
-  if (target.kind === 'live') {
+  if (target.kind === 'live' || target.kind === 'reel') {
     /* a live's comments have no parent to touch */
   } else if (target.kind === 'dm') {
     const preview = (m.inboxSnippet ?? m.content).trim() || (m.attachments?.length ? '📎' : '');

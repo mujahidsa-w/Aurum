@@ -1,4 +1,4 @@
-import { BellRing, Compass, Home, Layers, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
+import { BellRing, Clapperboard, Compass, Home, Layers, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { cheerRanks } from '../components/Ranks';
@@ -7,6 +7,7 @@ import { watchGifts } from '../data/gifts';
 import { watchMyPayouts } from '../data/payouts';
 import { AdminPayouts } from '../components/Earnings';
 import { LivesPage } from './Live';
+import { ReelsPage } from './Reels';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -105,6 +106,8 @@ export function Shell({ route }: { route: Route }) {
         <MessagesPage />
       ) : route.dmId === 'you' ? (
         <MePage />
+      ) : route.dmId === 'reels' ? (
+        <ReelsPage />
       ) : route.dmId === 'lives' ? (
         <LivesPage />
       ) : route.dmId === 'payouts' ? (
@@ -149,13 +152,13 @@ export function Shell({ route }: { route: Route }) {
 
 /** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
 /** Pages under /channels/@me that are not conversations. */
-const PAGES = ['mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
+const PAGES = ['reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
 
 function TabBar({ route, pane }: { route: Route; pane: string }) {
   const t = useT();
   const me = useMe();
   const page = route.name === 'home' ? route.dmId ?? '' : '';
-  const active = pane === 'nav' ? '' : route.name === 'server' || route.name === 'discover' || page === 'spaces' ? 'spaces' : page === 'messages' || page === 'friends' ? 'messages' : page === 'you' ? 'me' : route.name === 'home' && !page ? 'home' : '';
+  const active = pane === 'nav' ? '' : route.name === 'server' || route.name === 'discover' || page === 'spaces' ? 'spaces' : page === 'messages' || page === 'friends' ? 'messages' : page === 'you' ? 'me' : page === 'reels' ? 'reels' : route.name === 'home' && !page ? 'home' : '';
   const go = (to: string) => () => {
     mobile$.set('main');
     navigate(to);
@@ -163,6 +166,7 @@ function TabBar({ route, pane }: { route: Route; pane: string }) {
   const tabs = [
     { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: go('/channels/@me') },
     { id: 'spaces', label: t('tab.spaces'), icon: <Layers size={22} />, go: go('/channels/@me/spaces') },
+    { id: 'reels', label: t('reel.title'), icon: <Clapperboard size={22} />, go: go('/channels/@me/reels') },
     { id: 'messages', label: t('tab.messages'), icon: <MessageCircle size={22} />, go: go('/channels/@me/messages') },
     { id: 'me', label: t('tab.me'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/you') },
   ];

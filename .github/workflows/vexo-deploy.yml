@@ -92,5 +92,13 @@ jobs:
             echo "::warning::Not published: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to publish the push sender automatically."
             exit 0
           fi
+          # Reels need an R2 bucket. Make it if it is missing; if R2 is not turned on for the
+          # account, deploy without it (reels say "not set up" and everything else works).
+          if npx -y wrangler@4 r2 bucket list 2>/dev/null | grep -q 'vexo-reels' || npx -y wrangler@4 r2 bucket create vexo-reels; then
+            printf '\n[[r2_buckets]]\nbinding = "REELS"\nbucket_name = "vexo-reels"\n' >> wrangler.toml
+            echo "### Reels storage (R2): ready" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Reels are off: turn on R2 in the Cloudflare dashboard (R2 Object Storage), then run this again."
+          fi
           # Its FIREBASE_SERVICE_ACCOUNT secret stays on Cloudflare; deploying keeps it.
           npx -y wrangler@4 deploy

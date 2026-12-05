@@ -9578,3 +9578,142 @@ html.is-native .user-panel {
   background: linear-gradient(135deg, #ffd56b, #ff4f7b);
   color: #fff;
 }
+
+/* ===================== Reels ===================== */
+.reels-page {
+  position: relative;
+  height: 100%;
+  background: #000;
+}
+@media (max-width: 768px) {
+  /* full screen on phones, under the tab bar */
+  .reels-page {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+  }
+}
+.reels-feed {
+  height: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.reels-feed::-webkit-scrollbar {
+  display: none;
+}
+.reel {
+  position: relative;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #000;
+}
+.reel-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@media (max-width: 768px) {
+  .reel-video {
+    object-fit: cover;
+  }
+}
+.reel-side {
+  position: absolute;
+  inset-inline-end: 12px;
+  bottom: calc(120px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+}
+.reel-act {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+.reel-act.is-on {
+  color: #ff3d6e;
+}
+.reel-gift {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  place-items: center;
+  background: linear-gradient(135deg, #ffd56b, #ff4f7b);
+}
+.reel-info {
+  position: absolute;
+  inset-inline: 14px 80px;
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  color: #fff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+.reel-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reel-caption {
+  margin: 8px 0 0;
+  font-size: 14px;
+  max-height: 4.5em;
+  overflow: hidden;
+}
+.reel-burst {
+  position: absolute;
+  color: #ff3d6e;
+  filter: drop-shadow(0 6px 24px rgba(255, 61, 110, 0.7));
+  animation: reel-burst 0.8s ease-out both;
+  pointer-events: none;
+}
+@keyframes reel-burst {
+  0% { transform: scale(0.3); opacity: 0; }
+  30% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+.reels-add {
+  position: absolute;
+  z-index: 5;
+  top: calc(14px + env(safe-area-inset-top));
+  inset-inline-end: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 99px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 8px 22px -10px rgba(255, 79, 123, 0.9);
+}
+.reels-empty {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  justify-items: center;
+  color: rgba(255, 255, 255, 0.8);
+}
+.reel-new {
+  display: grid;
+  gap: 12px;
+}
+.reel-new-preview {
+  width: 100%;
+  max-height: 46vh;
+  border-radius: 16px;
+  background: #000;
+}
+.reel-pick {
+  cursor: pointer;
+  justify-content: center;
+}

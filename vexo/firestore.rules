@@ -525,6 +525,34 @@ service cloud.firestore {
       return d.type == 'group' || !(exists(relPath(other, me())) && get(relPath(other, me())).data.type == 'blocked');
     }
 
+    // Reels: short videos stored on R2 by the push sender; the record points at the file.
+    function reelPath(rid) { return /databases/$(database)/documents/reels/$(rid); }
+    function likePath(rid) { return /databases/$(database)/documents/reels/$(rid)/likes/$(me()); }
+    match /reels/{rid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['author', 'key', 'caption', 'createdAt', 'likes'])
+        && request.resource.data.author == me()
+        && request.resource.data.key is string
+        && request.resource.data.key.matches('^reels/' + me() + '/[a-z0-9]{10,40}[.](mp4|mov|webm)$')
+        && str(request.resource.data.caption, 300)
+        && request.resource.data.createdAt == request.time && request.resource.data.likes == 0;
+      allow update: if signedIn() && onlyChanged(['likes'])
+        && ((request.resource.data.likes == resource.data.likes + 1 && !exists(likePath(rid)) && existsAfter(likePath(rid)))
+          || (request.resource.data.likes == resource.data.likes - 1 && exists(likePath(rid)) && !existsAfter(likePath(rid))));
+      allow delete: if signedIn() && resource.data.author == me();
+      match /likes/{uid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && uid == me() && getAfter(reelPath(rid)).data.likes == get(reelPath(rid)).data.likes + 1;
+        allow delete: if signedIn() && uid == me() && getAfter(reelPath(rid)).data.likes == get(reelPath(rid)).data.likes - 1;
+      }
+      match /messages/{mid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && validNewMessage() && keepsForever() && request.resource.data.kind == 'default';
+        allow delete: if signedIn() && (resource.data.authorId == me() || get(reelPath(rid)).data.author == me());
+      }
+    }
+
     // Lives: one person streams (camera and voice) straight to whoever watches; comments and
     // gifts go in its messages. Anyone signed in can watch.
     function liveOn(lid) { return get(/databases/$(database)/documents/lives/$(lid)).data.on == true; }
@@ -615,7 +643,7 @@ service cloud.firestore {
     // ---------- coins, quests and the profile shop ----------
     // Every change to a wallet is one checked action; the client cannot set coins freely.
     function day() { return math.floor(request.time.toMillis() / 86400000); }
-    function msgPathOk(p) { return p is string && p.matches('^(servers/[A-Za-z0-9]+/channels/[A-Za-z0-9]+|dms/[A-Za-z0-9_]+|lives/[A-Za-z0-9]+)/messages/[A-Za-z0-9]+$'); }
+    function msgPathOk(p) { return p is string && p.matches('^(servers/[A-Za-z0-9]+/channels/[A-Za-z0-9]+|dms/[A-Za-z0-9_]+|lives/[A-Za-z0-9]+|reels/[A-Za-z0-9]+)/messages/[A-Za-z0-9]+$'); }
     function docAfter(p) { return getAfter(path('/databases/' + database + '/documents/' + p)).data; }
 
     function prices() {

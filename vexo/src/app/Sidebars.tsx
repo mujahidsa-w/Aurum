@@ -1,4 +1,4 @@
-import { AtSign, BellOff, Bookmark, ChevronDown, EyeOff, Lock, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Star, Sun, Target, UserPlus, Users, Volume2, X, Radio } from 'lucide-react';
+import { AtSign, BellOff, Bookmark, ChevronDown, EyeOff, Lock, Coins, Hash, Megaphone, MessagesSquare, Plus, Settings, ShoppingBag, Sparkles, Star, Sun, Target, UserPlus, Users, Volume2, X, Radio, Clapperboard } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Avatar, GroupAvatar, hueFor, ServerIcon } from '../components/Avatar';
@@ -111,6 +111,17 @@ export function HomeSidebar({ activeDm }: { activeDm?: string }) {
           <Users size={20} aria-hidden />
           <span className="side-link-label">{t('nav.friends')}</span>
           {pending ? <span className="badge">{pending}</span> : null}
+        </a>
+        <a
+          href="/channels/@me/reels"
+          className={['side-link', activeDm === 'reels' && 'is-active'].filter(Boolean).join(' ')}
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/channels/@me/reels');
+          }}
+        >
+          <Clapperboard size={20} aria-hidden />
+          <span className="side-link-label">{t('reel.title')}</span>
         </a>
         <a
           href="/channels/@me/lives"
