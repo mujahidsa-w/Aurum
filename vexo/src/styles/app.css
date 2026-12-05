@@ -8677,80 +8677,241 @@ html.is-native .user-panel {
   transform: scale(0.985);
 }
 
-/* ===================== Vexo 3: the new look ===================== */
-/* Deep ink surfaces, the logo's coral-to-violet as the brand, rounder and calmer. */
-:root[data-theme='dark'] {
-  --bg-ink: #07080c;
-  --bg-rail: #0d0f15;
-  --bg-side: #0f1118;
-  --bg-main: #11131b;
-  --bg-raised: #181b25;
-  --bg-input: #161924;
-  --bg-float: #141722;
-  --bg-bubble: #1a1e2a;
-  --line: rgba(220, 225, 255, 0.07);
-  --line-strong: rgba(220, 225, 255, 0.13);
-  --text: #eef0f6;
-  --text-2: #a8aec2;
-  --text-3: #7a8197;
-  --accent: #ff5f6d;
-  --accent-hi: #ff7a86;
-  --accent-lo: #ee4a59;
-  --accent-ink: #ffffff;
-  --accent-text: #ff8f9a;
-  --accent-soft: rgba(255, 95, 109, 0.15);
-  --accent-faint: rgba(255, 95, 109, 0.08);
-  --card: #12141d;
-  --card-2: #191c27;
-  --card-line: rgba(255, 255, 255, 0.06);
-}
+/* ===================== Vexo 3 — the design system ===================== */
+/* One idea everywhere: deep ink, glass surfaces with a fine light edge, and the
+   logo's coral → violet light as the only colour. */
 :root {
-  --brand: linear-gradient(135deg, #ff9a5a 0%, #ff5f6d 50%, #7b5cff 100%);
+  --brand: linear-gradient(135deg, #ff8a5b 0%, #ff4f7b 52%, #8b5cf6 100%);
+  --brand-soft: linear-gradient(135deg, rgba(255, 138, 91, 0.18), rgba(255, 79, 123, 0.16) 50%, rgba(139, 92, 246, 0.18));
+  --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.025));
+  --glass-edge: rgba(255, 255, 255, 0.075);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --lift: 0 24px 48px -24px rgba(0, 0, 0, 0.75);
 }
-/* brand gradient on the main actions */
-.btn-primary,
-.button.is-primary,
-.btn.is-primary,
-.composer-send,
-.pill.is-level {
-  background: var(--brand) !important;
-  color: #fff !important;
-  border: 0;
+:root[data-theme='dark'],
+:root[data-theme='midnight'] {
+  --bg-ink: #06070b;
+  --bg-rail: #0a0b11;
+  --bg-side: #0c0d14;
+  --bg-main: #0d0e15;
+  --bg-raised: #151722;
+  --bg-input: #13151f;
+  --bg-float: #12141d;
+  --bg-bubble: rgba(255, 255, 255, 0.07);
+  --line: rgba(220, 225, 255, 0.07);
+  --line-strong: rgba(220, 225, 255, 0.12);
+  --text: #f1f2f8;
+  --text-2: #a9adc2;
+  --text-3: #767b93;
+  --accent: #ff5d78;
+  --accent-hi: #ff7a8f;
+  --accent-lo: #ee4864;
+  --accent-ink: #ffffff;
+  --accent-text: #ff8ea0;
+  --accent-soft: rgba(255, 93, 120, 0.15);
+  --accent-faint: rgba(255, 93, 120, 0.08);
+  --card: rgba(255, 255, 255, 0.04);
+  --card-2: rgba(255, 255, 255, 0.07);
+  --card-line: var(--glass-edge);
+  --muted: #a9adc2;
 }
-/* the selected tab and active items carry the brand */
-.tab-bar [aria-current='page'],
-.tab-bar .is-active {
-  color: #ff7a86;
+
+/* ---- the canvas: a slow aurora behind every page ---- */
+:root[data-theme='dark'] body,
+:root[data-theme='midnight'] body {
+  background: var(--bg-ink);
 }
-.channel.is-active,
-.channel-link.is-active,
-.nav-item.is-active {
-  background: linear-gradient(90deg, rgba(255, 95, 109, 0.16), rgba(123, 92, 255, 0.08));
-  color: var(--text);
+:root[data-theme='dark'] .main,
+:root[data-theme='dark'] .phone-page,
+:root[data-theme='midnight'] .main,
+:root[data-theme='midnight'] .phone-page {
+  background:
+    radial-gradient(60% 40% at 0% 0%, rgba(255, 110, 90, 0.09), transparent 70%),
+    radial-gradient(50% 40% at 100% 8%, rgba(139, 92, 246, 0.1), transparent 70%),
+    radial-gradient(70% 50% at 50% 110%, rgba(255, 79, 123, 0.06), transparent 70%),
+    var(--bg-main);
 }
-/* own messages in brand colours */
-.msg.is-mine .msg-bubble,
-.msg.is-own .msg-bubble,
-.bubble.is-mine {
-  background: var(--brand);
-  color: #fff;
+
+/* ---- glass surfaces ---- */
+.me-card,
+.quick-link,
+.space-card,
+.shop-item,
+.chip,
+.sq-btn,
+.page-empty,
+.rank-list {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi);
 }
-/* rounder, softer islands */
 .me-card,
 .shop-item,
+.space-card,
+.rank-list {
+  border-radius: 22px;
+}
+.sq-btn {
+  border-radius: 14px;
+}
 .modal,
 .popover,
 .menu,
-.composer {
-  border-radius: 20px;
+.sheet,
+.psheet {
+  background: linear-gradient(180deg, rgba(28, 30, 42, 0.92), rgba(18, 20, 29, 0.96));
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi), var(--lift);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
 }
-/* headings get a touch of the brand */
+.modal,
+.popover {
+  border-radius: 24px;
+}
+.menu {
+  border-radius: 16px;
+}
+
+/* ---- buttons ---- */
+.btn {
+  border-radius: 14px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.btn-primary,
+.composer-send,
+.composer-mic,
+.pill.is-level {
+  background: var(--brand) !important;
+  color: #fff !important;
+  border: 0 !important;
+  box-shadow: 0 10px 24px -12px rgba(255, 79, 123, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+/* ---- type ---- */
 .page-head h1,
 .rewards-head h2,
-.me-name {
-  letter-spacing: -0.01em;
+.me-name,
+.chat-title,
+.profile-name {
+  letter-spacing: -0.015em;
 }
-.tab-bar {
-  background: rgba(13, 15, 21, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+.page-head h1 {
+  font-weight: 800;
+}
+
+/* ---- conversations ---- */
+:root:not([data-density='compact']) .msg-content {
+  background: var(--bg-bubble);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 20px;
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-content {
+  background: linear-gradient(135deg, #ff7a5c 0%, #ff4f7b 55%, #9b5cf6 120%);
+  color: #fff;
+  border: 0;
+  box-shadow: 0 8px 22px -14px rgba(255, 79, 123, 0.9);
+}
+:root:not([data-density='compact']) .msg.is-mine .msg-content a {
+  color: #fff;
+  text-decoration: underline;
+}
+:root:not([data-density='compact']) .msg-content.is-jumbo,
+:root:not([data-density='compact']) .msg.is-mine .msg-content.is-jumbo {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.composer-box {
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi);
+}
+.composer-box:focus-within {
+  border-color: rgba(255, 93, 120, 0.45);
+  box-shadow: var(--glass-hi), 0 0 0 4px rgba(255, 93, 120, 0.12);
+}
+.chat-header {
+  background: rgba(10, 11, 17, 0.62);
+  border-bottom: 1px solid var(--glass-edge);
+}
+
+/* ---- the tab bar: a floating glass dock ---- */
+@media (max-width: 768px) {
+  .tabbar {
+    background: rgba(16, 17, 26, 0.72);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-hi), 0 22px 44px -16px rgba(0, 0, 0, 0.85);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border-radius: 28px;
+  }
+  .tab {
+    position: relative;
+    transition: color 0.2s ease, transform 0.2s ease;
+  }
+  .tab.is-on {
+    color: #fff;
+  }
+  .tab.is-on::before {
+    content: '';
+    position: absolute;
+    inset: 4px 6px;
+    border-radius: 16px;
+    background: var(--brand-soft);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    z-index: -1;
+  }
+  .tab.is-on svg {
+    filter: drop-shadow(0 0 8px rgba(255, 93, 120, 0.55));
+  }
+}
+
+/* ---- desktop: floating glass islands ---- */
+@media (min-width: 769px) {
+  .rail,
+  .sidebar,
+  .members {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-hi);
+  }
+  .rail-item.is-active > :first-child {
+    background: var(--brand-soft);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  }
+}
+.channel.is-active,
+.channel-link.is-active,
+.dm-row.is-active,
+.nav-item.is-active {
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+/* ---- small things ---- */
+.count-badge,
+.unread-badge {
+  background: var(--brand);
+  color: #fff;
+}
+.avatar .status-dot {
+  box-shadow: 0 0 0 2px var(--bg-main);
+}
+::selection {
+  background: rgba(255, 93, 120, 0.35);
 }
