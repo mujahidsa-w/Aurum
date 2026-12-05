@@ -164,6 +164,9 @@ const PAGES = ['profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'q
 function TabBar({ route, pane }: { route: Route; pane: string }) {
   const t = useT();
   const me = useMe();
+  const dmsAll = useDms();
+  const readsAll = useReadStates();
+  const unreadDms = (dmsAll ?? []).filter((d) => isDmUnread(d, readsAll, me?.id ?? '')).length;
   const page = route.name === 'home' ? route.dmId ?? '' : '';
   // VIBE: Home is the video feed; Discover; the glowing ＋; Messages; Profile.
   const active = pane === 'nav' ? '' : page === 'reels' ? 'home' : page === 'explore' || page === 'lives' || page === 'spaces' || route.name === 'discover' ? 'explore' : page === 'messages' || page === 'friends' || (route.name === 'home' && !page) ? 'messages' : page === 'you' || page === 'profile' ? 'me' : '';
@@ -175,7 +178,17 @@ function TabBar({ route, pane }: { route: Route; pane: string }) {
     { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: go('/channels/@me/reels') },
     { id: 'explore', label: t('ex.title'), icon: <Compass size={22} />, go: go('/channels/@me/explore') },
     { id: 'create', label: t('reel.new'), icon: <Plus size={26} strokeWidth={2.6} />, go: openNewReel },
-    { id: 'messages', label: t('tab.messages'), icon: <MessageCircle size={22} />, go: go('/channels/@me/messages') },
+    {
+      id: 'messages',
+      label: t('tab.messages'),
+      icon: (
+        <span className="tab-icon">
+          <MessageCircle size={22} />
+          {unreadDms ? <b className="tab-badge">{unreadDms > 99 ? '99+' : unreadDms}</b> : null}
+        </span>
+      ),
+      go: go('/channels/@me/messages'),
+    },
     { id: 'me', label: t('tab.profile'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/profile') },
   ];
   return (

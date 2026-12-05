@@ -1167,6 +1167,17 @@ const en = {
   'reel.savedShort': 'Saved',
   'reel.saved': 'Saved to your profile.',
   'reel.originalSound': 'Original sound – {name}',
+  'ex.trendingKicker': 'Trending',
+  'ex.views': '{n} views',
+  'ex.explore': 'Explore',
+  'comm.title': 'Communities',
+  'comm.c.all': 'All',
+  'comm.c.gaming': 'Gaming',
+  'comm.c.travel': 'Travel',
+  'comm.c.anime': 'Anime',
+  'comm.c.tech': 'Tech',
+  'comm.c.music': 'Music',
+  'comm.c.sports': 'Sports',
 };
 
 export type Key = keyof typeof en;
@@ -2318,6 +2329,17 @@ const ar: Record<Key, string> = {
   'reel.savedShort': 'محفوظ',
   'reel.saved': 'انحفظ بملفك.',
   'reel.originalSound': 'صوت أصلي – {name}',
+  'ex.trendingKicker': 'رائج',
+  'ex.views': '{n} مشاهدة',
+  'ex.explore': 'استكشف',
+  'comm.title': 'المجتمعات',
+  'comm.c.all': 'الكل',
+  'comm.c.gaming': 'ألعاب',
+  'comm.c.travel': 'سفر',
+  'comm.c.anime': 'أنمي',
+  'comm.c.tech': 'تقنية',
+  'comm.c.music': 'موسيقى',
+  'comm.c.sports': 'رياضة',
 };
 
 const dicts = { en, ar };

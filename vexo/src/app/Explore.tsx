@@ -86,6 +86,21 @@ export function ExplorePage() {
           <Compass size={24} aria-hidden /> {t('ex.title')}
         </h1>
       </div>
+      {tags[0] || ranked[0] ? (
+        <div className="ex-hero">
+          {ranked[0] ? <video className="ex-hero-video" src={`${reelUrl(ranked[0].key)}#t=1`} preload="metadata" muted playsInline /> : null}
+          <div className="ex-hero-text">
+            <span className="ex-hero-kicker">
+              <Flame size={14} aria-hidden /> {t('ex.trendingKicker')}
+            </span>
+            <strong dir="auto">{tags[0]?.[0] ?? ranked[0]?.caption.slice(0, 40)}</strong>
+            <span>{t('ex.views', { n: fmtN(ranked.filter((r) => !tags[0] || r.caption.toLowerCase().includes(tags[0][0])).reduce((x, r) => x + r.views, 0)) })}</span>
+          </div>
+          <button type="button" className="ex-hero-go" onClick={() => (tags[0] ? setTag(tags[0][0]) : navigate(`/channels/@me/reels?r=${ranked[0].id}`))}>
+            {t('ex.explore')}
+          </button>
+        </div>
+      ) : null}
       <label className="ex-search">
         <Search size={18} aria-hidden />
         <input placeholder={t('ex.search')} value={q} onChange={(e) => setQ(e.target.value)} dir="auto" />

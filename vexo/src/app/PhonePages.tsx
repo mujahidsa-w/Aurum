@@ -1,4 +1,5 @@
 // The pages behind the phone tab bar: your spaces, your messages, and you.
+import { MomentsStrip } from './Moments';
 import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign, Radio } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { LegendScene } from '../components/Legend';
@@ -99,6 +100,35 @@ function SpaceCard({ sid, unread, mentions, muted }: { sid: string; unread: bool
 }
 
 // ---------- Messages ----------
+/** Your communities as a row of icons above the conversations. */
+function MySpacesRow() {
+  const t = useT();
+  const sids = useMyServerIds();
+  if (!sids?.length) return null;
+  return (
+    <div className="msg-spaces" aria-label={t('ex.communities')}>
+      {sids.map((id) => (
+        <SpaceBubble key={id} id={id} />
+      ))}
+      <button type="button" className="msg-space is-more" aria-label={t('ex.communities')} onClick={() => navigate('/channels/@me/spaces')}>
+        <span>
+          <ChevronRight size={20} className="flip-rtl" />
+        </span>
+      </button>
+    </div>
+  );
+}
+function SpaceBubble({ id }: { id: string }) {
+  const s = useServer(id);
+  if (!s) return null;
+  return (
+    <button type="button" className="msg-space" onClick={() => navigate(`/channels/${id}/home`)}>
+      <ServerIcon name={s.name} icon={s.icon} id={id} size={52} />
+      <span dir="auto">{s.name}</span>
+    </button>
+  );
+}
+
 export function MessagesPage() {
   const t = useT();
   const dms = useDms();
@@ -119,17 +149,19 @@ export function MessagesPage() {
           <PenLine size={20} />
         </SquareButton>
       </PageHead>
-      <div className="quick-links">
-        <button type="button" className="quick-link" onClick={() => navigate('/channels/@me/friends')}>
-          <Users size={18} aria-hidden /> {t('nav.friends')}
+      <MomentsStrip />
+      <MySpacesRow />
+      <div className="msg-chips">
+        <button type="button" className="msg-chip" onClick={() => navigate('/channels/@me/friends')}>
+          <Users size={16} aria-hidden /> {t('nav.friends')}
           {pending ? <span className="count-badge">{pending}</span> : null}
         </button>
-        <button type="button" className="quick-link" onClick={() => navigate('/channels/@me/lives')}>
-          <Radio size={18} aria-hidden /> {t('live.title')}
-        </button>
-        <button type="button" className="quick-link" onClick={() => navigate('/channels/@me/mentions')}>
-          <AtSign size={18} aria-hidden /> {t('nav.inbox')}
+        <button type="button" className="msg-chip" onClick={() => navigate('/channels/@me/mentions')}>
+          <AtSign size={16} aria-hidden /> {t('nav.inbox')}
           {unreadMentions ? <span className="count-badge">{unreadMentions}</span> : null}
+        </button>
+        <button type="button" className="msg-chip" onClick={() => navigate('/channels/@me/lives')}>
+          <Radio size={16} aria-hidden /> {t('live.title')}
         </button>
       </div>
       {dms && !list.length ? (
