@@ -2,9 +2,15 @@ name = "vexo-push"
 main = "worker.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
+# Keep variables set in the Cloudflare dashboard (COIN_PACKS) when GitHub deploys.
+keep_vars = true
 
-# The one secret, set with:
-#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT < path\to\key.json
+# Secrets (Cloudflare dashboard → Workers → vexo-push → Settings → Variables and Secrets):
+#   FIREBASE_SERVICE_ACCOUNT  the Firebase service account key (JSON)
+#   LEMON_SIGNING_SECRET      the signing secret of the Lemon Squeezy webhook (…/lemon)
+# Variable:
+#   COIN_PACKS  the coin packs on sale, e.g.
+#     [{"coins":100,"price":"$0.99","url":"https://STORE.lemonsqueezy.com/buy/UUID","variant":123456}]
 
 # Every minute: send "Send later" messages that are due (free plan: up to 5 cron triggers).
 [triggers]
