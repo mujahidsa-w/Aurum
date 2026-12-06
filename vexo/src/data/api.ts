@@ -270,7 +270,7 @@ export function loadFile(id: string) {
 }
 
 // ---------- servers ----------
-type Template = 'gaming' | 'friends' | 'study' | 'club' | 'blank';
+type Template = 'gaming' | 'friends' | 'study' | 'club' | 'creators' | 'blank';
 
 const TEMPLATES: Record<Template, { categories: { name: string; channels: [string, ChannelType][] }[] }> = {
   blank: { categories: [{ name: 'Text channels', channels: [['general', 'text']] }] },
@@ -290,6 +290,13 @@ const TEMPLATES: Record<Template, { categories: { name: string; channels: [strin
     categories: [
       { name: 'Info', channels: [['welcome', 'announcement'], ['notes-and-resources', 'text']] },
       { name: 'Study', channels: [['general', 'text'], ['homework-help', 'text'], ['session-planning', 'text']] },
+    ],
+  },
+  creators: {
+    categories: [
+      { name: 'Info', channels: [['welcome', 'announcement'], ['announcements', 'announcement']] },
+      { name: 'Studio', channels: [['general', 'text'], ['showcase', 'text'], ['feedback', 'text'], ['collabs', 'text']] },
+      { name: 'Voice', channels: [['studio-hangout', 'voice']] },
     ],
   },
   club: {

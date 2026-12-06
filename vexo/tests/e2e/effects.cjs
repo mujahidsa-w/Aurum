@@ -1,4 +1,4 @@
-// Profile effects from the shop: buy with coins, wear them, see them on the profile.
+// The shop after effects moved to gifts: rings, themes, names and badges; old effects stay hidden.
 const { chromium } = require('playwright');
 const H = require('./helpers.cjs');
 const { BASE, FS, RUN, step, assert } = H;
@@ -27,12 +27,10 @@ async function setCoins(uid, coins) {
     await setCoins(uid, 6000);
     await A.getByText('6,000').first().waitFor({ timeout: 8000 });
 
-    await step('shop shows the legendary effects first (after coins and earnings), then avatar effects and backgrounds', async () => {
+    await step('shop: rings, themes, names and badges only; no profile effects or backgrounds', async () => {
       const heads = (await A.locator('.rewards-section h2').allInnerTexts()).filter((h) => h !== 'Buy coins' && h !== 'Your earnings');
-      assert(heads[0] === 'Legendary effects' && heads[1] === 'Avatar effects' && heads[2] === 'Profile backgrounds', JSON.stringify(heads));
-      assert((await A.locator('.item-preview.is-legend .lg-scene video').count()) >= 1, 'legendary footage');
-      assert((await A.locator('.item-preview.is-fx .avatar.has-fx').count()) === 5, 'effect previews');
-      assert((await A.locator('.item-preview.is-aura .profile-aura').count()) === 4, 'aura previews');
+      assert(JSON.stringify(heads) === JSON.stringify(['Avatar rings', 'Profile themes', 'Name colours', 'Badges']), JSON.stringify(heads));
+      assert(!(await A.locator('.item-preview.is-legend, .item-preview.is-fx, .item-preview.is-aura').count()), 'no effect previews');
       await A.screenshot({ path: `${SP}/shots/fx-shop.png` });
     });
 
@@ -44,46 +42,23 @@ async function setCoins(uid, coins) {
       await card.getByText('In use').waitFor({ timeout: 10000 });
     };
 
-    await step('buy and wear Stardust: it shows on your avatar', async () => {
-      await buy('Stardust');
-      await A.locator('.user-panel .avatar.fx-stars').waitFor({ timeout: 8000 });
-    });
-
-    await step('buy a starfield background and a rainbow name: your profile shows both', async () => {
-      await buy('Starfield');
+    await step('buy a rainbow name: coins go down and it is worn', async () => {
       await buy('Rainbow name');
-      await A.getByRole('button', { name: 'User settings' }).click();
-      await A.getByRole('button', { name: 'Profile', exact: true }).first().click();
-      await A.locator('.profile .profile-aura.aura-starfield').first().waitFor({ timeout: 8000 });
-      await A.locator('.profile .profile-name.name-fx-rainbow').first().waitFor({ timeout: 8000 });
-      await A.waitForTimeout(700);
-      await A.locator('.profile').first().screenshot({ path: `${SP}/shots/fx-profile.png` });
+      const w = await H.get(`wallets/${uid}`);
+      assert(w.coins === 6000 - 800 && w.owned.includes('name_rainbow'), JSON.stringify({ c: w.coins, o: w.owned }));
     });
 
-    await step('coins went down by the right amount', async () => {
-      const w = await H.get(`wallets/${uid}`);
-      assert(w.coins === 6000 - 1500 - 1000 - 800, 'coins ' + w.coins);
-      assert(['effect_stars', 'aura_starfield', 'name_rainbow'].every((x) => w.owned.includes(x)), JSON.stringify(w.owned));
-    });
-
-    await step('buy the Lion: real footage fills your profile banner and a ring glows round your picture', async () => {
-      await setCoins(uid, 8100);
-      await A.getByText('8,100').first().waitFor({ timeout: 8000 });
-      await A.getByRole('button', { name: 'Close' }).first().click().catch(() => {});
-      await A.keyboard.press('Escape');
-      await A.goto(`${BASE}/channels/@me/shop`);
-      await buy('Lion');
-      await A.locator('.user-panel .avatar.fx-lion.fx-legend').waitFor({ timeout: 8000 });
-      await A.getByRole('button', { name: 'User settings' }).click();
-      await A.getByRole('button', { name: 'Profile', exact: true }).first().click();
-      await A.locator('.profile .lg-scene.lg-lion').first().waitFor({ timeout: 8000 });
-      await A.locator('.profile .avatar.fx-legend.fx-lion').first().waitFor({ timeout: 8000 });
-      const playing = await A.locator('.profile .lg-scene video').first().evaluate((v) => new Promise((ok) => { if (!v.paused) return ok(true); v.addEventListener('playing', () => ok(true), { once: true }); setTimeout(() => ok(!v.paused), 6000); }));
-      assert(playing, 'the lion footage plays');
-      const w = await H.get(`wallets/${uid}`);
-      assert(w.coins === 100 && w.owned.includes('effect_lion'), JSON.stringify(w));
-      await A.waitForTimeout(800);
-      await A.locator('.profile').first().screenshot({ path: `${SP}/shots/fx-lion.png` });
+    await step('an effect bought before stays hidden: nothing animates on the avatar or the profile', async () => {
+      const r = await fetch(`${FS}/users/${uid}?updateMask.fieldPaths=cosmetics.effect&updateMask.fieldPaths=cosmetics.aura`, {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: { cosmetics: { mapValue: { fields: { effect: { stringValue: 'effect_lion' }, aura: { stringValue: 'aura_starfield' } } } } } }),
+      });
+      assert(r.ok, await r.text());
+      await A.goto(`${BASE}/channels/@me/profile`);
+      await A.locator('.vp-name').waitFor();
+      await A.waitForTimeout(1500);
+      assert(!(await A.locator('.fx-legend, .lg-scene, .profile-aura, .avatar.has-fx').count()), 'effects are off');
     });
 
     await step('badges climb with your level: silver at level 10, then gold at 20 with a shine', async () => {

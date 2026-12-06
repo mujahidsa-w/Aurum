@@ -12071,3 +12071,44 @@ button:active:not(:disabled), .btn:active:not(:disabled), [role='tab']:active, [
 .att-video .att-image-skel { display: block; height: 220px; border-radius: 14px; }
 .att-video-meta { font-size: 12px; color: var(--text-3, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vp-tabs button { flex: 1 1 0; min-width: 0; padding-inline: 4px; white-space: nowrap; }
+
+/* ---------- create-a-space journey ---------- */
+.cs-dots { display: flex; gap: 6px; justify-content: center; margin: 0 0 14px; }
+.cs-dots span { width: 22px; height: 4px; border-radius: 4px; background: var(--bg-mod-strong, #2a2a2a); }
+.cs-dots span.is-on { background: linear-gradient(90deg, #ff8a00, #ff3d00); }
+.cs-kinds { display: grid; gap: 4px; margin-bottom: 6px; }
+.cs-kind .option-label { display: flex; flex-direction: column; gap: 2px; }
+.cs-kind .option-label small { font-size: 12.5px; font-weight: 400; color: var(--text-muted); }
+.cs-privacy { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cs-privacy button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: start;
+  padding: 12px; border-radius: 14px; border: 1.5px solid var(--border-subtle, #262626);
+  background: var(--bg-secondary, #111); color: var(--text-normal); font: inherit; cursor: pointer;
+}
+.cs-privacy button small { font-size: 12px; color: var(--text-muted); line-height: 1.35; }
+.cs-privacy button.is-on { border-color: #ff6a00; background: rgba(255, 106, 0, 0.08); }
+.cs-privacy button.is-on svg { color: #ff6a00; }
+.cs-ready { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding-bottom: 4px; }
+.cs-ready h3 { margin: 4px 0 0; font-size: 20px; }
+.cs-ready p { margin: 0 0 6px; color: var(--text-muted); font-size: 14px; }
+.cs-ready-icon { position: relative; }
+.cs-ready-check {
+  position: absolute; inset-inline-end: -4px; bottom: -4px; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #ff8a00, #ff3d00);
+  border: 3px solid var(--bg-primary, #080808);
+}
+
+/* ---------- segmented tabs (events, members) ---------- */
+.seg-tabs { display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 12px; background: var(--bg-tertiary, #181818); }
+.seg-tabs button {
+  flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px;
+  border: 0; border-radius: 9px; background: none; color: var(--text-muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.seg-tabs button span { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); }
+.seg-tabs button.is-on { color: #fff; background: linear-gradient(135deg, #ff8a00, #ff3d00); }
+.seg-tabs button.is-on span { background: rgba(0, 0, 0, 0.2); }
+.seg-tabs.is-small button { min-height: 28px; font-size: 12.5px; }
+.members-tools { display: grid; gap: 8px; padding: 4px 8px 0; }
+.members-tools .seg-tabs { margin-bottom: 4px; }
+.members-empty { padding: 16px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.event-list.is-past { opacity: 0.75; }

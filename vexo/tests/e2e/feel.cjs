@@ -95,7 +95,8 @@ const pane = (p) => p.locator('.shell').getAttribute('data-pane');
     await H.register(D, `fd${RUN}@t.dev`, 'Dee', `fd_${RUN}`);
     await step('desktop: Appearance opens, with themes and no accent picker (VIBE is orange)', async () => {
       await D.getByRole('button', { name: 'User settings' }).click();
-      await D.getByRole('button', { name: 'Appearance' }).click();
+      await D.waitForURL(/@me\/settings/);
+      await D.getByRole('button', { name: /Theme & colours/ }).click();
       await D.locator('.theme-picks').waitFor();
       assert((await D.locator('.accent-picks').count()) === 0, 'no accent picker');
       await D.screenshot({ path: `${SP}/shots/feel-accent.png` });

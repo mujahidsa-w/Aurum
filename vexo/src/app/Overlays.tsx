@@ -1,5 +1,5 @@
 import { GiftPickerHost, GiftShowHost } from '../components/Gifts';
-import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, MessagesSquare, Search, Sparkles, Users, Volume2 } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, Gamepad2, Globe, Hash, Heart, Lock, Megaphone, MessagesSquare, Palette, Search, Share2, Sparkles, Volume2 } from 'lucide-react';
 import { CategorySettings, RoomSettings, TimeoutModal } from './RoomSettings';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Avatar, GroupAvatar, ImagePick, ServerIcon } from '../components/Avatar';
@@ -70,52 +70,116 @@ export function Overlays() {
 }
 
 // ---------- Create server ----------
-type Template = 'gaming' | 'friends' | 'study' | 'club' | 'blank';
+type Template = 'gaming' | 'friends' | 'study' | 'club' | 'creators' | 'blank';
 
+/** Create-a-space journey: pick a kind, name it, choose who can find it, then share it. */
 function CreateServer() {
   const t = useT();
   const me = useMe();
-  const [step, setStep] = useState<'template' | 'details'>('template');
+  const [step, setStep] = useState<'type' | 'details' | 'ready'>('type');
   const [template, setTemplate] = useState<Template>('blank');
   const [name, setName] = useState(t('sv.namePlaceholder', { name: me?.displayName ?? '' }));
   const [icon, setIcon] = useState<string | null>(null);
+  const [about, setAbout] = useState('');
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const templates: { id: Template; label: string; Icon: typeof Hash }[] = [
-    { id: 'gaming', label: t('sv.template.gaming'), Icon: Gamepad2 },
-    { id: 'friends', label: t('sv.template.friends'), Icon: Heart },
-    { id: 'study', label: t('sv.template.study'), Icon: BookOpen },
-    { id: 'club', label: t('sv.template.club'), Icon: Users },
+  const [made, setMade] = useState<{ sid: string; first: string; link: string } | null>(null);
+  const kinds: { id: Template; label: string; sub: string; Icon: typeof Hash }[] = [
+    { id: 'gaming', label: t('sv.template.gaming'), sub: t('sv.kind.gaming'), Icon: Gamepad2 },
+    { id: 'creators', label: t('sv.template.creators'), sub: t('sv.kind.creators'), Icon: Palette },
+    { id: 'friends', label: t('sv.template.friends'), sub: t('sv.kind.friends'), Icon: Heart },
+    { id: 'study', label: t('sv.template.study'), sub: t('sv.kind.study'), Icon: BookOpen },
+    { id: 'club', label: t('sv.template.club'), sub: t('sv.kind.club'), Icon: Globe },
   ];
+  const dots = (n: number) => (
+    <div className="cs-dots" aria-label={t('sv.stepOf', { n, total: 3 })}>
+      {[1, 2, 3].map((i) => (
+        <span key={i} className={i <= n ? 'is-on' : ''} />
+      ))}
+    </div>
+  );
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
     try {
       const { sid, firstChannel } = await createServer(name, icon, template);
-      closeOverlay();
-      navigate(firstChannel ? `/channels/${sid}/${firstChannel}` : `/channels/${sid}`);
+      if (about.trim() || open) await updateServer(sid, { description: about.trim().slice(0, 300), public: open }).catch(() => {});
+      if (template === 'blank') {
+        closeOverlay();
+        navigate(firstChannel ? `/channels/${sid}/${firstChannel}` : `/channels/${sid}`);
+        return;
+      }
+      const code = await getOrCreateInvite(sid).catch(() => '');
+      setMade({ sid, first: firstChannel, link: code ? `${publicOrigin()}/invite/${code}` : '' });
+      setStep('ready');
     } catch (err) {
       toastError(err);
     } finally {
       setBusy(false);
     }
   };
-  if (step === 'template') {
+  if (step === 'ready' && made) {
+    const go = () => {
+      closeOverlay();
+      navigate(made.first ? `/channels/${made.sid}/${made.first}` : `/channels/${made.sid}`);
+    };
     return (
-      <Modal open onClose={closeOverlay} title={t('sv.create')} sub={t('sv.createSub')} size="sm">
+      <Modal open onClose={go} title={t('sv.readyTitle')} size="sm">
+        <div className="cs-ready">
+          {dots(3)}
+          <div className="cs-ready-icon">
+            <ServerIcon name={name} icon={icon} id={made.sid} size={88} />
+            <span className="cs-ready-check" aria-hidden><Check size={18} /></span>
+          </div>
+          <h3 dir="auto">{name.trim()}</h3>
+          <p>{open ? t('sv.readyPublic') : t('sv.readyPrivate')}</p>
+          <Button block onClick={go}>{t('sv.goToSpace')}</Button>
+          <Button
+            block
+            variant="secondary"
+            disabled={!made.link}
+            onClick={async () => {
+              const nav = navigator as Navigator & { share?: (d: { title: string; url: string }) => Promise<void> };
+              if (nav.share) {
+                try {
+                  await nav.share({ title: name.trim(), url: made.link });
+                  return;
+                } catch {
+                  /* cancelled: fall back to copying */
+                }
+              }
+              await copyText(made.link);
+              toast(t('sv.linkCopied'));
+            }}
+          >
+            <Share2 size={16} /> {t('sv.shareInvite')}
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
+  if (step === 'type') {
+    return (
+      <Modal open onClose={closeOverlay} title={t('sv.create')} sub={t('sv.kindTitle')} size="sm">
+        {dots(1)}
+        <div className="cs-kinds">
+          {kinds.map(({ id, label, sub, Icon }) => (
+            <button key={id} type="button" className="option-row cs-kind" onClick={() => { setTemplate(id); setStep('details'); }}>
+              <span className="option-icon"><Icon size={22} /></span>
+              <span className="option-label">
+                {label}
+                <small>{sub}</small>
+              </span>
+              <ChevronRight size={18} className="flip-rtl" aria-hidden />
+            </button>
+          ))}
+        </div>
         <button type="button" className="option-row" onClick={() => { setTemplate('blank'); setStep('details'); }}>
           <span className="option-icon"><Sparkles size={22} /></span>
           <span className="option-label">{t('sv.template.blank')}</span>
           <ChevronRight size={18} className="flip-rtl" aria-hidden />
         </button>
-        <h3 className="option-head">{t('sv.templateTitle')}</h3>
-        {templates.map(({ id, label, Icon }) => (
-          <button key={id} type="button" className="option-row" onClick={() => { setTemplate(id); setStep('details'); }}>
-            <span className="option-icon"><Icon size={22} /></span>
-            <span className="option-label">{label}</span>
-            <ChevronRight size={18} className="flip-rtl" aria-hidden />
-          </button>
-        ))}
         <div className="modal-alt">
           <p>{t('sv.haveInvite')}</p>
           <Button variant="secondary" block onClick={() => overlay$.set({ kind: 'joinServer' })}>
@@ -133,16 +197,30 @@ function CreateServer() {
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => setStep('template')}>{t('c.back')}</Button>
+          <Button variant="ghost" onClick={() => setStep('type')}>{t('c.back')}</Button>
           <Button type="submit" form="create-server" loading={busy} disabled={!name.trim()}>{t('c.create')}</Button>
         </>
       }
     >
       <form id="create-server" onSubmit={submit} className="stack">
+        {dots(2)}
         <div className="center">
           <ImagePick value={icon} shape="circle" size={88} label={t('sv.icon')} onPick={async (f) => setIcon(await avatarFromFile(f))} onClear={() => setIcon(null)} />
         </div>
         <Field label={t('sv.name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus />
+        <TextArea label={t('sv.about')} value={about} onChange={(e) => setAbout(e.target.value)} maxLength={300} rows={3} placeholder={t('sv.aboutPh')} />
+        <div className="cs-privacy" role="radiogroup" aria-label={t('sv.privacy')}>
+          <button type="button" role="radio" aria-checked={!open} className={!open ? 'is-on' : ''} onClick={() => setOpen(false)}>
+            <Lock size={18} />
+            <strong>{t('sv.private')}</strong>
+            <small>{t('sv.privateSub')}</small>
+          </button>
+          <button type="button" role="radio" aria-checked={open} className={open ? 'is-on' : ''} onClick={() => setOpen(true)}>
+            <Globe size={18} />
+            <strong>{t('sv.public')}</strong>
+            <small>{t('sv.publicSub')}</small>
+          </button>
+        </div>
       </form>
     </Modal>
   );

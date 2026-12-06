@@ -217,10 +217,10 @@ export function useThreads(sid: string | null | undefined, parentId: string | nu
 export const useThread = (sid: string | null | undefined, tid: string | null | undefined) => useLiveDoc(sid && tid ? `servers/${sid}/threads/${tid}` : null, toThread);
 
 /** A server's events, soonest first, without the ones that are over. */
-export function useEvents(sid: string | null | undefined) {
+export function useEvents(sid: string | null | undefined, withPast = false) {
   const list = useLiveQuery(sid ? `events:${sid}` : null, () => query(collection(db, 'servers', sid!, 'events')), toEvent);
   const now = now$.use();
-  return useMemo(() => (list ? list.filter((e) => e.endAt > now).sort((a, b) => a.startAt - b.startAt) : undefined), [list, now]);
+  return useMemo(() => (list ? list.filter((e) => withPast || e.endAt > now).sort((a, b) => a.startAt - b.startAt) : undefined), [list, now, withPast]);
 }
 
 /** Spaces you muted (no notifications). */

@@ -1052,11 +1052,15 @@ function TypingLine({ target, nameOf }: { target: ChatTarget; nameOf: (uid: stri
 function MemberList({ server, people, myMember, ownerId }: { server: Server | null; people: Person[]; myMember: Member | null; ownerId?: string }) {
   const t = useT();
   const now = now$.use();
+  const [tab, setTab] = useState<'all' | 'online' | 'roles'>('all');
+  const [q, setQ] = useState('');
   const groups = useMemo(() => {
     const online: Person[] = [];
     const offline: Person[] = [];
     const hoisted = new Map<string, Person[]>();
+    const needle = q.trim().toLowerCase();
     for (const p of people) {
+      if (needle && !p.name.toLowerCase().includes(needle) && !(p.user?.username ?? '').includes(needle)) continue;
       const pres = presenceOf(p.user, now);
       if (pres === 'offline') {
         offline.push(p);
@@ -1075,13 +1079,30 @@ function MemberList({ server, people, myMember, ownerId }: { server: Server | nu
         out.push({ key: rid, label: `${server.roles[rid]?.name ?? ''} — ${list.length}`, list: list.sort(sortByName) });
       }
     }
+    if (tab === 'roles') return out;
     if (online.length) out.push({ key: 'online', label: `${t('sv.online')} — ${online.length}`, list: online.sort(sortByName) });
-    if (offline.length) out.push({ key: 'offline', label: `${t('sv.offline')} — ${offline.length}`, list: offline.sort(sortByName), dim: true });
+    if (offline.length && tab === 'all') out.push({ key: 'offline', label: `${t('sv.offline')} — ${offline.length}`, list: offline.sort(sortByName), dim: true });
     return out;
-  }, [people, server, now, t]);
+  }, [people, server, now, t, tab, q]);
 
   return (
     <div className="members">
+      {server ? (
+        <div className="members-tools">
+          <label className="search-field">
+            <Search size={15} aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('mb.search')} aria-label={t('mb.search')} />
+          </label>
+          <div className="seg-tabs is-small" role="tablist">
+            {(['all', 'online', 'roles'] as const).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
+                {t(`mb.${k}` as 'mb.all')}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {!groups.length ? <p className="members-empty">{tab === 'roles' && !q ? t('mb.noRoles') : t('mb.none')}</p> : null}
       {groups.map((g) => (
         <section key={g.key} className="member-group">
           <h3 className="member-group-title">{g.label}</h3>

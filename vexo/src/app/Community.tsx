@@ -440,11 +440,24 @@ function EventCard({ e, server, channels, canManage, onEdit }: { e: ServerEvent;
   );
 }
 
-function EventsModal({ server, channels, events, canManage, onClose }: { server: Server; channels: Channel[]; events: ServerEvent[]; canManage: boolean; onClose: () => void }) {
+type EventTab = 'upcoming' | 'going' | 'past' | 'mine';
+
+function EventsModal({ server, channels, canManage, onClose }: { server: Server; channels: Channel[]; events: ServerEvent[]; canManage: boolean; onClose: () => void }) {
   const t = useT();
+  const me = myUid();
+  const all = useEvents(server.id, true) ?? [];
   const [form, setForm] = useState<ServerEvent | 'new' | null>(null);
+  const [tab, setTab] = useState<EventTab>('upcoming');
   if (form)
     return <EventForm server={server} channels={channels} existing={form === 'new' ? null : form} onClose={() => setForm(null)} />;
+  const now = Date.now();
+  const lists: Record<EventTab, ServerEvent[]> = {
+    upcoming: all.filter((e) => e.endAt > now),
+    going: all.filter((e) => e.endAt > now && e.interested.includes(me)),
+    past: all.filter((e) => e.endAt <= now).reverse(),
+    mine: all.filter((e) => e.createdBy === me),
+  };
+  const shown = lists[tab];
   return (
     <Modal
       open
@@ -459,16 +472,24 @@ function EventsModal({ server, channels, events, canManage, onClose }: { server:
         ) : undefined
       }
     >
-      {events.length ? (
-        <ul className="event-list">
-          {events.map((e) => (
+      <div className="seg-tabs" role="tablist">
+        {(['upcoming', 'going', 'past', 'mine'] as const).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
+            {t(`ev.tab.${k}` as 'ev.tab.upcoming')}
+            {lists[k].length ? <span>{lists[k].length}</span> : null}
+          </button>
+        ))}
+      </div>
+      {shown.length ? (
+        <ul className={`event-list${tab === 'past' ? ' is-past' : ''}`}>
+          {shown.map((e) => (
             <EventCard key={e.id} e={e} server={server} channels={channels} canManage={canManage} onEdit={() => setForm(e)} />
           ))}
         </ul>
       ) : (
         <div className="forum-empty">
           <CalendarDays size={36} aria-hidden />
-          <p>{canManage ? t('ev.noneManage') : t('ev.none')}</p>
+          <p>{tab === 'upcoming' ? (canManage ? t('ev.noneManage') : t('ev.none')) : t(`ev.empty.${tab}` as 'ev.empty.past')}</p>
         </div>
       )}
     </Modal>
