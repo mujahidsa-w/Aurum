@@ -352,6 +352,12 @@ export function Landing() {
   const root = useReveal();
   const stage = useTilt();
 
+  // The app locks the body (it scrolls inside its panes); the website scrolls as a normal page.
+  useEffect(() => {
+    document.body.classList.add('is-scroll');
+    return () => document.body.classList.remove('is-scroll');
+  }, []);
+
   useEffect(() => {
     document.title = ar ? 'VIBE — مجتمعك. مساحتك.' : 'VIBE — Your Community. Your Space.';
     return () => {
