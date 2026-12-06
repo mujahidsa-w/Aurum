@@ -277,6 +277,7 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
   const [comments, setComments] = useState(false);
   const [saved, setSaved] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
+  const [broken, setBroken] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'reels', r.id, 'messages'), (qs) => setCommentCount(qs.size), () => {}), [r.id]);
   const mine = r.author === myUid();
   // Plays only while it fills the screen; counts one view per session.
@@ -340,8 +341,9 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
       {r.kind === 'photo' ? (
         <img className="reel-video reel-photo" src={reelUrl(r.key)} alt="" onDoubleClick={() => !liked && void like()} />
       ) : (
-        <video ref={video} className="reel-video" src={reelUrl(r.key)} loop playsInline muted={muted} preload="metadata" onDoubleClick={() => !liked && void like()} onClick={onMute} />
+        <video ref={video} className="reel-video" src={reelUrl(r.key)} loop playsInline muted={muted} preload="metadata" onDoubleClick={() => !liked && void like()} onClick={onMute} onError={() => setBroken(true)} />
       )}
+      {broken ? <div className="reel-broken">{t('reel.broken')}</div> : null}
       {burst ? <Heart key={burst} className="reel-burst" size={110} fill="currentColor" aria-hidden /> : null}
       <div className="reel-side">
         <div className="reel-creator">

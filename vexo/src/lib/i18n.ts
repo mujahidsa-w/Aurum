@@ -1303,6 +1303,7 @@ const en = {
   'cm.voice': 'Voice room',
   'cm.online': 'Online',
   'cm.owner': 'Owner',
+  'reel.broken': 'This video could not be loaded.',
 };
 
 export type Key = keyof typeof en;
@@ -2590,6 +2591,7 @@ const ar: Record<Key, string> = {
   'cm.voice': 'غرفة صوتية',
   'cm.online': 'متصل',
   'cm.owner': 'المالك',
+  'reel.broken': 'ما قدرنا نحمّل هالفيديو.',
 };
 
 const dicts = { en, ar };
