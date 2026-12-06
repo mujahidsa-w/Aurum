@@ -32,7 +32,7 @@ import { VoiceChannelPeople } from './Call';
 import { WatchLine } from './Watch';
 import { categoryMenuItems, Hold, roomMenuItems, showActions } from './RoomSettings';
 import { EventsRow, WelcomeModal, wasWelcomed } from './Community';
-import { lastChannel, openOverlay, rememberChannel } from './state';
+import { lastChannel, mobile$, openOverlay, rememberChannel } from './state';
 
 // ---------- Home ----------
 function SideLink({ to, active, icon, label, badge, extra }: { to: string; active: boolean; icon: React.ReactNode; label: string; badge?: number; extra?: React.ReactNode }) {
@@ -356,7 +356,10 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
         <p className="space-meta">{(server.memberCount === 1 ? t('rail.member1') : t('rail.members', { n: server.memberCount }))}</p>
       </div>
       <div className="side-body channels">
-        <button type="button" className={channelId === 'home' ? 'side-link home-link-side is-active' : 'side-link home-link-side'} aria-current={channelId === 'home' ? 'page' : undefined} onClick={() => navigate(`/channels/${serverId}/home`)}>
+        <button type="button" className={channelId === 'home' ? 'side-link home-link-side is-active' : 'side-link home-link-side'} aria-current={channelId === 'home' ? 'page' : undefined} onClick={() => {
+            navigate(`/channels/${serverId}/home`);
+            mobile$.set('main');
+          }}>
           <Star size={18} aria-hidden />
           <span>{t('home.title')}</span>
         </button>
@@ -436,6 +439,7 @@ export function ServerSidebar({ serverId, channelId }: { serverId: string; chann
                           onClick={(e) => {
                             e.preventDefault();
                             navigate(`/channels/${serverId}/${c.id}`);
+                            mobile$.set('main');
                             // Voice channels connect on click, like walking into a room.
                             if (voice && server && !writeBlock(server, member, c, me)) joinRoom(voiceRoom(serverId, c.id, `${c.name} / ${server.name}`)).then((err) => err && toast(t('call.unsupported'), 'error'));
                           }}

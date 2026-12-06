@@ -2,7 +2,7 @@
 // and an explore grid of reels ranked like "For you".
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { Compass, Eye, Flame, Hash, Layers, Radio, Search } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
 import { useUser } from '../data/hooks';
 import { toUser } from '../data/models';
@@ -10,6 +10,7 @@ import type { UserProfile } from '../data/types';
 import { db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
+import { Discover } from './Discover';
 import { fmtN, reelScore, ReelThumb, reelUrl, useAllReels, useBlocked, type Reel } from './Reels';
 
 function usePeopleSearch(q: string) {
@@ -58,6 +59,47 @@ function Tile({ r }: { r: Reel }) {
 
 export function ExplorePage() {
   const t = useT();
+  const [seg, setSeg] = useState<'spaces' | 'videos'>(() => {
+    try {
+      return localStorage.getItem('vibe.exploreSeg') === 'videos' ? 'videos' : 'spaces';
+    } catch {
+      return 'spaces';
+    }
+  });
+  const pick = (v: 'spaces' | 'videos') => {
+    setSeg(v);
+    try {
+      localStorage.setItem('vibe.exploreSeg', v);
+    } catch {
+      /* ignore */
+    }
+  };
+  const segs = (
+    <div className="ex-seg" role="tablist">
+      {(['spaces', 'videos'] as const).map((v) => (
+        <button key={v} type="button" role="tab" aria-selected={seg === v} className={seg === v ? 'is-on' : ''} onClick={() => pick(v)}>
+          {t(v === 'spaces' ? 'tab.spaces' : 'tab.videos')}
+        </button>
+      ))}
+    </div>
+  );
+  if (seg === 'spaces')
+    return (
+      <div className="phone-page explore-page">
+        <div className="page-head">
+          <h1>
+            <Compass size={24} aria-hidden /> {t('ex.title')}
+          </h1>
+        </div>
+        {segs}
+        <Discover embedded />
+      </div>
+    );
+  return <ExploreVideos segs={segs} />;
+}
+
+function ExploreVideos({ segs }: { segs: ReactNode }) {
+  const t = useT();
   const [q, setQ] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   const all = useAllReels();
@@ -88,6 +130,7 @@ export function ExplorePage() {
           <Compass size={24} aria-hidden /> {t('ex.title')}
         </h1>
       </div>
+      {segs}
       {tags[0] || ranked[0] ? (
         <div className="ex-hero">
           {ranked[0] ? (

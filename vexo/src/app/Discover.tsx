@@ -1,6 +1,6 @@
-import { ChevronLeft, Plus, Search } from 'lucide-react';
-import { useState } from 'react';
-import { ServerIcon } from '../components/Avatar';
+import { ChevronLeft, Plus, Search, Sparkles, Users } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
+import { hueFor, ServerIcon } from '../components/Avatar';
 import { Button, Spinner, toastError } from '../components/ui';
 import { joinServer } from '../data/api';
 import { useDiscover, useMyServerIds } from '../data/hooks';
@@ -16,9 +16,11 @@ const CATS: { id: string; words: RegExp }[] = [
   { id: 'tech', words: /tech|code|dev|program|ai\b|برمج|تقني|كود/i },
   { id: 'music', words: /music|song|rap|موسيق|غنا|اغاني|أغاني/i },
   { id: 'sports', words: /sport|football|soccer|gym|fitness|رياض|كرة|جيم/i },
+  { id: 'creators', words: /creator|art|design|photo|video|youtube|stream|فن|تصميم|تصوير|صانع|محتوى/i },
+  { id: 'study', words: /study|school|uni|learn|course|exam|language|دراس|جامع|مدرس|تعلم|لغة/i },
 ];
 
-export function Discover() {
+export function Discover({ embedded = false }: { embedded?: boolean } = {}) {
   const t = useT();
   const servers = useDiscover();
   const mine = new Set(useMyServerIds() ?? []);
@@ -41,9 +43,12 @@ export function Discover() {
       setBusy(null);
     }
   };
+  // The biggest few, shown large at the top while nothing is being searched.
+  const featured = !q && cat === 'all' ? list.slice(0, 4) : [];
+  const rest = featured.length ? list.slice(featured.length) : list;
   return (
-    <div className="phone-page comm-page">
-      <div className="comm-head">
+    <div className={embedded ? 'comm-page is-embedded' : 'phone-page comm-page'}>
+      <div className="comm-head" hidden={embedded}>
         <button type="button" className="icon-btn mobile-only" aria-label={t('c.back')} onClick={() => history.back()}>
           <ChevronLeft size={22} className="flip-rtl" />
         </button>
@@ -68,8 +73,39 @@ export function Discover() {
       ) : list.length === 0 ? (
         <p className="vp-empty">{t('disc.empty')}</p>
       ) : (
+        <>
+        {featured.length ? (
+          <section className="sp-featured" aria-label={t('disc.featured')}>
+            <h2>
+              <Sparkles size={16} aria-hidden /> {t('disc.featured')}
+            </h2>
+            <div className="sp-rail">
+              {featured.map((s) => (
+                <article key={s.id} className="sp-card" style={{ '--hue': hueFor(s.id) } as CSSProperties}>
+                  <div className="sp-banner" aria-hidden>
+                    {s.icon ? <img src={s.icon} alt="" loading="lazy" /> : null}
+                    <i />
+                    <i />
+                  </div>
+                  <div className="sp-card-body">
+                    <ServerIcon name={s.name} icon={s.icon} id={s.id} size={58} />
+                    <strong dir="auto">{s.name}</strong>
+                    <span className="sp-count">
+                      <Users size={13} aria-hidden /> {t('sv.memberCount', { n: s.memberCount.toLocaleString() })}
+                    </span>
+                    {s.description ? <p dir="auto">{s.description}</p> : null}
+                    <Button size="sm" variant={mine.has(s.id) ? 'secondary' : 'primary'} loading={busy === s.id} onClick={() => void join(s.id)}>
+                      {mine.has(s.id) ? t('disc.open') : t('disc.join')}
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        {rest.length ? <h2 className="sp-all">{cat === 'all' && !q ? t('disc.more') : t('disc.results', { n: rest.length })}</h2> : null}
         <ul className="comm-list">
-          {list.map((s) => {
+          {rest.map((s) => {
             const joined = mine.has(s.id);
             return (
               <li key={s.id}>
@@ -88,6 +124,7 @@ export function Discover() {
             );
           })}
         </ul>
+        </>
       )}
     </div>
   );

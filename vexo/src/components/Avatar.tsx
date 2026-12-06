@@ -87,32 +87,43 @@ export function ServerIcon({ name, icon, id, size = 48 }: { name: string; icon: 
   );
 }
 
-/** The VIBE mark: a figure with raised arms that is also a V, on the VIBE gradient.
- * `mono` draws the mark alone in the current colour. */
-export function Logo({ size = 28, wordmark = false, mono = false }: { size?: number; wordmark?: boolean; mono?: boolean }) {
+/** The VIBE mark: a winged V under a small crown, in VIBE orange, on a dark tile with a
+ * lit orange edge. `bare` draws the V without its tile; `mono` in the current colour. */
+export function Logo({ size = 28, wordmark = false, bare = false, mono = false }: { size?: number; wordmark?: boolean; bare?: boolean; mono?: boolean }) {
   const id = useId().replace(/:/g, '');
+  const fill = mono ? 'currentColor' : `url(#${id}g)`;
+  const tile = !bare && !mono;
   return (
     <span className="logo">
       <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden={wordmark || undefined} role={wordmark ? undefined : 'img'} aria-label={wordmark ? undefined : 'VIBE'}>
         {mono ? null : (
-          <>
-            <defs>
-              <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#ffa62b" />
-                <stop offset=".5" stopColor="#ff5722" />
-                <stop offset="1" stopColor="#ff1f6a" />
-              </linearGradient>
-              <radialGradient id={`${id}h`} cx=".25" cy="0" r="1">
-                <stop offset="0" stopColor="#fff" stopOpacity=".28" />
-                <stop offset=".6" stopColor="#fff" stopOpacity="0" />
-              </radialGradient>
-            </defs>
-            <rect width="64" height="64" rx="19" fill={`url(#${id}g)`} />
-            <rect width="64" height="64" rx="19" fill={`url(#${id}h)`} />
-          </>
+          <defs>
+            <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#ffb040" />
+              <stop offset=".45" stopColor="#ff8a00" />
+              <stop offset="1" stopColor="#ff3d00" />
+            </linearGradient>
+            <linearGradient id={`${id}d`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ff6a00" />
+              <stop offset="1" stopColor="#c42a00" />
+            </linearGradient>
+            <linearGradient id={`${id}e`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#ffa040" />
+              <stop offset="1" stopColor="#ff3d00" />
+            </linearGradient>
+            <radialGradient id={`${id}t`} cx=".5" cy=".3" r=".8">
+              <stop offset="0" stopColor="#22160f" />
+              <stop offset="1" stopColor="#080808" />
+            </radialGradient>
+          </defs>
         )}
-        <path d="M13 23c5.5 0 7.5 3 10 9.5S27.5 47 32 47s6.5-8 9-14.5S45.5 23 51 23" fill="none" stroke={mono ? 'currentColor' : '#fff'} strokeWidth="7.5" strokeLinecap="round" />
-        <circle cx="32" cy="19" r="5" fill={mono ? 'currentColor' : '#fff'} />
+        {tile ? <rect x="1" y="1" width="62" height="62" rx="17" fill={`url(#${id}t)`} stroke={`url(#${id}e)`} strokeWidth="1.6" /> : null}
+        <g transform={tile ? 'translate(32 32) scale(.84) translate(-32 -31)' : 'translate(0 1)'}>
+          <path d="M6 20.5Q15 19.5 22.5 24L32 45.5 41.5 24Q49 19.5 58 20.5L35.5 55h-7Z" fill={fill} />
+          {mono ? null : <path d="M6 20.5Q15 19.5 22.5 24L32 45.5 28.5 55Z" fill={`url(#${id}d)`} />}
+          <path d="M24.5 19.5 26.5 9.5l4 5L32 7l1.5 7.5 4-5 2 10Z" fill={fill} />
+          <path d="M25 21.5h14" stroke={fill} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
       </svg>
       {wordmark ? <span className="logo-word">VIBE</span> : null}
     </span>

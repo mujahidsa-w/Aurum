@@ -15,7 +15,7 @@ import {
   VideoOff,
   Volume2,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Tip, toast } from '../components/ui';
 import { useDms, useUser, useUsers } from '../data/hooks';
@@ -272,8 +272,11 @@ function LiveStage({ ringing }: { ringing?: string }) {
   const sharer = tiles.find((x) => x.screen && !x.self)?.uid ?? null;
   const focused = tiles.find((x) => x.uid === (focus ?? sharer)) ?? null;
   const rest = focused ? tiles.filter((x) => x !== focused) : tiles;
+  // Nobody on camera or sharing: a voice room of faces, with a wave that moves while someone talks.
+  const audio = !tiles.some((x) => (x.video || x.screen) && liveVideo(x.stream));
+  const talking = tiles.some((x) => x.speaking && !x.muted);
   return (
-    <div className={['stage', focused && 'has-focus'].filter(Boolean).join(' ')} data-count={tiles.length}>
+    <div className={['stage', focused && 'has-focus', audio && 'is-audio'].filter(Boolean).join(' ')} data-count={tiles.length}>
       {ringing ? (
         <p className="stage-status" role="status">
           <span className="ring-dot" aria-hidden />
@@ -295,6 +298,13 @@ function LiveStage({ ringing }: { ringing?: string }) {
           <Tile key={d.uid} d={d} onFocus={() => setFocus(d.uid)} />
         ))}
       </div>
+      {audio ? (
+        <div className={talking ? 'stage-wave is-on' : 'stage-wave'} aria-hidden>
+          {Array.from({ length: 52 }, (_, i) => (
+            <i key={i} style={{ '--k': i } as CSSProperties} />
+          ))}
+        </div>
+      ) : null}
       <Controls />
     </div>
   );
@@ -511,6 +521,7 @@ export function VoiceChannelStage({ serverId, channelId, title, blocked }: { ser
   if (here)
     return (
       <div className="voice-live">
+        <RoomTop title={title} />
         <WatchPanel serverId={serverId} channelId={channelId} />
         <LiveStage />
       </div>
@@ -538,6 +549,32 @@ export function VoiceChannelStage({ serverId, channelId, title, blocked }: { ser
           <Video size={18} /> {t('call.joinVideo')}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Over a voice room you are in: its name, how many are here, and Leave. */
+function RoomTop({ title }: { title: string }) {
+  const t = useT();
+  const n = useCall((s) => 1 + Object.keys(s.peers).length);
+  return (
+    <div className="voice-top">
+      <span className="voice-top-text">
+        <b>{title.split(' / ')[0]}</b>
+        <small>
+          <span className="voice-top-dot" aria-hidden /> {t('call.inRoom', { n })}
+        </small>
+      </span>
+      <button
+        type="button"
+        className="voice-leave"
+        onClick={() => {
+          haptic('press');
+          leaveRoom();
+        }}
+      >
+        {t('call.leave')}
+      </button>
     </div>
   );
 }

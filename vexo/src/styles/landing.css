@@ -1,11 +1,11 @@
 /* VIBE website front page. Dark, warm light, glass, the product shown live. */
 .vl {
-  --vl-bg: #07070a;
+  --vl-bg: #080808;
   --vl-text: #f6f3ef;
   --vl-mute: #a7a19b;
   --vl-line: rgba(255, 255, 255, 0.09);
   --vl-glass: linear-gradient(150deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.02) 60%, rgba(255, 255, 255, 0.05));
-  --vl-grad: linear-gradient(120deg, #ffa62b, #ff5722 50%, #ff1f6a);
+  --vl-grad: linear-gradient(120deg, #ff8a00, #ff6a00 50%, #ff3d00);
   --vl-ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   min-height: 100dvh;
@@ -22,7 +22,7 @@
 .vl-glow { position: absolute; inset: 0 0 auto; height: 1400px; pointer-events: none; overflow: hidden; }
 .vl-glow i { position: absolute; border-radius: 50%; opacity: 0.6; }
 .vl-glow i:nth-child(1) { width: 900px; height: 900px; left: 50%; top: -420px; margin-left: -450px; background: radial-gradient(circle, rgba(255, 98, 30, 0.42), transparent 62%); animation: vl-drift 18s ease-in-out infinite alternate; }
-.vl-glow i:nth-child(2) { width: 700px; height: 700px; left: -260px; top: 380px; background: radial-gradient(circle, rgba(255, 31, 106, 0.22), transparent 62%); animation: vl-drift 24s ease-in-out infinite alternate-reverse; }
+.vl-glow i:nth-child(2) { width: 700px; height: 700px; left: -260px; top: 380px; background: radial-gradient(circle, rgba(255, 61, 0, 0.18), transparent 62%); animation: vl-drift 24s ease-in-out infinite alternate-reverse; }
 .vl-glow i:nth-child(3) { width: 760px; height: 760px; right: -300px; top: 520px; background: radial-gradient(circle, rgba(255, 166, 43, 0.2), transparent 62%); animation: vl-drift 28s ease-in-out infinite alternate; }
 @keyframes vl-drift { to { transform: translate(60px, 40px) scale(1.08); } }
 
@@ -245,7 +245,7 @@
 .v-msg b { font-size: 12px; color: #4aa8ff; }
 .v-msg p { margin-top: 2px; padding: 8px 12px; border-radius: 16px 16px 16px 4px; background: rgba(255, 255, 255, 0.08); }
 .v-msg.is-me { justify-content: flex-end; }
-.v-msg.is-me p { border-radius: 16px 16px 4px 16px; background: linear-gradient(120deg, #f04a12, #e0164f); color: #fff; font-weight: 600; }
+.v-msg.is-me p { border-radius: 16px 16px 4px 16px; background: linear-gradient(120deg, #e65400, #d42f00); color: #fff; font-weight: 600; }
 .v-mention { font-weight: 800; }
 .v-reacts { display: flex; gap: 5px; margin-top: 5px; justify-content: flex-end; }
 .v-reacts i { font-style: normal; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--vl-line); }

@@ -26,8 +26,11 @@ const go = (to: string, plain = false) => {
 };
 window.addEventListener('popstate', () => go(window.location.pathname + window.location.search));
 
+/** Whether the last page change was a redirect (replace) rather than a step forward. */
+export let lastWasReplace = false;
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (to === window.location.pathname + window.location.search) return;
+  lastWasReplace = !!opts.replace;
   if (opts.replace) window.history.replaceState(null, '', to);
   else window.history.pushState(null, '', to);
   go(to, !!opts.replace);

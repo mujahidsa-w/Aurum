@@ -15,9 +15,9 @@ const COPY = {
     signup: 'Join VIBE',
     open: 'Open VIBE',
     chip: 'Spaces · Calls · Messages · Reels · Live',
-    h1a: 'Your people.',
+    h1a: 'Your community.',
     h1b: 'Your space.',
-    h1c: 'Your vibe.',
+    h1c: 'Your VIBE.',
     sub: 'Spaces for your community, group calls with video and screen sharing, messages, short videos and lives. One app, in Arabic and English, free.',
     start: 'Create your free account',
     browser: 'Works in any browser · iPhone · Android',
@@ -58,7 +58,7 @@ const COPY = {
     signup: 'انضم لـ VIBE',
     open: 'افتح VIBE',
     chip: 'مساحات · مكالمات · رسائل · ريلز · بث مباشر',
-    h1a: 'ناسك.',
+    h1a: 'مجتمعك.',
     h1b: 'مساحتك.',
     h1c: 'ڤايبك.',
     sub: 'مساحات لمجتمعك، مكالمات جماعية بالفيديو ومشاركة الشاشة، رسائل، فيديوهات قصيرة وبث مباشر. تطبيق واحد، بالعربي والإنجليزي، ومجاناً.',
@@ -322,7 +322,7 @@ export function Landing() {
   const stage = useTilt();
 
   useEffect(() => {
-    document.title = ar ? 'VIBE — ناسك. مساحتك. ڤايبك.' : 'VIBE — Your people. Your space. Your vibe.';
+    document.title = ar ? 'VIBE — مجتمعك. مساحتك.' : 'VIBE — Your Community. Your Space.';
     return () => {
       document.title = 'VIBE';
     };

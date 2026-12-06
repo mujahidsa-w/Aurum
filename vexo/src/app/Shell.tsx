@@ -1,4 +1,4 @@
-import { BellRing, Compass, Home, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
+import { Bell, BellRing, Clapperboard, Compass, Home, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { cheerRanks } from '../components/Ranks';
@@ -10,7 +10,7 @@ import { LivesPage } from './Live';
 import { NewReelHost, openNewReel, ReelsPage } from './Reels';
 import { ExplorePage } from './Explore';
 import { ProfilePage } from './ProfilePage';
-import { ActivityPage } from './Activity';
+import { ActivityPage, useActivityUnread } from './Activity';
 import { SettingsPage } from './SettingsPage';
 import { ModerationPage, ReportHost } from '../components/Report';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
@@ -21,7 +21,7 @@ import { useMe, usePresence, useSession } from '../data/session';
 import type { DmChannel, Status } from '../data/types';
 import { useT } from '../lib/i18n';
 import { enablePush, syncPush, usePush } from '../lib/push';
-import { navigate, type Route } from '../lib/router';
+import { lastWasReplace, navigate, type Route } from '../lib/router';
 import { ChannelView, DmView } from './Chat';
 import { Discover } from './Discover';
 import { FriendsPage } from './Friends';
@@ -71,12 +71,18 @@ export function Shell({ route }: { route: Route }) {
   const phone = useMedia('(max-width: 768px)');
   const inConversation = (route.name === 'home' && !!route.dmId && !PAGES.includes(route.dmId)) || (route.name === 'server' && mobile === 'main' && route.channelId !== 'home');
   const tabbar = phone && !inConversation;
+  // Home on a phone: your spaces down the side and the space you are in, as a full page.
+  const hub = tabbar && mobile === 'nav' && route.name === 'server';
 
-  // On phones, navigating to a conversation shows it.
+  // On phones, navigating to a conversation shows it. Switching spaces (a space with no room
+  // picked yet) and redirects keep whatever is on screen.
   const key = JSON.stringify(route);
   useEffect(() => {
-    if (lastRoute.current && lastRoute.current !== key) mobile$.set('main');
+    if (route.name === 'server') rememberSpace(route.serverId);
+    const keep = lastWasReplace || (route.name === 'server' && !route.channelId);
+    if (lastRoute.current && lastRoute.current !== key && !keep) mobile$.set('main');
     lastRoute.current = key;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   useEffect(() => {
@@ -141,13 +147,14 @@ export function Shell({ route }: { route: Route }) {
   }
 
   return (
-    <div className={['shell', tabbar && 'has-tabbar'].filter(Boolean).join(' ')} data-pane={mobile} ref={shellRef}>
+    <div className={['shell', tabbar && 'has-tabbar', hub && 'is-hub'].filter(Boolean).join(' ')} data-pane={mobile} ref={shellRef}>
       <div className="vibe-aurora" aria-hidden>
         <i />
         <i />
         <i />
       </div>
       <ServerRail route={route} />
+      {hub ? <HubBar /> : null}
       <aside className="sidebar">
         <div className="sidebar-scroll">{sidebar}</div>
         <VoiceBar />
@@ -176,33 +183,91 @@ export function Shell({ route }: { route: Route }) {
 /** Pages under /channels/@me that are not conversations. */
 const PAGES = ['settings', 'moderation', 'activity', 'profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
 
+/** The space you were last in, so Home opens there. */
+const SPACE_KEY = 'vibe.lastSpace';
+function rememberSpace(sid: string) {
+  try {
+    localStorage.setItem(SPACE_KEY, sid);
+  } catch {
+    /* private mode */
+  }
+}
+function lastSpace(): string | null {
+  try {
+    return localStorage.getItem(SPACE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Phones, at the top of Home: reels, search, and your messages with how many are unread. */
+function HubBar() {
+  const t = useT();
+  const me = useMe();
+  const dms = useDms();
+  const reads = useReadStates();
+  const unread = (dms ?? []).filter((d) => isDmUnread(d, reads, me?.id ?? '')).length;
+  return (
+    <div className="hub-bar">
+      <Logo size={30} wordmark />
+      <span className="hub-bar-tools">
+        <button type="button" className="hub-btn" aria-label={t('tab.reels')} onClick={() => navigate('/channels/@me/reels')}>
+          <Clapperboard size={20} />
+        </button>
+        <button type="button" className="hub-btn" aria-label={t('rail.search')} onClick={() => overlay$.set({ kind: 'switcher' })}>
+          <Search size={20} />
+        </button>
+        <button type="button" className="hub-btn" aria-label={t('tab.messages')} onClick={() => navigate('/channels/@me/messages')}>
+          <MessageCircle size={20} />
+          {unread ? <b className="tab-badge">{unread > 99 ? '99+' : unread}</b> : null}
+        </button>
+      </span>
+    </div>
+  );
+}
+
 function TabBar({ route, pane }: { route: Route; pane: string }) {
   const t = useT();
   const me = useMe();
-  const dmsAll = useDms();
-  const readsAll = useReadStates();
-  const unreadDms = (dmsAll ?? []).filter((d) => isDmUnread(d, readsAll, me?.id ?? '')).length;
+  const ids = useMyServerIds();
+  const activity = useActivityUnread();
   const page = route.name === 'home' ? route.dmId ?? '' : '';
-  // VIBE: Home is the video feed; Discover; the glowing ＋; Messages; Profile.
-  const active = pane === 'nav' ? '' : page === 'reels' ? 'home' : page === 'explore' || page === 'lives' || page === 'spaces' || route.name === 'discover' ? 'explore' : page === 'messages' || page === 'friends' || (route.name === 'home' && !page) ? 'messages' : page === 'you' || page === 'profile' ? 'me' : '';
+  // VIBE: Home (your spaces), Explore, the glowing ＋, Notifications, Profile.
+  const active =
+    route.name === 'server' && (pane === 'nav' || route.channelId === 'home')
+      ? 'home'
+      : page === 'explore' || page === 'lives' || page === 'spaces' || page === 'reels' || route.name === 'discover'
+        ? 'explore'
+        : page === 'activity'
+          ? 'alerts'
+          : page === 'you' || page === 'profile'
+            ? 'me'
+            : '';
   const go = (to: string) => () => {
     mobile$.set('main');
     navigate(to);
   };
+  const home = () => {
+    const mine = ids ?? [];
+    const sid = route.name === 'server' ? route.serverId : mine.find((x) => x === lastSpace()) ?? mine[0];
+    if (!sid) return go('/channels/@me/spaces')();
+    mobile$.set('nav');
+    if (route.name !== 'server' || route.serverId !== sid) navigate(`/channels/${sid}`);
+  };
   const tabs = [
-    { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: go('/channels/@me/reels') },
-    { id: 'explore', label: t('ex.title'), icon: <Compass size={22} />, go: go('/channels/@me/explore') },
+    { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: home },
+    { id: 'explore', label: t('tab.explore'), icon: <Compass size={22} />, go: go('/channels/@me/explore') },
     { id: 'create', label: t('reel.new'), icon: <Plus size={26} strokeWidth={2.6} />, go: openNewReel },
     {
-      id: 'messages',
-      label: t('tab.messages'),
+      id: 'alerts',
+      label: t('tab.alerts'),
       icon: (
         <span className="tab-icon">
-          <MessageCircle size={22} />
-          {unreadDms ? <b className="tab-badge">{unreadDms > 99 ? '99+' : unreadDms}</b> : null}
+          <Bell size={22} />
+          {activity ? <b className="tab-badge">{activity > 99 ? '99+' : activity}</b> : null}
         </span>
       ),
-      go: go('/channels/@me/messages'),
+      go: go('/channels/@me/activity'),
     },
     { id: 'me', label: t('tab.profile'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/profile') },
   ];

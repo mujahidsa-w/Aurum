@@ -1,15 +1,15 @@
 // VIBE profile: cover, picture, name with the blue tick, bio, place and link; following,
 // followers and likes; Follow and Message; and Videos · Liked · Saved.
 import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
-import { BadgeCheck, Ban, ChevronLeft, Eye, Flag, Link2, Lock, MoreHorizontal, MapPin, MessageCircle, Settings } from 'lucide-react';
+import { BadgeCheck, Ban, ChevronLeft, ChevronRight, Eye, Flag, Link2, Lock, MoreHorizontal, MapPin, MessageCircle, Settings } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { Avatar, hueFor } from '../components/Avatar';
+import { Avatar, hueFor, ServerIcon } from '../components/Avatar';
 import { BannerArt, legendOf } from '../components/Cosmetics';
 import { LegendScene } from '../components/Legend';
 import { Button, closeSheet, openSheet, SheetGroup, SheetItem, toastError } from '../components/ui';
 import { blockPerson, openReport, VerifyButton } from '../components/Report';
 import { openDm } from '../data/api';
-import { useUser } from '../data/hooks';
+import { useMyServerIds, useServer, useUser } from '../data/hooks';
 import { myUid } from '../data/session';
 import { db } from '../firebase';
 import { useT } from '../lib/i18n';
@@ -84,7 +84,7 @@ export function ProfilePage() {
   const followingN = useCount('from', uid);
   const followersN = useCount('to', uid);
   const reels = useAuthorReels(uid);
-  const [tab, setTab] = useState<'videos' | 'liked' | 'saved'>('videos');
+  const [tab, setTab] = useState<'spaces' | 'videos' | 'liked' | 'saved'>('videos');
   const liked = usePointed('likes', uid, tab === 'liked');
   const saved = usePointed('saves', uid, tab === 'saved' && mine);
   const totalLikes = reels.reduce((s, r) => s + r.likes, 0);
@@ -212,14 +212,59 @@ export function ProfilePage() {
           ) : null}
         </div>
         <div className="vp-tabs" role="tablist">
-          {(['videos', 'liked', ...(mine ? ['saved'] : [])] as const).map((k) => (
+          {(['videos', 'spaces', 'liked', ...(mine ? ['saved'] : [])] as const).map((k) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k as typeof tab)}>
               {t(`vp.${k}` as 'vp.videos')}
             </button>
           ))}
         </div>
-        {tab === 'videos' ? <Grid list={reels} empty={mine ? t('vp.noneMine') : t('vp.none')} /> : tab === 'liked' ? <Grid list={liked} empty={t('vp.noLikes')} /> : <Grid list={saved} empty={t('vp.noSaved')} />}
+        {tab === 'spaces' ? <SpacesList uid={uid} mine={mine} /> : tab === 'videos' ? <Grid list={reels} empty={mine ? t('vp.noneMine') : t('vp.none')} /> : tab === 'liked' ? <Grid list={liked} empty={t('vp.noLikes')} /> : <Grid list={saved} empty={t('vp.noSaved')} />}
       </div>
     </div>
+  );
+}
+
+/** Your spaces; on someone else's profile, the spaces you are both in. */
+function SpacesList({ uid, mine }: { uid: string; mine: boolean }) {
+  const t = useT();
+  const ids = useMyServerIds();
+  const [shared, setShared] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (mine || !ids) return;
+    let live = true;
+    void Promise.all(ids.map((sid) => getDoc(doc(db, 'servers', sid, 'members', uid)).then((d) => (d.exists() ? sid : null)).catch(() => null))).then(
+      (r) => live && setShared(r.filter((x): x is string => !!x)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [ids, uid, mine]);
+  const list = mine ? ids : shared;
+  if (!list) return <div className="vp-spaces is-loading" />;
+  if (!list.length) return <p className="vp-empty">{mine ? t('vp.noSpacesMine') : t('vp.noSpacesShared')}</p>;
+  return (
+    <ul className="vp-spaces">
+      {!mine ? <li className="vp-spaces-note">{t('vp.spacesShared')}</li> : null}
+      {list.map((sid) => (
+        <SpaceRow key={sid} sid={sid} />
+      ))}
+    </ul>
+  );
+}
+function SpaceRow({ sid }: { sid: string }) {
+  const t = useT();
+  const s = useServer(sid);
+  if (!s) return null;
+  return (
+    <li>
+      <button type="button" className="vp-space" onClick={() => navigate(`/channels/${sid}`)}>
+        <ServerIcon name={s.name} icon={s.icon} id={s.id} size={46} />
+        <span className="vp-space-text">
+          <strong>{s.name}</strong>
+          <small>{s.memberCount === 1 ? t('rail.member1') : t('rail.members', { n: fmtN(s.memberCount) })}</small>
+        </span>
+        <ChevronRight size={18} className="flip-rtl" aria-hidden />
+      </button>
+    </li>
   );
 }
