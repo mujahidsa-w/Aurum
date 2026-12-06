@@ -7,8 +7,10 @@ keep_vars = true
 
 # Secrets (Cloudflare dashboard → Workers → vexo-push → Settings → Variables and Secrets):
 #   FIREBASE_SERVICE_ACCOUNT  the Firebase service account key (JSON)
+#   S3_KEY_ID, S3_SECRET      a Backblaze B2 application key for the reels bucket
 #   GUMROAD_PING_KEY          the key in Gumroad's Ping address: …/gumroad?key=<this>
-# Variable:
+# Variables:
+#   S3_ENDPOINT, S3_BUCKET  where reels are kept when R2 is off (e.g. s3.us-east-005.backblazeb2.com, vibe-reels)
 #   COIN_PACKS  the coin packs on sale (Gumroad products), e.g.
 #     [{"coins":100,"price":"$0.99","cents":99,"url":"https://NAME.gumroad.com/l/ID"}]
 

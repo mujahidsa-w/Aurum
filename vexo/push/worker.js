@@ -872,8 +872,100 @@ const KEY_RE = /^reels\/([A-Za-z0-9]{6,40})\/[a-z0-9]{10,40}\.(mp4|mov|webm|jpg|
  * POST /reels/upload/done {key, uploadId, parts} → {key}
  * The key returned goes in the reel's Firestore record.
  */
+// ---------- S3-compatible storage (Backblaze B2 and the like), when R2 is not on ----------
+// Worker variables: S3_ENDPOINT (e.g. s3.us-east-005.backblazeb2.com), S3_BUCKET;
+// secrets: S3_KEY_ID, S3_SECRET. It offers the few R2 calls the reels code uses.
+const u8 = new TextEncoder();
+const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256Hex = async (data) => toHex(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? u8.encode(data) : data));
+const hmacRaw = async (key, text) => crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', typeof key === 'string' ? u8.encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), u8.encode(text));
+const s3enc = (str) => encodeURIComponent(str).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+
+/** AWS Signature Version 4 for one request. Returns the headers to send. */
+export async function signS3({ method, host, path, query = {}, headers = {}, body = '', keyId, secret, region, date = new Date(), payloadHash }) {
+  const amzDate = date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const day = amzDate.slice(0, 8);
+  const hash = payloadHash || (await sha256Hex(body));
+  const all = { ...Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), String(v).trim()])), host, 'x-amz-content-sha256': hash, 'x-amz-date': amzDate };
+  const names = Object.keys(all).sort();
+  const canonQuery = Object.keys(query)
+    .sort()
+    .map((k) => `${s3enc(k)}=${s3enc(String(query[k]))}`)
+    .join('&');
+  const canonPath = path.split('/').map(s3enc).join('/');
+  const canon = [method, canonPath, canonQuery, names.map((n) => `${n}:${all[n]}\n`).join(''), names.join(';'), hash].join('\n');
+  const scope = `${day}/${region}/s3/aws4_request`;
+  const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, await sha256Hex(canon)].join('\n');
+  let k = await hmacRaw('AWS4' + secret, day);
+  k = await hmacRaw(k, region);
+  k = await hmacRaw(k, 's3');
+  k = await hmacRaw(k, 'aws4_request');
+  const sig = toHex(await hmacRaw(k, toSign));
+  const out = { ...all, authorization: `AWS4-HMAC-SHA256 Credential=${keyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${sig}` };
+  delete out.host;
+  return out;
+}
+
+export function s3Bucket(env) {
+  const host = String(env.S3_ENDPOINT).replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const region = env.S3_REGION || (/^s3\.([a-z0-9-]+)\./.exec(host)?.[1] ?? 'us-east-1');
+  const base = env.S3_BASE || `https://${host}`;
+  const call = async (method, key, { query = {}, headers = {}, body } = {}) => {
+    const path = `/${env.S3_BUCKET}/${key}`;
+    const data = body === undefined ? '' : body;
+    const signed = await signS3({ method, host, path, query, headers, body: data, keyId: env.S3_KEY_ID, secret: env.S3_SECRET, region });
+    const qs = Object.keys(query).length ? '?' + Object.keys(query).sort().map((k) => `${s3enc(k)}=${s3enc(String(query[k]))}`).join('&') : '';
+    return fetch(`${base}${path.split('/').map(s3enc).join('/')}${qs}`, { method, headers: signed, body: method === 'GET' || method === 'HEAD' ? undefined : data });
+  };
+  const fail = async (r) => {
+    throw new Error(`storage ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  };
+  const tag = (xml, name) => new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1] ?? '';
+  return {
+    async createMultipartUpload(key, opts) {
+      const r = await call('POST', key, { query: { uploads: '' }, headers: { 'content-type': opts?.httpMetadata?.contentType || 'application/octet-stream' } });
+      if (!r.ok) await fail(r);
+      return { uploadId: tag(await r.text(), 'UploadId') };
+    },
+    resumeMultipartUpload(key, uploadId) {
+      return {
+        async uploadPart(n, body) {
+          const r = await call('PUT', key, { query: { partNumber: String(n), uploadId }, body });
+          if (!r.ok) await fail(r);
+          return { partNumber: n, etag: (r.headers.get('etag') || '').replace(/"/g, '') };
+        },
+        async complete(parts) {
+          const xml = `<CompleteMultipartUpload>${parts.map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>"${p.etag}"</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+          const r = await call('POST', key, { query: { uploadId }, body: xml, headers: { 'content-type': 'application/xml' } });
+          const text = await r.text();
+          if (!r.ok || /<Error>/.test(text)) throw new Error(`storage ${r.status}: ${text.slice(0, 200)}`);
+        },
+      };
+    },
+    async get(key, opts) {
+      const headers = {};
+      if (opts?.range) headers.range = `bytes=${opts.range.offset}-${opts.range.length ? opts.range.offset + opts.range.length - 1 : ''}`;
+      const r = await call('GET', key, { headers });
+      if (r.status === 404) return null;
+      if (!r.ok) await fail(r);
+      const cr = /\/(\d+)$/.exec(r.headers.get('content-range') || '');
+      const len = Number(r.headers.get('content-length') || 0);
+      return { body: r.body, size: cr ? Number(cr[1]) : len, range: cr ? { length: len } : undefined, httpMetadata: { contentType: r.headers.get('content-type') || 'video/mp4' } };
+    },
+  };
+}
+const s3Cache = new WeakMap();
+/** Where reels are kept: the R2 binding when there is one, else an S3-compatible bucket. */
+function reels(env) {
+  if (env.REELS) return env.REELS;
+  if (!(env.S3_ENDPOINT && env.S3_BUCKET && env.S3_KEY_ID && env.S3_SECRET)) return null;
+  if (!s3Cache.has(env)) s3Cache.set(env, s3Bucket(env));
+  return s3Cache.get(env);
+  return null;
+}
+
 export async function reelUpload(req, env, pathname) {
-  if (!env.REELS) throw new HttpError(503, 'reels-not-configured');
+  if (!reels(env)) throw new HttpError(503, 'reels-not-configured');
   const auth = req.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'sign-in-required');
   const uid = await verifyIdToken(auth.slice(7), env);
@@ -889,7 +981,7 @@ export async function reelUpload(req, env, pathname) {
     if (!ext) throw new HttpError(415, 'video-only');
     if (!(size > 0) || size > REEL_MAX_BYTES) throw new HttpError(413, 'too-big');
     const key = `reels/${uid}/${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}.${ext}`;
-    const up = await env.REELS.createMultipartUpload(key, { httpMetadata: { contentType: String(type).toLowerCase(), cacheControl: 'public, max-age=31536000, immutable' } });
+    const up = await reels(env).createMultipartUpload(key, { httpMetadata: { contentType: String(type).toLowerCase(), cacheControl: 'public, max-age=31536000, immutable' } });
     return { key, uploadId: up.uploadId, partSize: REEL_PART_BYTES };
   }
   if (pathname === '/reels/upload/part') {
@@ -899,28 +991,28 @@ export async function reelUpload(req, env, pathname) {
     if (!Number.isInteger(n) || n < 1 || n > Math.ceil(REEL_MAX_BYTES / REEL_PART_BYTES)) throw new HttpError(400, 'bad-part');
     const body = await req.arrayBuffer();
     if (!body.byteLength || body.byteLength > REEL_PART_BYTES) throw new HttpError(413, 'too-big');
-    const part = await env.REELS.resumeMultipartUpload(key, String(q.get('uploadId') || '')).uploadPart(n, body);
+    const part = await reels(env).resumeMultipartUpload(key, String(q.get('uploadId') || '')).uploadPart(n, body);
     return { partNumber: part.partNumber, etag: part.etag };
   }
   if (pathname === '/reels/upload/done') {
     const { key, uploadId, parts } = await req.json().catch(() => ({}));
     const k = mine(key);
     if (!Array.isArray(parts) || !parts.length) throw new HttpError(400, 'no-parts');
-    await env.REELS.resumeMultipartUpload(k, String(uploadId || '')).complete(parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) })));
+    await reels(env).resumeMultipartUpload(k, String(uploadId || '')).complete(parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) })));
     return { key: k };
   }
   throw new HttpError(404, 'not-found');
 }
 
 export async function reelGet(req, env, key) {
-  if (!env.REELS || !KEY_RE.test(key)) return json({ error: 'not-found' }, 404);
+  if (!reels(env) || !KEY_RE.test(key)) return json({ error: 'not-found' }, 404);
   const range = req.headers.get('Range');
   let r;
   const m = range && /^bytes=(\d+)-(\d*)$/.exec(range);
   if (m) {
     const offset = Number(m[1]);
-    r = await env.REELS.get(key, { range: m[2] ? { offset, length: Number(m[2]) - offset + 1 } : { offset } });
-  } else r = await env.REELS.get(key);
+    r = await reels(env).get(key, { range: m[2] ? { offset, length: Number(m[2]) - offset + 1 } : { offset } });
+  } else r = await reels(env).get(key);
   if (!r) return json({ error: 'not-found' }, 404);
   const headers = { ...CORS, 'Content-Type': r.httpMetadata?.contentType || 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable' };
   if (m) {

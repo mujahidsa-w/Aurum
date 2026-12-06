@@ -324,5 +324,66 @@ ok('a muted space sends no push');
   ok('coin purchase (Gumroad): the ping with the key credits the right coins once; tests and wrong keys do nothing');
 }
 
+// ---------- reels on S3-compatible storage (Backblaze B2) ----------
+{
+  // The AWS documentation's own example (GET object with a range) must sign the same.
+  const h = await worker.signS3({ method: 'GET', host: 'examplebucket.s3.amazonaws.com', path: '/test.txt', headers: { range: 'bytes=0-9' }, keyId: 'AKIAIOSFODNN7EXAMPLE', secret: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', region: 'us-east-1', date: new Date('2013-05-24T00:00:00Z') });
+  assert.ok(h.authorization.endsWith('Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41'), h.authorization);
+  // A small stand-in for the bucket: multipart upload and ranged reads.
+  
+  const objects = new Map();
+  const uploads = new Map();
+  const srv = http.createServer(async (rq, rs) => {
+    const chunks = [];
+    for await (const c of rq) chunks.push(c);
+    const body = Buffer.concat(chunks);
+    if (!/^AWS4-HMAC-SHA256 Credential=kid\//.test(rq.headers.authorization || '')) return rs.writeHead(403).end('<Error/>');
+    const u = new URL(rq.url, 'http://x');
+    const key = decodeURIComponent(u.pathname.replace(/^\/vibe-reels\//, ''));
+    if (rq.method === 'POST' && u.searchParams.has('uploads')) {
+      uploads.set('U1', { type: rq.headers['content-type'], parts: {} });
+      return rs.end('<InitiateMultipartUploadResult><UploadId>U1</UploadId></InitiateMultipartUploadResult>');
+    }
+    if (rq.method === 'PUT') {
+      uploads.get(u.searchParams.get('uploadId')).parts[u.searchParams.get('partNumber')] = body;
+      return rs.writeHead(200, { ETag: `"e${u.searchParams.get('partNumber')}"` }).end();
+    }
+    if (rq.method === 'POST') {
+      const up = uploads.get(u.searchParams.get('uploadId'));
+      const nums = [...body.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber>/g)].map((m) => m[1]);
+      objects.set(key, { data: Buffer.concat(nums.map((n) => up.parts[n])), type: up.type });
+      return rs.end('<CompleteMultipartUploadResult/>');
+    }
+    const o = objects.get(key);
+    if (!o) return rs.writeHead(404).end();
+    const m = /bytes=(\d+)-(\d*)/.exec(rq.headers.range || '');
+    if (m) {
+      const a = Number(m[1]);
+      const b = m[2] ? Number(m[2]) : o.data.length - 1;
+      return rs.writeHead(206, { 'Content-Type': o.type, 'Content-Range': `bytes ${a}-${b}/${o.data.length}`, 'Content-Length': b - a + 1 }).end(o.data.subarray(a, b + 1));
+    }
+    rs.writeHead(200, { 'Content-Type': o.type, 'Content-Length': o.data.length }).end(o.data);
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  globalThis.fetch = realFetch;
+  const b2 = { S3_ENDPOINT: 's3.us-east-005.backblazeb2.com', S3_BASE: `http://127.0.0.1:${srv.address().port}`, S3_BUCKET: 'vibe-reels', S3_KEY_ID: 'kid', S3_SECRET: 'sec' };
+  const bucket = worker.s3Bucket(b2);
+  const key = 'reels/abcdefgh/0123456789abcdef.mp4';
+  const { uploadId } = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: 'video/mp4' } });
+  const up = bucket.resumeMultipartUpload(key, uploadId);
+  const p1 = await up.uploadPart(1, new TextEncoder().encode('hello '));
+  const p2 = await up.uploadPart(2, new TextEncoder().encode('world!'));
+  await up.complete([p1, p2]);
+  const res = await worker.default.fetch(new Request(`https://push.test/reels/v/${key}`, { headers: { Range: 'bytes=6-10' } }), { ...env, ...b2 });
+  assert.equal(res.status, 206);
+  assert.equal(await res.text(), 'world');
+  assert.equal(res.headers.get('content-range'), 'bytes 6-10/12');
+  const all = await worker.default.fetch(new Request(`https://push.test/reels/v/${key}`), { ...env, ...b2 });
+  assert.equal(await all.text(), 'hello world!');
+  assert.equal(all.headers.get('content-type'), 'video/mp4');
+  srv.close();
+  ok('reels on Backblaze B2 (S3): signed like AWS, uploaded in parts, played with ranges');
+}
+
 fcm.close();
 console.log(`\n${pass} checks passed`);
