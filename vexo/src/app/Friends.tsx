@@ -29,7 +29,7 @@ export function FriendsPage() {
   const rels = useRelationships();
   const users = useUsers((rels ?? []).map((r) => r.id));
   const now = now$.use();
-  const [tab, setTab] = useState<Tab>('online');
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('tab') === 'blocked' ? 'blocked' : 'online'));
   const [q, setQ] = useState('');
   const list = useMemo(() => {
     const withUser = (rels ?? []).map((r) => ({ r, u: users[`users/${r.id}`] }));

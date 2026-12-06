@@ -106,7 +106,7 @@ export function ProfilePage() {
             <span />
           )}
           {mine ? (
-            <button type="button" className="vp-round" aria-label={t('nav.settings')} onClick={() => navigate('/channels/@me/you')}>
+            <button type="button" className="vp-round" aria-label={t('nav.settings')} onClick={() => navigate('/channels/@me/settings')}>
               <Settings size={20} />
             </button>
           ) : null}
