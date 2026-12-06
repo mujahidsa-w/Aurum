@@ -9,7 +9,9 @@ const q = await fetch(`${base}:runQuery`, {
   headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
   body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'reels' }], orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }], limit: 5 } }),
 });
-const rows = (await q.json()).filter((r) => r.document);
+const raw = await q.json();
+const rows = Array.isArray(raw) ? raw.filter((r) => r.document) : [];
+console.log('query', q.status, rows.length, 'reels', rows.length ? '' : JSON.stringify(raw).slice(0, 500));
 const PUSH = 'https://vexo-push.vexoapp.workers.dev';
 for (const r of rows) {
   const f = r.document.fields;
