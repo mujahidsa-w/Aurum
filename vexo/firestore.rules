@@ -916,12 +916,14 @@ service cloud.firestore {
         && request.resource.data.get('earned', 0) == 0;
       allow update: if signedIn() && me() == uid
         && request.resource.data.keys().hasOnly(walletKeys())
-        && (wCheckin(resource.data, request.resource.data)
-          || wMsg(resource.data, request.resource.data)
-          || wReact(resource.data, request.resource.data)
-          || wQuest(resource.data, request.resource.data)
-          || wOnce(resource.data, request.resource.data)
-          || wBuy(resource.data, request.resource.data)
+        // Pick the one check for this kind of change first: running them all can pass
+        // Firestore's limit of 1000 expressions per request (a gift claim is a batch).
+        && ((request.resource.data.act == 'checkin' && wCheckin(resource.data, request.resource.data))
+          || (request.resource.data.act == 'msg' && wMsg(resource.data, request.resource.data))
+          || (request.resource.data.act == 'react' && wReact(resource.data, request.resource.data))
+          || (request.resource.data.act == 'quest' && wQuest(resource.data, request.resource.data))
+          || (request.resource.data.act == 'once' && wOnce(resource.data, request.resource.data))
+          || (request.resource.data.act == 'buy' && wBuy(resource.data, request.resource.data))
           || (request.resource.data.act == 'gift' && wGift(resource.data, request.resource.data))
           || (request.resource.data.act == 'claim' && wClaim(resource.data, request.resource.data))
           || (request.resource.data.act == 'withdraw' && wWithdraw(resource.data, request.resource.data))

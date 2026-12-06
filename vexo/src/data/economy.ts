@@ -129,7 +129,10 @@ export function watchWallet(uid: string | null) {
     (s) => {
       if (!s.exists()) {
         if (!s.metadata.fromCache) {
-          setDoc(ref, { coins: 0, daily: 0, streak: 0, day: 0, msgs: 0, lastMsgAt: Timestamp.fromMillis(0), reacted: [], claimed: {}, done: [], owned: [], act: 'new' }).catch(() => wallet$.set(null));
+          setDoc(ref, { coins: 0, daily: 0, streak: 0, day: 0, msgs: 0, lastMsgAt: Timestamp.fromMillis(0), reacted: [], claimed: {}, done: [], owned: [], act: 'new' }).catch(() => {
+            // Another tab (or a second start) made it first: its snapshot is on the way.
+            if (wallet$.get() === undefined) wallet$.set(null);
+          });
         }
         return;
       }

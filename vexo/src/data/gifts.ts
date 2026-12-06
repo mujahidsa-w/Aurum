@@ -1,7 +1,7 @@
 // Gifts: paid with coins, shown big. The sender's coins, the gift's record and the gift
 // message are written together; the recipient's app then claims its share (70%).
 // firestore.rules checks every step (giftPrices, wGift, wClaim, /gifts).
-import { collection, doc, onSnapshot, query, serverTimestamp, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, onSnapshot, query, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { createStore } from '../lib/store';
 import { sendMessage } from './api';
@@ -84,8 +84,13 @@ let queue: Pending[] = [];
 let busy = false;
 let onReceived: ((p: Pending) => void) | null = null;
 
+const retries = new Map<string, number>();
+/** Gifts already taken in this session (a refused resend can bring one back for a moment). */
+const taken = new Set<string>();
+
 async function claimNext() {
   if (busy) return;
+  queue = queue.filter((p) => !taken.has(p.id));
   const next = queue[0];
   const w = wallet$.get();
   if (!next || !w) return;
@@ -95,14 +100,30 @@ async function claimNext() {
     batch.update(walletRef(), { coins: w.coins + next.share, earned: w.earned + next.share, cashable: w.cashable + next.share, act: 'claim', gift: next.id });
     batch.update(doc(db, 'gifts', next.id), { claimed: true });
     await batch.commit();
+    taken.add(next.id);
     queue = queue.filter((p) => p.id !== next.id);
     onReceived?.(next);
     // wait for the wallet to show the new coins before the next one
     const want = w.coins + next.share;
     for (let i = 0; i < 40 && (wallet$.get()?.coins ?? 0) < want; i++) await new Promise((r) => setTimeout(r, 150));
   } catch {
-    // Another device claimed it, or the wallet moved under us: the next snapshot decides.
     queue = queue.filter((p) => p.id !== next.id);
+    // A write sent twice on a shaky connection lands once and is refused the second time:
+    // ask the server whether the gift is ours now before calling it a failure.
+    const done = await getDocFromServer(doc(db, 'gifts', next.id)).then((g) => g.get('claimed') === true, () => false);
+    if (done) {
+      taken.add(next.id);
+      onReceived?.(next);
+    } else {
+      // The wallet moved under us: try again shortly, a few times.
+      const n = (retries.get(next.id) ?? 0) + 1;
+      retries.set(next.id, n);
+      if (n <= 4)
+        setTimeout(() => {
+          if (!queue.some((p) => p.id === next.id)) queue.push(next);
+          void claimNext();
+        }, 800 * n);
+    }
   } finally {
     busy = false;
   }
@@ -117,15 +138,26 @@ export function watchGifts(uid: string | null, received: (p: Pending) => void) {
   const unWallet = wallet$.subscribe(() => {
     if (queue.length && !busy) void claimNext();
   });
-  const unGifts = onSnapshot(
-    query(collection(db, 'gifts'), where('to', '==', uid), where('claimed', '==', false)),
-    (qs) => {
-      queue = qs.docs.map((d) => ({ id: d.id, from: String(d.get('from')), item: String(d.get('item')), share: Number(d.get('share')) || 0 }));
-      void claimNext();
-    },
-    () => {},
-  );
+  // A listener refused while sign-in is still settling does not come back on its own: retry it.
+  let unGifts = () => {};
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let tries = 0;
+  const listen = () => {
+    unGifts = onSnapshot(
+      query(collection(db, 'gifts'), where('to', '==', uid), where('claimed', '==', false)),
+      (qs) => {
+        tries = 0;
+        queue = qs.docs.map((d) => ({ id: d.id, from: String(d.get('from')), item: String(d.get('item')), share: Number(d.get('share')) || 0 }));
+        void claimNext();
+      },
+      () => {
+        retry = setTimeout(listen, Math.min(30000, 1000 * 2 ** tries++));
+      },
+    );
+  };
+  listen();
   return () => {
+    clearTimeout(retry);
     unWallet();
     unGifts();
   };
