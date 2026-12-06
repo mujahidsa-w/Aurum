@@ -12,6 +12,9 @@ keep_vars = true
 #   COIN_PACKS  the coin packs on sale (Gumroad products), e.g.
 #     [{"coins":100,"price":"$0.99","cents":99,"url":"https://NAME.gumroad.com/l/ID"}]
 
+[vars]
+COIN_PACKS = '[{"coins":100,"price":"$0.99","cents":99,"url":"https://mujahid74.gumroad.com/l/ohiyje"}]'
+
 # Every minute: send "Send later" messages that are due (free plan: up to 5 cron triggers).
 [triggers]
 crons = ["* * * * *"]
