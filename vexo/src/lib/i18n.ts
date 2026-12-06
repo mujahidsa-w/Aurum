@@ -1296,6 +1296,13 @@ const en = {
   'wel.tag': 'Connect • Share • Belong',
   'wel.start': 'Get started',
   'wel.legal': 'By continuing you agree to the VIBE terms and privacy policy.',
+  'cm.posts': 'Posts',
+  'cm.rooms': 'Rooms',
+  'cm.events': 'Events',
+  'cm.members': 'Members',
+  'cm.voice': 'Voice room',
+  'cm.online': 'Online',
+  'cm.owner': 'Owner',
 };
 
 export type Key = keyof typeof en;
@@ -2576,6 +2583,13 @@ const ar: Record<Key, string> = {
   'wel.tag': 'تواصل • شارك • انتمِ',
   'wel.start': 'ابدأ الآن',
   'wel.legal': 'بالمتابعة بتوافق على شروط VIBE وسياسة الخصوصية.',
+  'cm.posts': 'المنشورات',
+  'cm.rooms': 'الغرف',
+  'cm.events': 'الفعاليات',
+  'cm.members': 'الأعضاء',
+  'cm.voice': 'غرفة صوتية',
+  'cm.online': 'متصل',
+  'cm.owner': 'المالك',
 };
 
 const dicts = { en, ar };

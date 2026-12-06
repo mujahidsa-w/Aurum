@@ -144,12 +144,14 @@ const SP = process.argv[2] || require('os').tmpdir();
       await B.waitForURL(new RegExp(`/channels/${sid}/home$`));
       await B.locator('.space-hero h2').waitFor();
       await B.locator('.home-announce', { hasText: 'Tournament on Friday at 9!' }).waitFor();
-      await B.locator('.home-event', { hasText: 'Friday tournament' }).waitFor();
       await B.locator('.home-post', { hasText: 'Team line-up' }).waitFor();
+      await B.getByRole('tab', { name: 'Events' }).click();
+      await B.locator('.home-event', { hasText: 'Friday tournament' }).waitFor();
       await B.locator('.home-event').getByRole('button', { name: 'Interested' }).click();
       await B.locator('.home-event', { hasText: '2 interested' }).waitFor({ timeout: 8000 });
       await B.screenshot({ path: `${SP}/shots/v2-space-home.png` });
-      await B.locator('.home-room', { hasText: 'general' }).click();
+      await B.getByRole('tab', { name: 'Rooms' }).click();
+      await B.locator('.cm-room', { hasText: 'general' }).click();
       await B.waitForURL(new RegExp(`/channels/${sid}/${general.id}$`));
       // next time, the room you were in
       await B.goto(`${BASE}/channels/@me`);

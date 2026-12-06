@@ -11326,3 +11326,82 @@ html.is-native .user-panel {
 .wel-google .field-hint { color: rgba(255, 255, 255, 0.7); text-align: center; }
 .wel-legal { margin: 4px 0 0; text-align: center; font-size: 12px; color: rgba(255, 255, 255, 0.5); }
 @media (prefers-reduced-motion: reduce) { .wel-bg, .wel-brand, .wel-actions { animation: none; } }
+
+/* ---------- VIBE community page ---------- */
+.cm-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--bg-main) 88%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cm-tabs button {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.cm-tabs button span { padding: 1px 7px; border-radius: 999px; background: var(--bg-raised); font-size: 12px; }
+.cm-tabs button.is-on { background: var(--brand); color: #fff; }
+.cm-tabs button.is-on span { background: rgba(0, 0, 0, 0.2); }
+.cm-pane { display: flex; flex-direction: column; gap: 14px; padding: 0 16px 24px; max-width: 760px; margin: 0 auto; width: 100%; animation: act-in 0.25s ease-out; }
+.cm-rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cm-room {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s;
+}
+.cm-room:hover { border-color: rgba(255, 106, 0, 0.35); }
+.cm-room:active { transform: scale(0.985); }
+.cm-room.is-unread strong { color: var(--text); }
+.cm-room-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+.cm-room-icon.is-voice { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+.cm-room-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cm-room-text small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.cm-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 14px 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.cm-member strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.cm-member small { color: var(--accent-text); font-size: 11px; font-weight: 700; }
+.cm-member-pic { position: relative; }
+.cm-member-pic i { position: absolute; inset-inline-end: 1px; bottom: 1px; width: 13px; height: 13px; border: 2px solid var(--bg-raised); border-radius: 50%; background: #22c55e; }

@@ -2,7 +2,7 @@
 // and the most active posts, instead of dropping straight into the first room.
 import { collection, limit, query, where } from 'firebase/firestore';
 import { CalendarDays, Hash, Megaphone, Menu as MenuIcon, MessagesSquare, Radio, Settings, Star, UserPlus, Volume2 } from 'lucide-react';
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Avatar, hueFor, ServerIcon } from '../components/Avatar';
 import { Button, toast, toastError } from '../components/ui';
 import { setInterested } from '../data/api';
@@ -33,6 +33,7 @@ export function SpaceHome({ server, channels, members, users }: { server: Server
   const reads = useReadStates();
   const rooms = channels.filter((c) => c.type === 'text' || c.type === 'announcement' || c.type === 'forum');
   const go = (cid: string) => navigate(`/channels/${server.id}/${cid}`);
+  const [tab, setTab] = useState<'posts' | 'rooms' | 'events' | 'members'>('posts');
 
   return (
     <div className="space-home">
@@ -77,45 +78,84 @@ export function SpaceHome({ server, channels, members, users }: { server: Server
           </div>
         </section>
 
-        <MomentsStrip space={server.id} />
-        <div className="space-home-grid">
-          <div className="space-home-col">
+        <div className="cm-tabs" role="tablist">
+          {(['posts', 'rooms', 'events', 'members'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
+              {t(`cm.${k}` as 'cm.posts')}
+              {k === 'members' ? <span>{server.memberCount}</span> : null}
+            </button>
+          ))}
+        </div>
+        {tab === 'posts' ? (
+          <div className="cm-pane">
+            <MomentsStrip space={server.id} />
             {voice.map((c) => (
               <LiveRoom key={c.id} server={server} channel={c} />
             ))}
             {announce ? <Announcement server={server} channel={announce} /> : null}
             <TopPosts server={server} channels={channels} />
           </div>
-          <div className="space-home-col">
-            <UpcomingEvents server={server} channels={channels} />
-            <section className="home-card">
-              <h3 className="home-card-title">{t('home.rooms')}</h3>
-              <ul className="home-rooms">
-                {rooms.map((c) => {
-                  const Icon = c.type === 'announcement' ? Megaphone : c.type === 'forum' ? MessagesSquare : Hash;
-                  const unread = isUnread(c, server.id, reads, me);
-                  return (
-                    <li key={c.id}>
-                      <button type="button" className={unread ? 'home-room is-unread' : 'home-room'} onClick={() => go(c.id)}>
-                        <Icon size={18} aria-hidden />
-                        <span>{c.name}</span>
-                        {unread ? <span className="home-room-dot" aria-label={t('rail.new')} /> : null}
-                      </button>
-                    </li>
-                  );
-                })}
-                {voice.map((c) => (
+        ) : tab === 'rooms' ? (
+          <div className="cm-pane">
+            <ul className="cm-rooms">
+              {rooms.map((c) => {
+                const Icon = c.type === 'announcement' ? Megaphone : c.type === 'forum' ? MessagesSquare : Hash;
+                const unread = isUnread(c, server.id, reads, me);
+                return (
                   <li key={c.id}>
-                    <button type="button" className="home-room" onClick={() => go(c.id)}>
-                      <Volume2 size={18} aria-hidden />
-                      <span>{c.name}</span>
+                    <button type="button" className={unread ? 'cm-room is-unread' : 'cm-room'} onClick={() => go(c.id)}>
+                      <span className="cm-room-icon">
+                        <Icon size={20} aria-hidden />
+                      </span>
+                      <span className="cm-room-text">
+                        <strong>{c.name}</strong>
+                        {c.topic ? <small dir="auto">{c.topic}</small> : null}
+                      </span>
+                      {unread ? <span className="home-room-dot" aria-label={t('rail.new')} /> : null}
+                    </button>
+                  </li>
+                );
+              })}
+              {voice.map((c) => (
+                <li key={c.id}>
+                  <button type="button" className="cm-room" onClick={() => go(c.id)}>
+                    <span className="cm-room-icon is-voice">
+                      <Volume2 size={20} aria-hidden />
+                    </span>
+                    <span className="cm-room-text">
+                      <strong>{c.name}</strong>
+                      <small>{t('cm.voice')}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : tab === 'events' ? (
+          <div className="cm-pane">
+            <UpcomingEvents server={server} channels={channels} />
+          </div>
+        ) : (
+          <div className="cm-pane">
+            <ul className="cm-members">
+              {[...members]
+                .map((m) => ({ m, u: users[`users/${m.uid}`], on: presenceOf(users[`users/${m.uid}`], now) !== 'offline' }))
+                .sort((a, b) => Number(b.on) - Number(a.on) || (a.m.uid === server.ownerId ? -1 : b.m.uid === server.ownerId ? 1 : 0))
+                .map(({ m, u, on }) => (
+                  <li key={m.uid}>
+                    <button type="button" className="cm-member" onClick={() => navigate(`/channels/@me/profile?u=${m.uid}`)}>
+                      <span className="cm-member-pic">
+                        <Avatar user={u ?? null} size={52} fallbackId={m.uid} />
+                        {on ? <i aria-label={t('cm.online')} /> : null}
+                      </span>
+                      <strong>{m.nick || u?.displayName || '…'}</strong>
+                      {m.uid === server.ownerId ? <small>{t('cm.owner')}</small> : null}
                     </button>
                   </li>
                 ))}
-              </ul>
-            </section>
+            </ul>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
