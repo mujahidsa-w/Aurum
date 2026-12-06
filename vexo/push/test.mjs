@@ -304,5 +304,25 @@ ok('a muted space sends no push');
   ok('coin purchase: signed webhook credits the pack once; retries and bad signatures do nothing');
 }
 
+// ---------- coins bought with money (Gumroad ping) ----------
+{
+  const FS = 'http://127.0.0.1:8080/v1/projects/vexo-3d60f/databases/(default)/documents';
+  const uid = `gbuyer${Date.now().toString(36)}`;
+  await realFetch(`${FS}/wallets/${uid}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { coins: { integerValue: '5' } } }) });
+  const shop = { ...env, GUMROAD_PING_KEY: 'k3y', COIN_PACKS: JSON.stringify([{ coins: 550, price: '$4.99', cents: 499, url: 'https://me.gumroad.com/l/abc' }]) };
+  const ping = (key, fields) => worker.default.fetch(new Request(`https://push.test/gumroad?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() }), shop);
+  const sale = { sale_id: `S${Date.now()}`, price: '998', quantity: '2', currency: 'usd', product_permalink: 'abc', 'url_params[uid]': uid, test: 'false' };
+  assert.equal((await ping('nope', sale)).status, 401, 'a wrong key is refused');
+  const first = await (await ping('k3y', sale)).json();
+  assert.equal(first.credited, 1100, JSON.stringify(first));
+  assert.equal((await (await ping('k3y', sale)).json()).duplicate, true, 'a repeated ping does not credit twice');
+  const odd = await (await ping('k3y', { ...sale, sale_id: `T${Date.now()}`, price: '300', quantity: '1' })).json();
+  assert.equal(odd.credited, 300, 'another amount: 100 coins a dollar');
+  assert.equal((await (await ping('k3y', { ...sale, sale_id: `U${Date.now()}`, test: 'true' })).json()).ignored, 'test');
+  const w = await (await realFetch(`${FS}/wallets/${uid}`, { headers: { Authorization: 'Bearer owner' } })).json();
+  assert.equal(w.fields.coins.integerValue, '1405');
+  ok('coin purchase (Gumroad): the ping with the key credits the right coins once; tests and wrong keys do nothing');
+}
+
 fcm.close();
 console.log(`\n${pass} checks passed`);

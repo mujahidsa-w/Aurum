@@ -71,6 +71,13 @@ export default {
     if (pathname.startsWith('/reels/v/') && (req.method === 'GET' || req.method === 'HEAD')) return reelGet(req, env, pathname.slice('/reels/v/'.length));
     // Coins for money: the packs on sale, and Lemon Squeezy telling us a payment went through.
     if (req.method === 'GET' && pathname === '/coins') return json({ packs: coinPacks(env).map(({ coins, price, url }) => ({ coins, price, url })) });
+    if (req.method === 'POST' && pathname === '/gumroad') {
+      try {
+        return json(await gumroadPing(req, env));
+      } catch (e) {
+        return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
+      }
+    }
     if (req.method === 'POST' && pathname === '/lemon') {
       try {
         return json(await lemonWebhook(req, env));
@@ -766,6 +773,53 @@ function sameText(a, b) {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+/** Adds the coins and records the order, once per order (purchases/{order} must not exist yet). */
+async function creditOrder(env, order, uid, coins, extra) {
+  const fs = firestore(env, await accessToken(env));
+  try {
+    await fs.commit([
+      {
+        update: { name: `${ROOT}/purchases/${order}`, fields: toFields({ uid, coins, ...extra, at: new Date() }) },
+        currentDocument: { exists: false },
+      },
+      {
+        transform: { document: `${ROOT}/wallets/${uid}`, fieldTransforms: [{ fieldPath: 'coins', increment: { integerValue: String(coins) } }, { fieldPath: 'bought', increment: { integerValue: String(coins) } }] },
+        currentDocument: { exists: true },
+      },
+    ]);
+  } catch (e) {
+    // Shops retry until they get a 200: an order already credited is fine.
+    if (/ALREADY_EXISTS|409|FAILED_PRECONDITION/.test(String(e?.message))) return { duplicate: true };
+    throw e;
+  }
+  return { credited: coins, uid };
+}
+
+// ---------- coins for money (Gumroad) ----------
+// The shop's "Ping" is set to  https://<push sender>/gumroad?key=<GUMROAD_PING_KEY>  (a Worker secret).
+// Gumroad posts a form for every sale; the buyer's VIBE id comes back in url_params[uid], because
+// the app opens the product page with ?uid=<id>. The coins: the pack whose "cents" is what was
+// paid for one, times the quantity; for any other amount, 100 coins for each dollar.
+export async function gumroadPing(req, env) {
+  if (!env.GUMROAD_PING_KEY) throw new HttpError(503, 'not-configured');
+  const key = new URL(req.url).searchParams.get('key') || '';
+  if (!sameText(key, env.GUMROAD_PING_KEY)) throw new HttpError(401, 'bad-key');
+  const f = new URLSearchParams(await req.text());
+  if (f.get('refunded') === 'true' || f.get('disputed') === 'true') return { ignored: 'refunded' };
+  if (f.get('test') === 'true' && env.GUMROAD_ALLOW_TEST !== '1') return { ignored: 'test' };
+  const sale = String(f.get('sale_id') || '');
+  const uid = String(f.get('url_params[uid]') || f.get('uid') || '');
+  const quantity = Math.max(1, Math.min(100, parseInt(f.get('quantity') || '1', 10) || 1));
+  const cents = parseInt(f.get('price') || '0', 10) || 0;
+  const currency = String(f.get('currency') || 'usd').toLowerCase();
+  if (!/^[A-Za-z0-9]{10,40}$/.test(uid) || !/^[A-Za-z0-9_=-]{4,80}$/.test(sale) || cents <= 0) throw new HttpError(400, 'unknown-order');
+  if (currency !== 'usd') throw new HttpError(400, 'currency');
+  const each = Math.round(cents / quantity);
+  const pack = coinPacks(env).find((p) => Number(p.cents) === each);
+  const coins = pack ? pack.coins * quantity : Math.floor(cents); // 1 coin per cent = 100 per dollar
+  return creditOrder(env, `gumroad_${sale}`, uid, coins, { variant: String(f.get('product_permalink') || ''), total: `$${(cents / 100).toFixed(2)}` });
 }
 
 /** Credit the coins of a paid order, once per order (purchases/{order} must not exist yet). */

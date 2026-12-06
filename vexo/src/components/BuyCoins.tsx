@@ -1,5 +1,5 @@
 // Coins for money: the packs on sale come from the push sender (COIN_PACKS); paying happens on
-// Lemon Squeezy's page, and the push sender adds the coins when Lemon Squeezy confirms it.
+// the shop's page (Gumroad), and the push sender adds the coins when the shop confirms it.
 import { Coins } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useWallet } from '../data/economy';
@@ -31,7 +31,11 @@ async function loadPacks(): Promise<Pack[]> {
 
 export function checkoutUrl(pack: Pack, uid: string) {
   const u = new URL(pack.url);
-  u.searchParams.set('checkout[custom][uid]', uid);
+  if (/(^|\.)gumroad\.com$/.test(u.hostname)) {
+    // Gumroad hands URL parameters back to us with the sale (url_params[uid]).
+    u.searchParams.set('uid', uid);
+    u.searchParams.set('wanted', 'true');
+  } else u.searchParams.set('checkout[custom][uid]', uid);
   return u.toString();
 }
 

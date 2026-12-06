@@ -7,10 +7,10 @@ keep_vars = true
 
 # Secrets (Cloudflare dashboard → Workers → vexo-push → Settings → Variables and Secrets):
 #   FIREBASE_SERVICE_ACCOUNT  the Firebase service account key (JSON)
-#   LEMON_SIGNING_SECRET      the signing secret of the Lemon Squeezy webhook (…/lemon)
+#   GUMROAD_PING_KEY          the key in Gumroad's Ping address: …/gumroad?key=<this>
 # Variable:
-#   COIN_PACKS  the coin packs on sale, e.g.
-#     [{"coins":100,"price":"$0.99","url":"https://STORE.lemonsqueezy.com/buy/UUID","variant":123456}]
+#   COIN_PACKS  the coin packs on sale (Gumroad products), e.g.
+#     [{"coins":100,"price":"$0.99","cents":99,"url":"https://NAME.gumroad.com/l/ID"}]
 
 # Every minute: send "Send later" messages that are due (free plan: up to 5 cron triggers).
 [triggers]
