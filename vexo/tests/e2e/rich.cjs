@@ -64,7 +64,7 @@ const REACT = 'Add reaction';
       await B.locator('.poll-option', { hasText: 'Shawarma' }).click();
       await A.waitForFunction(() => /1 vote\b/.test(document.querySelector('.poll-foot')?.textContent ?? ''), null, { timeout: 8000 });
       assert(!/%/.test(await A.locator('.poll').innerText()), 'results shown before voting');
-      assert(/100%/.test(await B.locator('.poll-option', { hasText: 'Shawarma' }).innerText()), 'percent');
+      await B.locator('.poll-option', { hasText: 'Shawarma' }).filter({ hasText: '100%' }).waitFor({ timeout: 8000 });
       await B.locator('.poll-option', { hasText: 'Both' }).click();
       await A.locator('.poll-option', { hasText: 'Pizza' }).click();
       await A.waitForFunction(() => /50%/.test([...document.querySelectorAll('.poll-option')].find((o) => /Both/.test(o.textContent))?.textContent ?? ''), null, { timeout: 8000 });

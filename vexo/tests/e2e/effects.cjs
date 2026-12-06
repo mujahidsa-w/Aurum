@@ -27,8 +27,8 @@ async function setCoins(uid, coins) {
     await setCoins(uid, 6000);
     await A.getByText('6,000').first().waitFor({ timeout: 8000 });
 
-    await step('shop shows the legendary effects first, then avatar effects and backgrounds', async () => {
-      const heads = await A.locator('.rewards-section h2').allInnerTexts();
+    await step('shop shows the legendary effects first (after coins and earnings), then avatar effects and backgrounds', async () => {
+      const heads = (await A.locator('.rewards-section h2').allInnerTexts()).filter((h) => h !== 'Buy coins' && h !== 'Your earnings');
       assert(heads[0] === 'Legendary effects' && heads[1] === 'Avatar effects' && heads[2] === 'Profile backgrounds', JSON.stringify(heads));
       assert((await A.locator('.item-preview.is-legend .lg-scene video').count()) >= 1, 'legendary footage');
       assert((await A.locator('.item-preview.is-fx .avatar.has-fx').count()) === 5, 'effect previews');

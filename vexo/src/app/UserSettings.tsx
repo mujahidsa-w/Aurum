@@ -7,7 +7,7 @@ import { avatarFromFile, bannerFromFile, changePassword, changeUsername, deleteA
 import { session, useMe } from '../data/session';
 import { auth } from '../firebase';
 import { useT, type Key } from '../lib/i18n';
-import { ACCENTS, prefs, setPref, type Theme } from '../lib/prefs';
+import { prefs, setPref, type Theme } from '../lib/prefs';
 import { isNative, notificationPermission, platform, requestNotificationPermission } from '../lib/native';
 import { disablePush, enablePush, PUSH_URL, usePush } from '../lib/push';
 import { navigate } from '../lib/router';
@@ -414,22 +414,7 @@ function AppearanceTab() {
           </button>
         ))}
       </div>
-      <h3 className="settings-sub">{t('us.accent')}</h3>
-      <div className="accent-picks" role="radiogroup" aria-label={t('us.accent')}>
-        {ACCENTS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            role="radio"
-            aria-checked={p.accent === a.id}
-            aria-label={t(`us.accent.${a.id}` as Key)}
-            title={t(`us.accent.${a.id}` as Key)}
-            className={p.accent === a.id ? 'accent-pick is-on' : 'accent-pick'}
-            style={{ '--swatch': a.color } as CSSProperties}
-            onClick={() => setPref('accent', a.id)}
-          />
-        ))}
-      </div>
+      {/* VIBE has one colour, its orange: there is no accent picker. */}
       <h3 className="settings-sub">{t('us.display')}</h3>
       <div className="radio-cards" role="radiogroup" aria-label={t('us.display')}>
         {[

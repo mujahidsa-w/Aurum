@@ -84,17 +84,6 @@ const pane = (p) => p.locator('.shell').getAttribute('data-pane');
       assert((await P.locator('.msg.is-fresh').count()) === 0, 'history animates');
     });
 
-    await step('accent colour: pick Ocean in Appearance', async () => {
-      await P.goto(`${BASE}/channels/@me`);
-      await P.evaluate(() => {
-        const s = JSON.parse(localStorage.getItem('vexo:prefs') || '{}');
-        localStorage.setItem('vexo:prefs', JSON.stringify({ ...s, accent: 'ocean' }));
-      });
-      await P.reload();
-      await P.locator('.shell').waitFor();
-      const accent = await P.evaluate(() => [document.documentElement.dataset.accent, getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()]);
-      assert(accent[0] === 'ocean' && accent[1] === '#4da3ff', JSON.stringify(accent));
-    });
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);
     await P.screenshot({ path: `${SP}/shots/feel-error.png` }).catch(() => {});
@@ -104,14 +93,12 @@ const pane = (p) => p.locator('.shell').getAttribute('data-pane');
   H.watch(D, 'D');
   try {
     await H.register(D, `fd${RUN}@t.dev`, 'Dee', `fd_${RUN}`);
-    await step('desktop: accent swatches in Appearance switch the colour live', async () => {
+    await step('desktop: Appearance opens, with themes and no accent picker (VIBE is orange)', async () => {
       await D.getByRole('button', { name: 'User settings' }).click();
       await D.getByRole('button', { name: 'Appearance' }).click();
-      await D.getByRole('radio', { name: 'Violet' }).click();
-      const v = await D.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-      assert(v === '#9b7bff', v);
+      await D.locator('.theme-picks').waitFor();
+      assert((await D.locator('.accent-picks').count()) === 0, 'no accent picker');
       await D.screenshot({ path: `${SP}/shots/feel-accent.png` });
-      await D.getByRole('radio', { name: 'Ember' }).click();
     });
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);
