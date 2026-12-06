@@ -4,13 +4,13 @@ const config: CapacitorConfig = {
   appId: 'com.mujahid.vexo',
   appName: 'VIBE',
   webDir: 'dist',
-  backgroundColor: '#0c1014',
+  backgroundColor: '#080808',
   ios: {
     contentInset: 'never',
-    backgroundColor: '#0c1014',
+    backgroundColor: '#080808',
   },
   android: {
-    backgroundColor: '#0c1014',
+    backgroundColor: '#080808',
   },
   plugins: {
     Keyboard: {
@@ -24,7 +24,7 @@ const config: CapacitorConfig = {
     LocalNotifications: {
       sound: 'default',
       smallIcon: 'ic_stat_vexo',
-      iconColor: '#ff8a4c',
+      iconColor: '#ff6a00',
     },
     // iOS wakes the app now and then to look for new mentions and DMs while it is closed.
     BackgroundRunner: {
