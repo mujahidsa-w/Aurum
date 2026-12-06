@@ -271,7 +271,7 @@ function allowed(uid) {
 }
 
 // ---------- text ----------
-const nameOf = (u) => (u && (u.displayName || u.username)) || 'Vexo';
+const nameOf = (u) => (u && (u.displayName || u.username)) || 'VIBE';
 export function plain(text) {
   return String(text || '')
     .replace(/\|\|[\s\S]+?\|\|/g, '▒▒▒')
@@ -353,7 +353,7 @@ async function preview(req, env) {
   if (!/^https?:$/.test(target.protocol)) throw new HttpError(400, 'bad-url');
   if (env.EMULATOR !== '1' && (/^(localhost|[\d.]+|\[.*\])$/i.test(target.hostname) || target.hostname.endsWith('.local'))) throw new HttpError(400, 'bad-url');
   const res = await fetch(target.href, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VexoBot/1.0; link previews)', Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en,ar;q=0.8' },
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VibeBot/1.0; link previews)', Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en,ar;q=0.8' },
     redirect: 'follow',
   });
   const type = res.headers.get('content-type') || '';

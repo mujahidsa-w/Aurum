@@ -1,5 +1,8 @@
-import { AtSign, Check, ChevronDown, Crown, Hash, Megaphone, Pin, Plus, Reply, Settings, SmilePlus, Users, X } from 'lucide-react';
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+// The VIBE website's front page: what VIBE is (spaces, calls with video and screen share,
+// messages, reels and lives), shown with the product itself drawn in HTML, in English or
+// Arabic. Phones that open the app go to /welcome instead.
+import { ArrowRight, AtSign, BadgeCheck, CalendarDays, Flag, Gift, Hash, Heart, Link2, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Plus, Radio, Shield, Sparkles, Users, Video, Volume2 } from 'lucide-react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { Logo } from '../components/Avatar';
 import { useSession } from '../data/session';
 import { prefs, setPref } from '../lib/prefs';
@@ -7,60 +10,99 @@ import { navigate } from '../lib/router';
 
 const COPY = {
   en: {
-    navServers: 'Servers',
-    navMessages: 'Messages',
-    navArabic: 'Arabic',
-    navFriends: 'Friends',
+    nav: ['Spaces', 'Calls', 'Reels', 'Live'],
     login: 'Log in',
-    signup: 'Create a free account',
-    open: 'Open Vexo',
-    h1: 'Group chat for gaming crews and communities',
-    sub: 'Vexo gives your group servers, text channels, direct messages and a friends list that update live, in English or Arabic. Free to use in any browser.',
-    s1h: 'Servers with channels, roles and invites',
-    s1p: 'Start from a gaming, study or club template. Sort channels into categories, give each role a colour and its own permissions, then share one invite link.',
-    s2h: 'Messages with replies and reactions',
-    s2p: 'Reply to a message, react with an emoji, pin what matters and paste images straight in. When someone mentions you, the server shows a count until you read it.',
-    s3h: 'A full Arabic interface, right to left',
-    s3p: 'Every screen is translated. In Arabic the layout mirrors, and each message keeps its own direction, so a chat that mixes Arabic and English reads correctly.',
-    s4h: 'Friends, direct messages and group chats',
-    s4p: 'Add people by username, see who is online, and message one friend or up to nine at once. Block someone and they can no longer message you.',
-    closeH: 'Set up your server in a minute',
-    closeP: 'Sign up with email or Google, pick a template and send the invite link to your friends.',
-    by: 'Built by Mujahid',
+    signup: 'Join VIBE',
+    open: 'Open VIBE',
+    chip: 'Spaces · Calls · Messages · Reels · Live',
+    h1a: 'Your people.',
+    h1b: 'Your space.',
+    h1c: 'Your vibe.',
+    sub: 'Spaces for your community, group calls with video and screen sharing, messages, short videos and lives. One app, in Arabic and English, free.',
+    start: 'Create your free account',
+    browser: 'Works in any browser · iPhone · Android',
+    marquee: ['Voice rooms', 'Video calls', 'Screen share', 'Spaces', 'Events', 'Reels', 'Lives', 'Gifts', 'Arabic & English', 'Roles', 'Invite links'],
+    bentoH: 'Everything your community does, in one place',
+    bentoP: 'No more one app for chat, one for calls and another for videos. VIBE brings them together, and they work together.',
+    spacesH: 'Spaces',
+    spacesP: 'Rooms by topic, roles with their own permissions, events and one invite link. A home page shows newcomers what is going on.',
+    callsH: 'Calls & screen share',
+    callsP: 'Hop into a voice room, turn on your camera or share your screen. Everyone sees it live.',
+    msgH: 'Messages',
+    msgP: 'Replies, reactions, mentions, photos and voice notes, with friends or the whole space.',
+    reelsH: 'Reels',
+    reelsP: 'Short videos that learn what you love. Double-tap to like.',
+    liveH: 'Live & gifts',
+    liveP: 'Go live to your followers. Fans send gifts, creators earn.',
+    arH: 'Arabic first',
+    arP: 'Every screen in Arabic and English. Mixed chats read the right way round.',
+    stepsH: 'Up and running in a minute',
+    steps: [
+      ['Make a space', 'Pick a template for gaming, study or a club, or start empty.'],
+      ['Send one link', 'Friends tap the invite and land right in your space.'],
+      ['Talk, call, share', 'Text, jump into a voice room, share your screen, go live.'],
+    ],
+    safeH: 'Safe by design',
+    safe: ['Report any post, comment or person', 'Block in one tap', 'Admins and moderators for every space', 'Verified creators'],
+    closeH: 'Find your vibe.',
+    closeP: 'Free, in your browser and on your phone.',
+    by: 'Made by Mujahid',
     lang: 'العربية',
+    room: 'Squad room',
+    sharing: 'Mujahid is sharing',
+    plan: 'Match plan',
   },
   ar: {
-    navServers: 'السيرفرات',
-    navMessages: 'الرسائل',
-    navArabic: 'العربية',
-    navFriends: 'الأصدقاء',
+    nav: ['المساحات', 'المكالمات', 'الريلز', 'البث'],
     login: 'تسجيل الدخول',
-    signup: 'أنشئ حساباً مجانياً',
-    open: 'افتح Vexo',
-    h1: 'دردشة جماعية لفرق الألعاب والمجتمعات',
-    sub: 'يمنح Vexo مجموعتك سيرفرات وقنوات نصية ورسائل خاصة وقائمة أصدقاء تتحدّث لحظياً، بالعربية أو الإنجليزية. مجاني ويعمل في أي متصفح.',
-    s1h: 'سيرفرات بقنوات وأدوار ودعوات',
-    s1p: 'ابدأ من قالب للألعاب أو الدراسة أو النوادي. رتّب القنوات في فئات، وامنح كل دور لوناً وصلاحيات خاصة، ثم شارك رابط دعوة واحداً.',
-    s2h: 'رسائل بالردود والتفاعلات',
-    s2p: 'رُدّ على رسالة، وتفاعل بإيموجي، وثبّت المهم، والصق الصور مباشرة. وعندما يشير إليك أحد يظهر عدّاد على السيرفر حتى تقرأ.',
-    s3h: 'واجهة عربية كاملة من اليمين لليسار',
-    s3p: 'كل شاشة مترجمة. بالعربية تنعكس الواجهة، وتحتفظ كل رسالة باتجاهها، فتُقرأ المحادثة التي تخلط العربية والإنجليزية بشكل صحيح.',
-    s4h: 'أصدقاء ورسائل خاصة ومحادثات جماعية',
-    s4p: 'أضف الناس باسم المستخدم، واعرف من المتصل، وراسل صديقاً واحداً أو حتى تسعة معاً. احظر أي شخص فلا يعود قادراً على مراسلتك.',
-    closeH: 'جهّز سيرفرك في دقيقة',
-    closeP: 'سجّل بالبريد أو بحساب Google، واختر قالباً، وأرسل رابط الدعوة لأصدقائك.',
+    signup: 'انضم لـ VIBE',
+    open: 'افتح VIBE',
+    chip: 'مساحات · مكالمات · رسائل · ريلز · بث مباشر',
+    h1a: 'ناسك.',
+    h1b: 'مساحتك.',
+    h1c: 'ڤايبك.',
+    sub: 'مساحات لمجتمعك، مكالمات جماعية بالفيديو ومشاركة الشاشة، رسائل، فيديوهات قصيرة وبث مباشر. تطبيق واحد، بالعربي والإنجليزي، ومجاناً.',
+    start: 'أنشئ حسابك مجاناً',
+    browser: 'يعمل بأي متصفح · آيفون · أندرويد',
+    marquee: ['غرف صوتية', 'مكالمات فيديو', 'مشاركة الشاشة', 'مساحات', 'فعاليات', 'ريلز', 'بث مباشر', 'هدايا', 'عربي وإنجليزي', 'أدوار', 'روابط دعوة'],
+    bentoH: 'كل شي بيعمله مجتمعك، بمكان واحد',
+    bentoP: 'خلص من تطبيق للدردشة وتطبيق للمكالمات وتطبيق للفيديوهات. VIBE بيجمعهم، وبيشتغلوا مع بعض.',
+    spacesH: 'المساحات',
+    spacesP: 'غرف حسب الموضوع، أدوار بصلاحيات خاصة، فعاليات ورابط دعوة واحد. وصفحة رئيسية بتعرّف الجديد على اللي صاير.',
+    callsH: 'مكالمات ومشاركة شاشة',
+    callsP: 'ادخل غرفة صوتية، شغّل الكاميرا أو شارك شاشتك. الكل بيشوفها مباشرة.',
+    msgH: 'الرسائل',
+    msgP: 'ردود وتفاعلات وإشارات وصور ورسائل صوتية، مع أصحابك أو المساحة كلها.',
+    reelsH: 'ريلز',
+    reelsP: 'فيديوهات قصيرة بتتعلّم شو بتحب. كبستين للايك.',
+    liveH: 'بث وهدايا',
+    liveP: 'اعمل بث لمتابعينك. المعجبين بيبعتوا هدايا، وصانع المحتوى بيربح.',
+    arH: 'العربي أولاً',
+    arP: 'كل شاشة بالعربي والإنجليزي. والمحادثات المختلطة بتنقرأ بالاتجاه الصح.',
+    stepsH: 'جاهز خلال دقيقة',
+    steps: [
+      ['اعمل مساحة', 'اختار قالب للألعاب أو الدراسة أو نادي، أو ابدأ فاضي.'],
+      ['ابعت رابط واحد', 'أصحابك بيكبسوا الدعوة وبيوصلوا لمساحتك مباشرة.'],
+      ['احكوا، اتصلوا، شاركوا', 'اكتب، ادخل غرفة صوتية، شارك شاشتك، اعمل بث.'],
+    ],
+    safeH: 'آمن من الأساس',
+    safe: ['بلّغ عن أي منشور أو تعليق أو شخص', 'حظر بكبسة وحدة', 'مشرفين ومسؤولين لكل مساحة', 'صناع محتوى موثّقين'],
+    closeH: 'لاقي ڤايبك.',
+    closeP: 'مجاني، على المتصفح وعلى تلفونك.',
     by: 'من تطوير مجاهد',
     lang: 'English',
+    room: 'غرفة الفريق',
+    sharing: 'مجاهد عم يشارك شاشته',
+    plan: 'خطة المباراة',
   },
 };
-
 type Copy = (typeof COPY)['en'];
 
 function Btn({ to, kind = 'primary', children }: { to: string; kind?: 'primary' | 'ghost'; children: ReactNode }) {
   return (
     <a
       href={to}
-      className={`l-btn l-btn-${kind}`}
+      className={`v-btn v-btn-${kind}`}
       onClick={(e) => {
         e.preventDefault();
         navigate(to);
@@ -71,215 +113,203 @@ function Btn({ to, kind = 'primary', children }: { to: string; kind?: 'primary' 
   );
 }
 
-const av = (hue: number, text: string, size = 36) => (
-  <span className="lm-av" style={{ '--h': hue, '--s': `${size}px` } as CSSProperties} aria-hidden>
-    {text}
+const Av = ({ h, t, s = 34, ring }: { h: number; t: string; s?: number; ring?: boolean }) => (
+  <span className={ring ? 'v-av is-talking' : 'v-av'} style={{ '--h': h, '--s': `${s}px` } as CSSProperties} aria-hidden>
+    {t}
   </span>
 );
 
-/** The product itself, drawn in HTML: a Vexo server with a live conversation. */
-function AppFrame({ ar }: { ar: boolean }) {
+/** A space with a video call going on and a screen being shared. */
+function CallWindow({ c, ar }: { c: Copy; ar: boolean }) {
   return (
-    <div className="lm-app" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
-      <div className="lm-rail">
-        <span className="lm-home">
-          <Logo size={22} />
-        </span>
-        <span className="lm-sep" />
-        <span className="lm-tile is-on" style={{ '--h': 18 } as CSSProperties}>
-          NS
-        </span>
-        <span className="lm-tile" style={{ '--h': 196 } as CSSProperties}>
-          {ar ? 'ر' : 'R'}
-          <i className="lm-badge">3</i>
-        </span>
-        <span className="lm-tile" style={{ '--h': 152 } as CSSProperties}>
-          {ar ? 'د' : 'SG'}
-        </span>
-        <span className="lm-add">
-          <Plus size={18} />
+    <div className="v-win" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
+      <div className="v-win-bar">
+        <i />
+        <i />
+        <i />
+        <span>
+          <Volume2 size={13} /> {c.room}
         </span>
       </div>
-      <div className="lm-side">
-        <div className="lm-side-head">
-          Night Squad <ChevronDown size={14} />
-        </div>
-        <div className="lm-cat">{ar ? 'معلومات' : 'INFO'}</div>
-        <div className="lm-ch">
-          <Megaphone size={15} /> {ar ? 'الإعلانات' : 'announcements'}
-        </div>
-        <div className="lm-cat">{ar ? 'القنوات النصية' : 'TEXT CHANNELS'}</div>
-        <div className="lm-ch is-on">
-          <Hash size={15} /> {ar ? 'عام' : 'general'}
-        </div>
-        <div className="lm-ch is-unread">
-          <Hash size={15} /> {ar ? 'لقطات' : 'clips'}
-          <i className="lm-dot" />
-        </div>
-        <div className="lm-ch">
-          <Hash size={15} /> {ar ? 'ابحث-عن-فريق' : 'looking-for-group'}
-        </div>
-        <div className="lm-me">
-          {av(262, 'M', 28)}
-          <span>
-            <b>Mujahid</b>
-            <small>{ar ? 'متصل' : 'Online'}</small>
+      <div className="v-win-body">
+        <div className="v-win-side">
+          <span className="v-space-ic">NS</span>
+          <b>Night Squad</b>
+          <span className="v-ch">
+            <Hash size={13} /> {ar ? 'عام' : 'general'}
           </span>
-          <Settings size={15} />
-        </div>
-      </div>
-      <div className="lm-main">
-        <div className="lm-head">
-          <Hash size={17} /> <b>{ar ? 'عام' : 'general'}</b>
-          <span className="lm-head-tools">
-            <Pin size={15} />
-            <Users size={15} />
-            <AtSign size={15} />
+          <span className="v-ch">
+            <CalendarDays size={13} /> {ar ? 'الفعاليات' : 'events'}
+          </span>
+          <span className="v-ch is-on">
+            <Volume2 size={13} /> {c.room}
+          </span>
+          <span className="v-in">
+            <Av h={262} t="M" s={20} ring /> <Av h={196} t="S" s={20} /> <Av h={152} t="O" s={20} /> <Av h={330} t="L" s={20} ring />
+          </span>
+          <span className="v-ch">
+            <Hash size={13} /> {ar ? 'لقطات' : 'clips'}
           </span>
         </div>
-        <div className="lm-msgs">
-          <div className="lm-msg">
-            {av(196, 'SA')}
-            <div>
-              <p className="lm-meta">
-                <b style={{ color: '#4aa8ff' }}>Sara</b> <time>{ar ? 'اليوم 9:41 م' : 'Today at 9:41 PM'}</time>
-              </p>
-              <p dir="auto">Ranked tonight? I can play from 10 🎮</p>
-              <p dir="auto">مين جاهز للجولة الثانية؟</p>
-            </div>
-          </div>
-          <div className="lm-msg">
-            {av(262, 'M')}
-            <div>
-              <p className="lm-reply" dir="auto">
-                <Reply size={12} /> <b>Sara</b> Ranked tonight? I can play from 10
-              </p>
-              <p className="lm-meta">
-                <b style={{ color: '#ff8a4c' }}>Mujahid</b> <Crown size={12} className="lm-crown" /> <time>{ar ? 'اليوم 9:42 م' : 'Today at 9:42 PM'}</time>
-              </p>
-              <p dir="auto">
-                <span className="lm-mention">@Sara</span> {ar ? 'أنا جاهز، والفريق كامل بعد ما ينضم Omar' : "I'm in. Squad is full once Omar joins"}
-              </p>
-              <div className="lm-reacts">
-                <span className="lm-react is-mine">🔥 4</span>
-                <span className="lm-react">👍 2</span>
-                <span className="lm-react lm-react-add">
-                  <SmilePlus size={13} />
-                </span>
-              </div>
-            </div>
-          </div>
-          <div className="lm-msg">
-            {av(152, 'O')}
-            <div>
-              <p className="lm-meta">
-                <b>Omar</b> <time>{ar ? 'اليوم 9:44 م' : 'Today at 9:44 PM'}</time>
-              </p>
-              <div className="lm-shot" />
-            </div>
-          </div>
-        </div>
-        <div className="lm-compose">
-          <Plus size={16} />
-          <span>{ar ? 'راسل #عام' : 'Message #general'}</span>
-        </div>
-        <div className="lm-typing">
-          <span className="lm-dots">
-            <i />
-            <i />
-            <i />
-          </span>
-          {ar ? 'ليلى تكتب…' : 'Layla is typing…'}
-        </div>
-      </div>
-      <div className="lm-members">
-        <div className="lm-cat">{ar ? 'المشرفون — 1' : 'MODERATORS — 1'}</div>
-        <div className="lm-mem">
-          {av(196, 'SA', 28)}
-          <b style={{ color: '#4aa8ff' }}>Sara</b>
-        </div>
-        <div className="lm-cat">{ar ? 'متصل — 3' : 'ONLINE — 3'}</div>
-        <div className="lm-mem">
-          {av(262, 'M', 28)}
-          <b>Mujahid</b>
-        </div>
-        <div className="lm-mem">
-          {av(152, 'O', 28)}
-          <b>Omar</b>
-        </div>
-        <div className="lm-mem">
-          {av(330, 'L', 28)}
-          <b>Layla</b>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ServersPanel({ ar }: { ar: boolean }) {
-  const roles: [string, string, string[]][] = [
-    [ar ? 'المشرفون' : 'Moderators', '#4aa8ff', [ar ? 'إدارة الرسائل' : 'Manage messages', ar ? 'طرد الأعضاء' : 'Kick members']],
-    [ar ? 'الكباتن' : 'Captains', '#3ccf8e', [ar ? 'إدارة القنوات' : 'Manage channels']],
-    [ar ? 'الضيوف' : 'Guests', '#f2b84b', []],
-  ];
-  return (
-    <div className="lm-panel lm-roles" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
-      <div className="lm-panel-head">{ar ? 'الأدوار' : 'Roles'}</div>
-      {roles.map(([name, color, perms]) => (
-        <div key={name} className="lm-role">
-          <span className="lm-role-dot" style={{ background: color }} />
-          <b>{name}</b>
-          <span className="lm-role-perms">
-            {perms.map((p) => (
-              <span key={p} className="lm-chip">
-                {p}
+        <div className="v-call">
+          <div className="v-share">
+            <span className="v-share-tag">
+              <MonitorUp size={12} /> {c.sharing}
+            </span>
+            <div className="v-slide">
+              <b>{c.plan}</b>
+              <span className="v-map">
+                <i style={{ left: '22%', top: '30%' }} />
+                <i style={{ left: '60%', top: '55%' }} />
+                <i style={{ left: '40%', top: '70%' }} className="is-b" />
+                <em />
               </span>
-            ))}
-          </span>
+            </div>
+          </div>
+          <div className="v-tiles">
+            <span className="v-tile is-talking" style={{ '--h': 262 } as CSSProperties}>
+              <Av h={262} t="M" s={30} />
+              <small>Mujahid</small>
+            </span>
+            <span className="v-tile is-cam">
+              <video src="/fx/wolf.mp4" poster="/fx/wolf.jpg" autoPlay muted loop playsInline />
+              <small>Sara</small>
+            </span>
+            <span className="v-tile" style={{ '--h': 152 } as CSSProperties}>
+              <Av h={152} t="O" s={30} />
+              <small>
+                Omar <MicOff size={10} />
+              </small>
+            </span>
+            <span className="v-tile is-talking" style={{ '--h': 330 } as CSSProperties}>
+              <Av h={330} t="L" s={30} />
+              <small>Layla</small>
+            </span>
+          </div>
+          <div className="v-ctrls">
+            <span>
+              <Mic size={15} />
+            </span>
+            <span>
+              <Video size={15} />
+            </span>
+            <span className="is-on">
+              <MonitorUp size={15} />
+            </span>
+            <span className="is-end">
+              <PhoneOff size={15} />
+            </span>
+          </div>
         </div>
-      ))}
-      <div className="lm-invite">
-        <span dir="ltr">vexo-3d60f.web.app/invite/aB3dE9xY</span>
-        <span className="lm-copy">{ar ? 'نسخ' : 'Copy'}</span>
       </div>
     </div>
   );
 }
 
-function FriendsPanel({ ar }: { ar: boolean }) {
-  const rows: [string, number, string, 'on' | 'idle' | 'off'][] = [
-    ['Layla', 330, ar ? 'تلعب الآن' : 'Playing ranked', 'on'],
-    ['Omar', 152, ar ? 'خامل' : 'Idle', 'idle'],
-    ['Sara', 196, ar ? 'متصلة' : 'Online', 'on'],
-  ];
+/** A phone playing a reel. */
+function Phone({ clip, ar, small }: { clip: string; ar: boolean; small?: boolean }) {
   return (
-    <div className="lm-panel" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
-      <div className="lm-panel-head">{ar ? 'طلب صداقة وارد' : 'Incoming friend request'}</div>
-      <div className="lm-friend">
-        {av(18, 'Y', 34)}
-        <span className="lm-friend-text">
-          <b>Yousef</b>
-          <small>yousef.gg</small>
-        </span>
-        <span className="lm-round is-good">
-          <Check size={15} />
-        </span>
-        <span className="lm-round is-bad">
-          <X size={15} />
-        </span>
-      </div>
-      <div className="lm-panel-head">{ar ? 'المتصلون — 3' : 'Online — 3'}</div>
-      {rows.map(([n, h, s, st]) => (
-        <div key={n} className="lm-friend">
-          <span className={`lm-av-wrap is-${st}`}>{av(h, n[0], 34)}</span>
-          <span className="lm-friend-text">
-            <b>{n}</b>
-            <small>{s}</small>
-          </span>
-        </div>
-      ))}
+    <div className={small ? 'v-phone is-small' : 'v-phone'} dir={ar ? 'rtl' : 'ltr'} aria-hidden>
+      <video src={`/fx/${clip}.mp4`} poster={`/fx/${clip}.jpg`} autoPlay muted loop playsInline />
+      <span className="v-phone-tabs">
+        <b>{ar ? 'لك' : 'For you'}</b>
+      </span>
+      <span className="v-phone-acts">
+        <i className="is-like">
+          <Heart size={20} fill="currentColor" strokeWidth={0} />
+          <small>12.4K</small>
+        </i>
+        <i>
+          <MessageCircle size={20} fill="currentColor" strokeWidth={0} />
+          <small>318</small>
+        </i>
+        <i className="is-gift">
+          <Gift size={16} />
+        </i>
+      </span>
+      <span className="v-phone-cap">
+        <b>@layla.travels</b>
+        <span dir="auto">{ar ? 'أجمل لحظة بالرحلة 🦁 #برية' : 'Best moment of the trip 🦁 #wild'}</span>
+      </span>
+      <span className="v-heart">
+        <Heart size={56} fill="currentColor" strokeWidth={0} />
+      </span>
+      <span className="v-phone-line" />
     </div>
   );
+}
+
+function ChatCard({ ar }: { ar: boolean }) {
+  return (
+    <div className="v-chat" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
+      <div className="v-msg">
+        <Av h={196} t="S" s={28} />
+        <div>
+          <b>Sara</b>
+          <p dir="auto">{ar ? 'مين جاهز للجولة الثانية؟ 🎮' : 'Who’s up for round two? 🎮'}</p>
+        </div>
+      </div>
+      <div className="v-msg is-me">
+        <div>
+          <p dir="auto">
+            <span className="v-mention">@Sara</span> {ar ? 'أنا! خلينا بالغرفة الصوتية' : 'me! jump in the voice room'}
+          </p>
+          <span className="v-reacts">
+            <i>🔥 4</i>
+            <i>😂 2</i>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Things fade and rise into place as you scroll to them. */
+function useReveal() {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const els = root.current?.querySelectorAll<HTMLElement>('[data-reveal]');
+    if (!els) return;
+    if (!('IntersectionObserver' in window)) return els.forEach((e) => e.classList.add('is-in'));
+    const io = new IntersectionObserver(
+      (es) =>
+        es.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('is-in');
+            io.unobserve(e.target);
+          }
+        }),
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
+    );
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, []);
+  return root;
+}
+
+/** The hero leans a little toward the pointer. */
+function useTilt() {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const n = el.current;
+    if (!n || !window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
+    let raf = 0;
+    const move = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const x = e.clientX / window.innerWidth - 0.5;
+        const y = e.clientY / window.innerHeight - 0.5;
+        n.style.setProperty('--tx', x.toFixed(3));
+        n.style.setProperty('--ty', y.toFixed(3));
+      });
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', move);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+  return el;
 }
 
 export function Landing() {
@@ -288,163 +318,269 @@ export function Landing() {
   const c: Copy = COPY[locale] ?? COPY.en;
   const ar = locale === 'ar';
   const signedIn = s.phase === 'ready';
+  const root = useReveal();
+  const stage = useTilt();
 
   useEffect(() => {
-    document.title = ar ? 'Vexo — دردشة جماعية للمجتمعات' : 'Vexo — Group chat for gaming crews and communities';
+    document.title = ar ? 'VIBE — ناسك. مساحتك. ڤايبك.' : 'VIBE — Your people. Your space. Your vibe.';
     return () => {
-      document.title = 'Vexo';
+      document.title = 'VIBE';
     };
   }, [ar]);
 
-  const primary = signedIn ? <Btn to="/channels/@me">{c.open}</Btn> : <Btn to="/register">{c.signup}</Btn>;
+  const primary = signedIn ? (
+    <Btn to="/channels/@me">
+      {c.open} <ArrowRight size={18} className="flip-rtl" />
+    </Btn>
+  ) : (
+    <Btn to="/register">
+      {c.start} <ArrowRight size={18} className="flip-rtl" />
+    </Btn>
+  );
+  const ids = ['spaces', 'calls', 'reels', 'live'];
 
   return (
-    <div className="landing">
-      <a href="#servers" className="l-skip">
-        {c.navServers}
-      </a>
-      <header className="l-nav">
-        <div className="l-wrap l-nav-row">
-          <a href="/" className="l-brand" aria-label="Vexo">
-            <Logo size={28} wordmark />
-          </a>
-          <nav className="l-links" aria-label="Vexo">
-            <a href="#servers">{c.navServers}</a>
-            <a href="#messages">{c.navMessages}</a>
-            <a href="#arabic">{c.navArabic}</a>
-            <a href="#friends">{c.navFriends}</a>
-          </nav>
-          <div className="l-nav-actions">
-            <button type="button" className="l-lang" onClick={() => setPref('locale', ar ? 'en' : 'ar')} lang={ar ? 'en' : 'ar'}>
-              {c.lang}
-            </button>
+    <div className="vl" ref={root}>
+      <div className="vl-glow" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </div>
+      <header className="vl-nav">
+        <a href="/" className="vl-brand" aria-label="VIBE">
+          <Logo size={30} wordmark />
+        </a>
+        <nav className="vl-links" aria-label="VIBE">
+          {c.nav.map((n, i) => (
+            <a key={n} href={`#${ids[i]}`}>
+              {n}
+            </a>
+          ))}
+        </nav>
+        <div className="vl-nav-end">
+          <button type="button" className="vl-lang" onClick={() => setPref('locale', ar ? 'en' : 'ar')} lang={ar ? 'en' : 'ar'}>
+            {c.lang}
+          </button>
+          {signedIn ? null : (
+            <Btn to="/login" kind="ghost">
+              {c.login}
+            </Btn>
+          )}
+          <Btn to={signedIn ? '/channels/@me' : '/register'}>{signedIn ? c.open : c.signup}</Btn>
+        </div>
+      </header>
+
+      <main>
+        <section className="vl-hero">
+          <span className="vl-chip">
+            <Sparkles size={14} /> {c.chip}
+          </span>
+          <h1>
+            <span>{c.h1a}</span> <span>{c.h1b}</span> <span className="vl-grad">{c.h1c}</span>
+          </h1>
+          <p className="vl-sub">{c.sub}</p>
+          <div className="vl-cta">
+            {primary}
             {signedIn ? null : (
               <Btn to="/login" kind="ghost">
                 {c.login}
               </Btn>
             )}
-            <span className="l-nav-primary">{primary}</span>
+          </div>
+          <p className="vl-note">{c.browser}</p>
+
+          <div className="vl-stage" ref={stage}>
+            <div className="vl-stage-win">
+              <CallWindow c={c} ar={ar} />
+            </div>
+            <div className="vl-stage-phone">
+              <Phone clip="lion" ar={ar} />
+            </div>
+            <div className="vl-stage-chat">
+              <ChatCard ar={ar} />
+            </div>
+          </div>
+        </section>
+
+        <div className="vl-marquee" aria-hidden>
+          <div>
+            {[...c.marquee, ...c.marquee].map((m, i) => (
+              <span key={i}>
+                {m} <Logo size={16} mono />
+              </span>
+            ))}
           </div>
         </div>
-      </header>
 
-      <main>
-        <section className="l-hero" data-enter>
-          <div className="l-wrap l-hero-grid">
-            <div className="l-hero-text">
-              <h1>{c.h1}</h1>
-              <p className="l-lead">{c.sub}</p>
-              <div className="l-actions">
-                {primary}
-                {signedIn ? null : (
-                  <Btn to="/login" kind="ghost">
-                    {c.login}
-                  </Btn>
-                )}
+        <section className="vl-sec" id="spaces">
+          <div className="vl-head" data-reveal>
+            <h2>{c.bentoH}</h2>
+            <p>{c.bentoP}</p>
+          </div>
+          <div className="vl-bento">
+            <article className="vl-card is-spaces" data-reveal>
+              <div className="vl-card-text">
+                <span className="vl-ic">
+                  <Users size={20} />
+                </span>
+                <h3>{c.spacesH}</h3>
+                <p>{c.spacesP}</p>
               </div>
-            </div>
-            <div className="l-hero-frame">
-              <AppFrame ar={ar} />
-            </div>
-          </div>
-        </section>
-
-        <section className="l-section" id="servers">
-          <div className="l-wrap l-split">
-            <div className="l-copy">
-              <h2>{c.s1h}</h2>
-              <p>{c.s1p}</p>
-            </div>
-            <div className="l-visual">
-              <ServersPanel ar={ar} />
-            </div>
-          </div>
-        </section>
-
-        <section className="l-section l-band" id="messages">
-          <div className="l-wrap l-split is-flip">
-            <div className="l-copy">
-              <h2>{c.s2h}</h2>
-              <p>{c.s2p}</p>
-            </div>
-            <div className="l-visual">
-              <div className="lm-panel lm-thread" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
-                <div className="lm-msg">
-                  {av(330, 'L')}
-                  <div>
-                    <p className="lm-meta">
-                      <b>Layla</b> <time>9:48 PM</time>
-                    </p>
-                    <p dir="auto">Clip from last round 👀</p>
-                    <div className="lm-shot is-tall" />
-                    <div className="lm-reacts">
-                      <span className="lm-react is-mine">😂 6</span>
-                      <span className="lm-react">🔥 3</span>
-                      <span className="lm-react">🎉 2</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="lm-mention-row">
-                  <AtSign size={14} />
-                  <span>{ar ? 'أشار إليك Omar في #لقطات' : 'Omar mentioned you in #clips'}</span>
-                  <i className="lm-badge is-inline">1</i>
-                </div>
+              <div className="vl-spaces" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
+                <span className="vl-role" style={{ '--c': '#4aa8ff' } as CSSProperties}>
+                  {ar ? 'المشرفون' : 'Moderators'}
+                </span>
+                <span className="vl-role" style={{ '--c': '#3ccf8e' } as CSSProperties}>
+                  {ar ? 'الكباتن' : 'Captains'}
+                </span>
+                <span className="vl-role" style={{ '--c': '#f2b84b' } as CSSProperties}>
+                  {ar ? 'الضيوف' : 'Guests'}
+                </span>
+                <span className="vl-event">
+                  <CalendarDays size={16} />
+                  <span>
+                    <b>{ar ? 'بطولة الجمعة' : 'Friday tournament'}</b>
+                    <small>{ar ? '9 مساءً · 24 مهتم' : '9 PM · 24 interested'}</small>
+                  </span>
+                </span>
+                <span className="vl-invite">
+                  <Link2 size={14} /> <span dir="ltr">vibe.app/invite/aB3dE9</span>
+                </span>
               </div>
-            </div>
+            </article>
+
+            <article className="vl-card is-calls" id="calls" data-reveal>
+              <div className="vl-card-text">
+                <span className="vl-ic">
+                  <MonitorUp size={20} />
+                </span>
+                <h3>{c.callsH}</h3>
+                <p>{c.callsP}</p>
+              </div>
+              <div className="vl-mini-call" aria-hidden>
+                {[262, 196, 152, 330].map((h, i) => (
+                  <span key={h} className={i % 3 === 0 ? 'is-talking' : ''} style={{ '--h': h } as CSSProperties}>
+                    <Av h={h} t={'MSOL'[i]} s={34} />
+                  </span>
+                ))}
+              </div>
+            </article>
+
+            <article className="vl-card is-msg" data-reveal>
+              <div className="vl-card-text">
+                <span className="vl-ic">
+                  <AtSign size={20} />
+                </span>
+                <h3>{c.msgH}</h3>
+                <p>{c.msgP}</p>
+              </div>
+              <ChatCard ar={ar} />
+            </article>
+
+            <article className="vl-card is-reels" id="reels" data-reveal>
+              <Phone clip="eagle" ar={ar} small />
+              <div className="vl-card-text">
+                <span className="vl-ic">
+                  <Heart size={20} />
+                </span>
+                <h3>{c.reelsH}</h3>
+                <p>{c.reelsP}</p>
+              </div>
+            </article>
+
+            <article className="vl-card is-live" id="live" data-reveal>
+              <div className="vl-live" aria-hidden>
+                <video src="/fx/storm.mp4" poster="/fx/storm.jpg" autoPlay muted loop playsInline />
+                <span className="vl-live-tag">
+                  <Radio size={12} /> LIVE · 1.2K
+                </span>
+                <span className="vl-gift">🌹</span>
+                <span className="vl-gift is-2">💎</span>
+                <span className="vl-gift is-3">🚀</span>
+              </div>
+              <div className="vl-card-text">
+                <span className="vl-ic">
+                  <Gift size={20} />
+                </span>
+                <h3>{c.liveH}</h3>
+                <p>{c.liveP}</p>
+              </div>
+            </article>
+
+            <article className="vl-card is-ar" data-reveal>
+              <div className="vl-hello" aria-hidden>
+                <span lang="ar" dir="rtl">
+                  أهلاً
+                </span>
+                <span lang="en" dir="ltr">
+                  Hello
+                </span>
+              </div>
+              <div className="vl-card-text">
+                <h3>{c.arH}</h3>
+                <p>{c.arP}</p>
+              </div>
+            </article>
           </div>
         </section>
 
-        <section className="l-section" id="arabic">
-          <div className="l-wrap l-type">
-            <div className="l-type-words" aria-hidden>
-              <span lang="ar" dir="rtl">
-                أهلاً
-              </span>
-              <span lang="en" dir="ltr">
-                Hello
-              </span>
-            </div>
-            <div className="l-copy l-type-copy">
-              <h2>{c.s3h}</h2>
-              <p>{c.s3p}</p>
-            </div>
+        <section className="vl-sec">
+          <div className="vl-head" data-reveal>
+            <h2>{c.stepsH}</h2>
           </div>
+          <ol className="vl-steps">
+            {c.steps.map(([h, p], i) => (
+              <li key={h} data-reveal style={{ '--d': `${i * 90}ms` } as CSSProperties}>
+                <span className="vl-step-n">{i + 1}</span>
+                <span className="vl-step-ic">{[<Plus key="a" size={22} />, <Link2 key="b" size={22} />, <Video key="c" size={22} />][i]}</span>
+                <h3>{h}</h3>
+                <p>{p}</p>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        <section className="l-section l-band" id="friends">
-          <div className="l-wrap l-split">
-            <div className="l-copy">
-              <h2>{c.s4h}</h2>
-              <p>{c.s4p}</p>
-            </div>
-            <div className="l-visual">
-              <FriendsPanel ar={ar} />
-            </div>
-          </div>
+        <section className="vl-sec vl-safe" data-reveal>
+          <span className="vl-ic is-big">
+            <Shield size={26} />
+          </span>
+          <h2>{c.safeH}</h2>
+          <ul>
+            {c.safe.map((x, i) => (
+              <li key={x}>
+                {[<Flag key="a" size={16} />, <Shield key="b" size={16} />, <Users key="c" size={16} />, <BadgeCheck key="d" size={16} />][i]} {x}
+              </li>
+            ))}
+          </ul>
         </section>
 
-        <section className="l-close">
-          <div className="l-wrap l-close-inner">
-            <h2>{c.closeH}</h2>
-            <p>{c.closeP}</p>
-            <div className="l-actions">{primary}</div>
-          </div>
+        <section className="vl-close" data-reveal>
+          <span className="vl-close-logo">
+            <Logo size={96} />
+          </span>
+          <h2>{c.closeH}</h2>
+          <p>{c.closeP}</p>
+          <div className="vl-cta">{primary}</div>
         </section>
       </main>
 
-      <footer className="l-foot">
-        <div className="l-wrap l-foot-row">
-          <Logo size={22} wordmark />
-          <span>{c.by}</span>
-          <span className="l-foot-links">
-            <a href="/login" onClick={(e) => { e.preventDefault(); navigate('/login'); }}>
-              {c.login}
-            </a>
-            <button type="button" className="l-lang" onClick={() => setPref('locale', ar ? 'en' : 'ar')}>
-              {c.lang}
-            </button>
-          </span>
-        </div>
+      <footer className="vl-foot">
+        <Logo size={24} wordmark />
+        <span>{c.by}</span>
+        <span className="vl-foot-links">
+          <a
+            href="/login"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/login');
+            }}
+          >
+            {c.login}
+          </a>
+          <button type="button" className="vl-lang" onClick={() => setPref('locale', ar ? 'en' : 'ar')}>
+            {c.lang}
+          </button>
+        </span>
       </footer>
     </div>
   );

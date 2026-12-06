@@ -41,10 +41,8 @@ export function AuthFrame({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-art" aria-hidden>
-        <svg viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">
-          <path d="M120 140h170l150 345-90 195z" className="auth-art-a" />
-          <path d="M520 140h170L450 680l-85-195z" className="auth-art-b" />
-        </svg>
+        <i />
+        <i />
       </div>
       <header className="auth-top">
         <a href="/" className="auth-brand" onClick={(e) => { e.preventDefault(); navigate('/'); }}>

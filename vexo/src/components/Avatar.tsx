@@ -1,5 +1,5 @@
 import { ImagePlus } from 'lucide-react';
-import { useRef, type CSSProperties } from 'react';
+import { useId, useRef, type CSSProperties } from 'react';
 import { usePresence } from '../data/session';
 import type { Presence, UserProfile } from '../data/types';
 import { t } from '../lib/i18n';
@@ -87,19 +87,32 @@ export function ServerIcon({ name, icon, id, size = 48 }: { name: string; icon: 
   );
 }
 
-export function Logo({ size = 28, wordmark = false }: { size?: number; wordmark?: boolean }) {
+/** The VIBE mark: a figure with raised arms that is also a V, on the VIBE gradient.
+ * `mono` draws the mark alone in the current colour. */
+export function Logo({ size = 28, wordmark = false, mono = false }: { size?: number; wordmark?: boolean; mono?: boolean }) {
+  const id = useId().replace(/:/g, '');
   return (
     <span className="logo">
       <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden={wordmark || undefined} role={wordmark ? undefined : 'img'} aria-label={wordmark ? undefined : 'VIBE'}>
-        <defs>
-          <linearGradient id="vx-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#ff8a00" />
-            <stop offset="1" stopColor="#ff3d00" />
-          </linearGradient>
-        </defs>
-        <rect width="64" height="64" rx="18" fill="#0d0d0d" />
-        <path d="M12 16h11l9 21 9-21h11L37.5 50h-11z" fill="url(#vx-bg)" />
-        <path d="M27.5 20.5 38 26.5 27.5 32.5z" fill="#fff" />
+        {mono ? null : (
+          <>
+            <defs>
+              <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="#ffa62b" />
+                <stop offset=".5" stopColor="#ff5722" />
+                <stop offset="1" stopColor="#ff1f6a" />
+              </linearGradient>
+              <radialGradient id={`${id}h`} cx=".25" cy="0" r="1">
+                <stop offset="0" stopColor="#fff" stopOpacity=".28" />
+                <stop offset=".6" stopColor="#fff" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="64" height="64" rx="19" fill={`url(#${id}g)`} />
+            <rect width="64" height="64" rx="19" fill={`url(#${id}h)`} />
+          </>
+        )}
+        <path d="M13 23c5.5 0 7.5 3 10 9.5S27.5 47 32 47s6.5-8 9-14.5S45.5 23 51 23" fill="none" stroke={mono ? 'currentColor' : '#fff'} strokeWidth="7.5" strokeLinecap="round" />
+        <circle cx="32" cy="19" r="5" fill={mono ? 'currentColor' : '#fff'} />
       </svg>
       {wordmark ? <span className="logo-word">VIBE</span> : null}
     </span>

@@ -20,7 +20,7 @@ self.addEventListener('push', (event) => {
       // Vexo is open and in front: it shows the message itself.
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return;
-      await self.registration.showNotification(d.title || n.title || 'Vexo', {
+      await self.registration.showNotification(d.title || n.title || 'VIBE', {
         body: d.body || n.body || '',
         tag: d.tag || url,
         renotify: true,
