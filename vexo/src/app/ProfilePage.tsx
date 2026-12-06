@@ -1,7 +1,7 @@
 // VIBE profile: cover, picture, name with the blue tick, bio, place and link; following,
 // followers and likes; Follow and Message; and Videos · Liked · Saved.
 import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
-import { BadgeCheck, ChevronLeft, Eye, Link2, MapPin, MessageCircle, Settings } from 'lucide-react';
+import { BadgeCheck, ChevronLeft, Eye, Link2, Lock, MapPin, MessageCircle, Settings } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Avatar, hueFor } from '../components/Avatar';
 import { BannerArt, legendOf } from '../components/Cosmetics';
@@ -14,17 +14,7 @@ import { db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
 import { openOverlay } from './state';
-import { fmtN, reelUrl, setFollow, useFollowing, type Reel } from './Reels';
-
-const toReel = (id: string, d: Record<string, unknown>): Reel => ({
-  id,
-  author: String(d.author ?? ''),
-  key: String(d.key ?? ''),
-  caption: String(d.caption ?? ''),
-  likes: Number(d.likes) || 0,
-  views: Number(d.views) || 0,
-  createdAt: (d.createdAt as { toMillis?: () => number })?.toMillis?.() ?? Date.now(),
-});
+import { fmtN, ReelThumb, setFollow, toReel, useFollowing, type Reel } from './Reels';
 
 function useCount(field: 'from' | 'to', uid: string) {
   const [n, setN] = useState(0);
@@ -37,8 +27,8 @@ function useAuthorReels(uid: string) {
   useEffect(
     () =>
       onSnapshot(
-        query(collection(db, 'reels'), where('author', '==', uid)),
-        (qs) => setList(qs.docs.map((d) => toReel(d.id, d.data())).sort((a, b) => b.createdAt - a.createdAt)),
+        uid === myUid() ? query(collection(db, 'reels'), where('author', '==', uid)) : query(collection(db, 'reels'), where('author', '==', uid), where('audience', '==', 'all')),
+        (qs) => setList(qs.docs.map(toReel).filter((r) => r.audience !== 'draft').sort((a, b) => b.createdAt - a.createdAt)),
         () => {},
       ),
     [uid],
@@ -56,7 +46,7 @@ function usePointed(coll: 'likes' | 'saves', uid: string, on: boolean) {
       async (qs) => {
         const ids = qs.docs.map((d) => ({ id: String(d.get('reel')), at: d.get('at')?.toMillis?.() ?? 0 })).sort((a, b) => b.at - a.at).slice(0, 60);
         const docs = await Promise.all(ids.map((x) => getDoc(doc(db, 'reels', x.id)).catch(() => null)));
-        setList(docs.filter((d) => d?.exists()).map((d) => toReel(d!.id, d!.data()!)));
+        setList(docs.filter((d) => d?.exists()).map((d) => toReel(d!)));
       },
       () => setList([]),
     );
@@ -72,9 +62,9 @@ function Grid({ list, empty }: { list: Reel[] | null; empty: string }) {
       {list.map((r) => (
         <li key={r.id}>
           <button type="button" className="vp-tile" onClick={() => navigate(`/channels/@me/reels?r=${r.id}`)}>
-            <video src={`${reelUrl(r.key)}#t=0.5`} preload="metadata" muted playsInline />
+            <ReelThumb r={r} />
             <span>
-              <Eye size={12} aria-hidden /> {fmtN(r.views)}
+              {r.audience === 'me' ? <Lock size={12} aria-label="private" /> : <Eye size={12} aria-hidden />} {fmtN(r.views)}
             </span>
           </button>
         </li>

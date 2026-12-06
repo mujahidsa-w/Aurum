@@ -809,8 +809,8 @@ export async function lemonWebhook(req, env) {
 export const REEL_MAX_BYTES = 600 * 1024 * 1024;
 /** A Worker takes at most 100 MB per request, so big videos go up in parts (R2 multipart). */
 export const REEL_PART_BYTES = 40 * 1024 * 1024;
-const REEL_TYPES = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
-const KEY_RE = /^reels\/([A-Za-z0-9]{6,40})\/[a-z0-9]{10,40}\.(mp4|mov|webm)$/;
+const REEL_TYPES = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const KEY_RE = /^reels\/([A-Za-z0-9]{6,40})\/[a-z0-9]{10,40}\.(mp4|mov|webm|jpg|png|webp)$/;
 
 /**
  * POST /reels/upload/start {type, size}        → {key, uploadId, partSize}
@@ -859,7 +859,7 @@ export async function reelUpload(req, env, pathname) {
 }
 
 export async function reelGet(req, env, key) {
-  if (!env.REELS || !/^reels\/[A-Za-z0-9]{6,40}\/[a-z0-9]{10,40}\.(mp4|mov|webm)$/.test(key)) return json({ error: 'not-found' }, 404);
+  if (!env.REELS || !KEY_RE.test(key)) return json({ error: 'not-found' }, 404);
   const range = req.headers.get('Range');
   let r;
   const m = range && /^bytes=(\d+)-(\d*)$/.exec(range);

@@ -92,14 +92,50 @@ const REELS = {
     await step('Ali posts a reel: the video goes to storage, the record to the database', async () => {
       await A.goto(`${BASE}/channels/@me/reels`);
       await A.locator('.tab-create').click();
-      await A.locator('.reel-new input[type=file]').setInputFiles(path.join(__dirname, '../../public/fx/lion.mp4'));
-      await A.locator('.reel-new-preview').waitFor();
-      await A.locator('.reel-new input.input').fill('My lion 🦁');
-      await A.getByRole('button', { name: 'Post' }).click();
+      await A.locator('.cr-pick input[type=file]').setInputFiles(path.join(__dirname, '../../public/fx/lion.mp4'));
+      await A.locator('video.cr-media').waitFor();
+      await A.locator('.cr-frames button').nth(2).click({ timeout: 15000 });
+      await A.locator('.cr-caption').fill('My lion 🦁 ');
+      await A.getByRole('button', { name: 'Hashtags' }).click();
+      await A.keyboard.type('wild');
+      await A.getByRole('button', { name: 'Location' }).click();
+      await A.locator('.cr-place input').fill('Amman');
+      await A.waitForTimeout(400);
+      await A.screenshot({ path: `${SP}/shots/vibe-create.png` });
+      await A.getByRole('button', { name: 'Publish' }).click();
       await A.getByText('Your reel is up!').waitFor({ timeout: 20000 });
       assert([...store.keys()].some((k) => k.startsWith(`reels/${ali}/`)), 'stored under his id');
-      rid = (await until(async () => (await H.list('reels')).find((x) => x.author === ali)))?.id;
+      const rec = await until(async () => (await H.list('reels')).find((x) => x.author === ali));
+      rid = rec?.id;
       assert(rid, 'record made');
+      assert(rec.caption === 'My lion 🦁 #wild' && rec.location === 'Amman' && rec.audience === 'all' && rec.kind === 'video' && rec.cover > 0.5, JSON.stringify(rec));
+    });
+    await step('Ali posts a photo for "only me" and keeps one as a draft: Sara sees neither', async () => {
+      await A.locator('.tab-create').click();
+      await A.locator('.cr-pick input[type=file]').setInputFiles(path.join(__dirname, '../../public/icon-512.png'));
+      await A.locator('img.cr-media').waitFor();
+      await A.locator('.cr-caption').fill('secret pic');
+      await A.getByRole('radio', { name: 'Only me' }).click();
+      await A.getByRole('button', { name: 'Publish' }).click();
+      const pic = await until(async () => (await H.list('reels')).find((x) => x.caption === 'secret pic'));
+      assert(pic && pic.kind === 'photo' && pic.audience === 'me' && /\.(jpg|png)$/.test(pic.key), JSON.stringify(pic));
+      await A.locator('.tab-create').click();
+      await A.locator('.cr-pick input[type=file]').setInputFiles(path.join(__dirname, '../../public/icon-512.png'));
+      await A.locator('.cr-caption').fill('later pic');
+      await A.getByRole('button', { name: 'Save draft' }).click();
+      await A.getByText('Saved to drafts').waitFor({ timeout: 20000 });
+      const draft = await until(async () => (await H.list('reels')).find((x) => x.caption === 'later pic'));
+      assert(draft?.audience === 'draft', 'draft stored');
+      // Sara sees only the public one on his profile.
+      await B.goto(`${BASE}/channels/@me/profile?u=${ali}`);
+      await B.locator('.vp-grid .vp-tile').first().waitFor();
+      assert((await B.locator('.vp-grid .vp-tile').count()) === 1, 'only the public reel shows to Sara');
+      // Ali publishes the draft from the drafts sheet.
+      await A.locator('.tab-create').click();
+      await A.locator('.cr-drafts-btn').click();
+      await A.locator('.cr-drafts li', { hasText: 'later pic' }).getByRole('button', { name: 'Publish' }).click();
+      assert(await until(async () => (await H.list('reels')).find((x) => x.id === draft.id && x.audience === 'all')), 'draft published');
+      await A.locator('.cr-top').getByRole('button', { name: 'Close' }).click();
     });
     await step('Sara sees it play in the feed', async () => {
       await B.goto(`${BASE}/channels/@me/reels?r=${rid}`);

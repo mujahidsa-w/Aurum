@@ -2,11 +2,10 @@
 // The video files live on Cloudflare R2 behind the push sender (/reels/upload, /reels/v/…);
 // Firestore holds the record (reels/{id}).
 import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
-import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Music2, Plus, Send, Share2, Trash2, VolumeX } from 'lucide-react';
+import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Music2, MapPin, Plus, Send, Share2, Trash2, VolumeX } from 'lucide-react';
 import { sendMessage } from '../data/api';
 import { toMessage } from '../data/models';
 import type { Message } from '../data/types';
-import { compressVideo } from '../lib/compressVideo';
 import { GiftCard } from '../components/Gifts';
 import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
@@ -20,6 +19,7 @@ import { useT } from '../lib/i18n';
 import { PUSH_URL } from '../lib/push';
 import { navigate } from '../lib/router';
 import { createStore } from '../lib/store';
+import { CreatePost } from './Create';
 
 export interface Reel {
   id: string;
@@ -29,8 +29,13 @@ export interface Reel {
   likes: number;
   views: number;
   createdAt: number;
+  kind: 'video' | 'photo';
+  audience: 'all' | 'me' | 'draft';
+  location: string;
+  comments: boolean;
+  cover: number;
 }
-const toReel = (d: { id: string; get: (k: string) => unknown }): Reel => ({
+export const toReel = (d: { id: string; get: (k: string) => unknown }): Reel => ({
   id: d.id,
   author: String(d.get('author') ?? ''),
   key: String(d.get('key') ?? ''),
@@ -38,7 +43,17 @@ const toReel = (d: { id: string; get: (k: string) => unknown }): Reel => ({
   likes: Number(d.get('likes')) || 0,
   views: Number(d.get('views')) || 0,
   createdAt: (d.get('createdAt') as { toMillis?: () => number })?.toMillis?.() ?? Date.now(),
+  kind: d.get('kind') === 'photo' ? 'photo' : 'video',
+  audience: d.get('audience') === 'me' ? 'me' : d.get('audience') === 'draft' ? 'draft' : 'all',
+  location: String(d.get('location') ?? ''),
+  comments: d.get('comments') !== false,
+  cover: Number(d.get('cover')) || 0.5,
 });
+
+/** A still for grids: the photo, or the video at its chosen cover frame. */
+export function ReelThumb({ r }: { r: Reel }) {
+  return r.kind === 'photo' ? <img src={reelUrl(r.key)} alt="" loading="lazy" /> : <video src={`${reelUrl(r.key)}#t=${r.cover}`} preload="metadata" muted playsInline />;
+}
 
 // ---------- following ----------
 export function useFollowing() {
@@ -70,7 +85,7 @@ export const newReel$ = createStore(false);
 export const openNewReel = () => newReel$.set(true);
 export function NewReelHost() {
   const on = newReel$.use();
-  return on ? <NewReel onClose={() => newReel$.set(false)} /> : null;
+  return on ? <CreatePost onClose={() => newReel$.set(false)} /> : null;
 }
 export { useReelsFeed as useAllReels };
 
@@ -82,7 +97,7 @@ function useReelsFeed() {
   useEffect(
     () =>
       onSnapshot(
-        query(collection(db, 'reels'), orderBy('createdAt', 'desc'), limit(100)),
+        query(collection(db, 'reels'), where('audience', '==', 'all'), orderBy('createdAt', 'desc'), limit(100)),
         (qs) => setList(qs.docs.map(toReel)),
         () => setList([]),
       ),
@@ -92,7 +107,7 @@ function useReelsFeed() {
 }
 
 /** How long a picked video is (seconds), from its metadata. */
-function durationOf(file: File) {
+export function durationOf(file: File) {
   return new Promise<number>((ok) => {
     const v = document.createElement('video');
     v.preload = 'metadata';
@@ -105,7 +120,13 @@ function durationOf(file: File) {
   });
 }
 
-export async function postReel(file: File, caption: string, onProgress?: (p: number) => void) {
+export interface PostOptions {
+  audience?: 'all' | 'me' | 'draft';
+  location?: string;
+  comments?: boolean;
+  cover?: number;
+}
+export async function postReel(file: File, caption: string, onProgress?: (p: number) => void, o: PostOptions = {}) {
   const token = await auth.currentUser?.getIdToken();
   if (!token || !PUSH_URL) throw new Error('not-ready');
   const call = async (path: string, init: RequestInit) => {
@@ -115,7 +136,9 @@ export async function postReel(file: File, caption: string, onProgress?: (p: num
     return j;
   };
   // Big videos go up in parts (a server takes at most 100 MB at once), with progress.
-  const start = await call('/reels/upload/start', { method: 'POST', body: JSON.stringify({ type: file.type || 'video/mp4', size: file.size }) });
+  const start = await call('/reels/upload/start', { method: 'POST', body: JSON.stringify({ type: file.type || 'video/mp4', size: file.size }) }).catch((e: Error) => {
+    throw e.message === 'video-only' ? new Error('bad-type') : e;
+  });
   const partSize: number = start.partSize;
   const parts: { partNumber: number; etag: string }[] = [];
   let sent = 0;
@@ -143,7 +166,18 @@ export async function postReel(file: File, caption: string, onProgress?: (p: num
   }
   const { key } = await call('/reels/upload/done', { method: 'POST', body: JSON.stringify({ key: start.key, uploadId: start.uploadId, parts }) });
   const ref = doc(collection(db, 'reels'));
-  await setDoc(ref, { author: myUid(), key, caption: caption.trim().slice(0, 300), createdAt: serverTimestamp(), likes: 0 });
+  await setDoc(ref, {
+    author: myUid(),
+    key,
+    caption: caption.trim().slice(0, 2200),
+    createdAt: serverTimestamp(),
+    likes: 0,
+    kind: file.type.startsWith('image/') ? 'photo' : 'video',
+    audience: o.audience ?? 'all',
+    location: (o.location ?? '').trim().slice(0, 60),
+    comments: o.comments ?? true,
+    cover: Math.max(0, Math.round((o.cover ?? 0.5) * 10) / 10),
+  });
   return ref.id;
 }
 
@@ -235,16 +269,16 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
   useEffect(() => {
     const el = ref.current;
     const v = video.current;
-    if (!el || !v) return;
+    if (!el) return;
     const io = new IntersectionObserver(
       ([e]) => {
         if (e.intersectionRatio > 0.6) {
-          v.play().catch(() => {});
+          v?.play().catch(() => {});
           if (!viewed.has(r.id)) {
             viewed.add(r.id);
             updateDoc(doc(db, 'reels', r.id), { views: increment(1) }).catch(() => {});
           }
-        } else v.pause();
+        } else v?.pause();
       },
       { threshold: [0, 0.6, 1] },
     );
@@ -289,7 +323,11 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
   };
   return (
     <section className="reel" ref={ref}>
-      <video ref={video} className="reel-video" src={reelUrl(r.key)} loop playsInline muted={muted} preload="metadata" onDoubleClick={() => !liked && void like()} onClick={onMute} />
+      {r.kind === 'photo' ? (
+        <img className="reel-video reel-photo" src={reelUrl(r.key)} alt="" onDoubleClick={() => !liked && void like()} />
+      ) : (
+        <video ref={video} className="reel-video" src={reelUrl(r.key)} loop playsInline muted={muted} preload="metadata" onDoubleClick={() => !liked && void like()} onClick={onMute} />
+      )}
       {burst ? <Heart key={burst} className="reel-burst" size={110} fill="currentColor" aria-hidden /> : null}
       <div className="reel-side">
         <div className="reel-creator">
@@ -306,7 +344,7 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
           <Heart size={32} fill={liked ? 'currentColor' : '#fff'} strokeWidth={liked ? 2 : 0} />
           <span>{fmtN(r.likes)}</span>
         </button>
-        <button type="button" className="reel-act" aria-label={t('reel.comment')} onClick={() => setComments(true)}>
+        <button type="button" className="reel-act" aria-label={t('reel.comment')} disabled={!r.comments} title={r.comments ? undefined : t('cr.commentsOff')} onClick={() => setComments(true)}>
           <MessageCircle size={32} fill="#fff" strokeWidth={0} />
           <span>{fmtN(commentCount)}</span>
         </button>
@@ -346,75 +384,17 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
             {r.caption.split(/(#[\p{L}\p{N}_]+)/u).map((part, k) => (part.startsWith('#') ? <b key={k}>{part}</b> : part))}
           </p>
         ) : null}
+        {r.location ? (
+          <span className="reel-place" dir="auto">
+            <MapPin size={13} aria-hidden /> {r.location}
+          </span>
+        ) : null}
         <span className="reel-sound">
           <Music2 size={14} aria-hidden /> {t('reel.originalSound', { name: author?.displayName ?? '' })} · <Eye size={13} aria-hidden /> {fmtN(r.views)}
         </span>
       </div>
       {comments ? <Comments r={r} onClose={() => setComments(false)} /> : null}
     </section>
-  );
-}
-
-function NewReel({ onClose }: { onClose: () => void }) {
-  const t = useT();
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState('');
-  const [caption, setCaption] = useState('');
-  const [progress, setProgress] = useState<number | null>(null);
-  const [stage, setStage] = useState<'compress' | 'upload'>('upload');
-  const pick = async (f: File | undefined) => {
-    if (!f) return;
-    if (!f.type.startsWith('video/')) return toast(t('reel.videoOnly'), 'error');
-    if (f.size > MAX_REEL_BYTES) return toast(t('reel.tooBig'), 'error');
-    if ((await durationOf(f)) > MAX_REEL_SECONDS + 0.5) return toast(t('reel.tooLong', { n: MAX_REEL_SECONDS }), 'error');
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
-  };
-  useEffect(() => () => (preview ? URL.revokeObjectURL(preview) : undefined), [preview]);
-  return (
-    <Modal
-      open
-      onClose={() => progress === null && onClose()}
-      title={t('reel.new')}
-      size="sm"
-      footer={
-        <Button
-          disabled={!file}
-          loading={progress !== null}
-          onClick={async () => {
-            if (!file) return;
-            setProgress(0);
-            try {
-              // Small first, like short-video apps: big videos are re-encoded at up to 720p.
-              let up = file;
-              if (file.size > 20 * 1024 * 1024) {
-                setStage('compress');
-                up = (await compressVideo(file, setProgress)) ?? file;
-              }
-              setStage('upload');
-              setProgress(0);
-              await postReel(up, caption, setProgress);
-              toast(t('reel.posted'), 'success');
-              onClose();
-            } catch (e) {
-              setProgress(null);
-              toast((e as Error).message === 'reels-not-configured' ? t('reel.notReady') : t('reel.failed'), 'error');
-            }
-          }}
-        >
-          {progress === null ? t('reel.post') : `${stage === 'compress' ? t('reel.compressing') : t('reel.uploading')} ${Math.round(progress * 100)}%`}
-        </Button>
-      }
-    >
-      <div className="reel-new">
-        {preview ? <video className="reel-new-preview" src={preview} controls playsInline /> : null}
-        <label className="btn btn-secondary reel-pick">
-          {file ? t('reel.change') : t('reel.pick', { n: MAX_REEL_SECONDS })}
-          <input type="file" accept="video/*" hidden onChange={(e) => void pick(e.target.files?.[0])} />
-        </label>
-        <input className="input" placeholder={t('reel.captionPh')} value={caption} maxLength={300} onChange={(e) => setCaption(e.target.value)} dir="auto" />
-      </div>
-    </Modal>
   );
 }
 
@@ -471,8 +451,8 @@ export function ProfileReels({ uid, onOpen }: { uid: string; onOpen?: () => void
   useEffect(
     () =>
       onSnapshot(
-        query(collection(db, 'reels'), where('author', '==', uid)),
-        (qs) => setList(qs.docs.map(toReel).sort((a, b) => b.createdAt - a.createdAt)),
+        uid === myUid() ? query(collection(db, 'reels'), where('author', '==', uid)) : query(collection(db, 'reels'), where('author', '==', uid), where('audience', '==', 'all')),
+        (qs) => setList(qs.docs.map(toReel).filter((r) => r.audience !== 'draft').sort((a, b) => b.createdAt - a.createdAt)),
         () => {},
       ),
     [uid],
@@ -510,7 +490,7 @@ export function ProfileReels({ uid, onOpen }: { uid: string; onOpen?: () => void
                   navigate(`/channels/@me/reels?r=${r.id}`);
                 }}
               >
-                <video src={`${reelUrl(r.key)}#t=0.5`} preload="metadata" muted playsInline />
+                <ReelThumb r={r} />
                 <span>
                   <Eye size={11} aria-hidden /> {fmtN(r.views)}
                 </span>

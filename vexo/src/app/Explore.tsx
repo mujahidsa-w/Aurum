@@ -10,7 +10,7 @@ import type { UserProfile } from '../data/types';
 import { db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
-import { fmtN, reelScore, reelUrl, useAllReels, type Reel } from './Reels';
+import { fmtN, reelScore, ReelThumb, reelUrl, useAllReels, type Reel } from './Reels';
 
 function usePeopleSearch(q: string) {
   const [list, setList] = useState<UserProfile[]>([]);
@@ -47,7 +47,7 @@ function Tile({ r }: { r: Reel }) {
   return (
     <li>
       <button type="button" className="ex-tile" onClick={() => navigate(`/channels/@me/reels?r=${r.id}`)}>
-        <video src={`${reelUrl(r.key)}#t=0.5`} preload="metadata" muted playsInline />
+        <ReelThumb r={r} />
         <span>
           <Eye size={11} aria-hidden /> {fmtN(r.views)}
         </span>
@@ -88,7 +88,13 @@ export function ExplorePage() {
       </div>
       {tags[0] || ranked[0] ? (
         <div className="ex-hero">
-          {ranked[0] ? <video className="ex-hero-video" src={`${reelUrl(ranked[0].key)}#t=1`} preload="metadata" muted playsInline /> : null}
+          {ranked[0] ? (
+            ranked[0].kind === 'photo' ? (
+              <img className="ex-hero-video" src={reelUrl(ranked[0].key)} alt="" />
+            ) : (
+              <video className="ex-hero-video" src={`${reelUrl(ranked[0].key)}#t=${ranked[0].cover}`} preload="metadata" muted playsInline />
+            )
+          ) : null}
           <div className="ex-hero-text">
             <span className="ex-hero-kicker">
               <Flame size={14} aria-hidden /> {t('ex.trendingKicker')}

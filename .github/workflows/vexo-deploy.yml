@@ -63,7 +63,7 @@ jobs:
           # also need permission to look them up (Service Usage).
           mkdir -p ~/.config/configstore
           echo '{"apiEnablementCache":{"vexo-3d60f":{"firestore.googleapis.com":true,"firebaserules.googleapis.com":true,"firebasehosting.googleapis.com":true,"cloudresourcemanager.googleapis.com":true,"firebase.googleapis.com":true}}}' > ~/.config/configstore/firebase-tools.json
-          npx -y firebase-tools@14 deploy --only firestore:rules,hosting --project vexo-3d60f --non-interactive
+          npx -y firebase-tools@14 deploy --only firestore:rules,firestore:indexes,hosting --project vexo-3d60f --non-interactive
           rm -f "$RUNNER_TEMP/firebase-key.json"
           echo "### Published to https://vexo-3d60f.web.app" >> "$GITHUB_STEP_SUMMARY"
 

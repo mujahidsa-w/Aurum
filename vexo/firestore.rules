@@ -560,13 +560,18 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == me();
     }
     match /reels/{rid} {
-      allow read: if signedIn();
+      // Everyone sees posts for everyone; "only me" posts and drafts only their author.
+      allow read: if signedIn() && (resource.data.audience == 'all' || resource.data.author == me());
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['author', 'key', 'caption', 'createdAt', 'likes'])
+        && request.resource.data.keys().hasOnly(['author', 'key', 'caption', 'createdAt', 'likes', 'kind', 'audience', 'location', 'comments', 'cover'])
         && request.resource.data.author == me()
         && request.resource.data.key is string
-        && request.resource.data.key.matches('^reels/' + me() + '/[a-z0-9]{10,40}[.](mp4|mov|webm)$')
-        && str(request.resource.data.caption, 300)
+        && request.resource.data.key.matches('^reels/' + me() + '/[a-z0-9]{10,40}[.](mp4|mov|webm|jpg|png|webp)$')
+        && request.resource.data.kind in ['video', 'photo']
+        && request.resource.data.audience in ['all', 'me', 'draft']
+        && str(request.resource.data.location, 60) && request.resource.data.comments is bool
+        && request.resource.data.get('cover', 0) is number
+        && str(request.resource.data.caption, 2200)
         && request.resource.data.createdAt == request.time && request.resource.data.likes == 0;
       // A view: anyone adds one.
       allow update: if signedIn() && onlyChanged(['views'])
@@ -575,9 +580,13 @@ service cloud.firestore {
         && ((request.resource.data.likes == resource.data.likes + 1 && !exists(likePath(rid)) && existsAfter(likePath(rid)))
           || (request.resource.data.likes == resource.data.likes - 1 && exists(likePath(rid)) && !existsAfter(likePath(rid))));
       allow delete: if signedIn() && resource.data.author == me();
+      // The author can publish a draft or change who sees it.
+      allow update: if signedIn() && resource.data.author == me() && onlyChanged(['audience', 'caption'])
+        && request.resource.data.audience in ['all', 'me', 'draft'] && str(request.resource.data.caption, 2200);
       match /messages/{mid} {
         allow read: if signedIn();
-        allow create: if signedIn() && validNewMessage() && keepsForever() && request.resource.data.kind == 'default';
+        allow create: if signedIn() && validNewMessage() && keepsForever() && request.resource.data.kind == 'default'
+          && (get(reelPath(rid)).data.get('comments', true) == true || request.resource.data.get('gift', null) != null);
         allow delete: if signedIn() && (resource.data.authorId == me() || get(reelPath(rid)).data.author == me());
       }
     }
