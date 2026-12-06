@@ -1,5 +1,5 @@
 import { BellRing, Compass, Home, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { cheerRanks } from '../components/Ranks';
 import { announceReceived } from '../components/Gifts';
@@ -142,6 +142,11 @@ export function Shell({ route }: { route: Route }) {
 
   return (
     <div className={['shell', tabbar && 'has-tabbar'].filter(Boolean).join(' ')} data-pane={mobile} ref={shellRef}>
+      <div className="vibe-aurora" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </div>
       <ServerRail route={route} />
       <aside className="sidebar">
         <div className="sidebar-scroll">{sidebar}</div>
@@ -202,7 +207,8 @@ function TabBar({ route, pane }: { route: Route; pane: string }) {
     { id: 'me', label: t('tab.profile'), icon: <Avatar user={me} size={24} noFrame />, go: go('/channels/@me/profile') },
   ];
   return (
-    <nav className="tabbar" aria-label={t('tab.label')}>
+    <nav className="tabbar" aria-label={t('tab.label')} style={{ '--i': Math.max(0, tabs.findIndex((x) => x.id === active)) } as CSSProperties} data-active={active || 'none'}>
+      <span className="tab-glow" aria-hidden />
       {tabs.map((x) => (
         <button key={x.id} type="button" className={['tab', x.id === active && 'is-on', x.id === 'create' && 'tab-create'].filter(Boolean).join(' ')} aria-current={x.id === active ? 'page' : undefined} aria-label={x.label} onClick={x.go}>
           {x.icon}

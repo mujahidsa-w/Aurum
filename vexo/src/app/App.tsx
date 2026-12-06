@@ -4,6 +4,7 @@ import { Button, Layers } from '../components/ui';
 import { useSession } from '../data/session';
 import { useT } from '../lib/i18n';
 import { initNative, isNative } from '../lib/native';
+import { initFeel } from '../lib/feel';
 import { initPush, isStandalone } from '../lib/push';
 import { navigate, parseRoute, usePath } from '../lib/router';
 import { FinishProfilePage, LoginPage, RegisterPage, ResetPage } from '../pages/Auth';
@@ -44,6 +45,7 @@ export function App() {
   const s = useSession();
 
   useEffect(() => {
+    initFeel();
     initNative((to) => navigate(to));
     initPush((to) => navigate(to));
     // Opened from the iPhone/Android Home Screen: lay out like the app (safe areas, no zoom).

@@ -1,14 +1,36 @@
+import { flushSync } from 'react-dom';
+import { withTransition } from './feel';
 import { createStore } from './store';
 
 export const location$ = createStore(window.location.pathname + window.location.search);
 
-window.addEventListener('popstate', () => location$.set(window.location.pathname + window.location.search));
+// Page changes cross-fade (when the path changes; a new ?query on the same page does not).
+// Redirects, and anything that happens while a cross-fade is still running, apply at once.
+let fading = false;
+const here = () => window.location.pathname + window.location.search;
+const go = (to: string, plain = false) => {
+  const samePage = to.split('?')[0] === location$.get().split('?')[0];
+  if (samePage || plain || fading) return location$.set(to);
+  fading = true;
+  withTransition(
+    () => {
+      fading = false;
+      // The address bar is the truth: a redirect may have come in while waiting.
+      flushSync(() => location$.set(here()));
+    },
+    () => {
+      fading = false;
+      location$.set(here());
+    },
+  );
+};
+window.addEventListener('popstate', () => go(window.location.pathname + window.location.search));
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (to === window.location.pathname + window.location.search) return;
   if (opts.replace) window.history.replaceState(null, '', to);
   else window.history.pushState(null, '', to);
-  location$.set(to);
+  go(to, !!opts.replace);
 }
 
 export function usePath() {

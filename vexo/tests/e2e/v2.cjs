@@ -153,6 +153,7 @@ const SP = process.argv[2] || require('os').tmpdir();
       await B.getByRole('tab', { name: 'Rooms' }).click();
       await B.locator('.cm-room', { hasText: 'general' }).click();
       await B.waitForURL(new RegExp(`/channels/${sid}/${general.id}$`));
+      await B.locator('.composer-input').waitFor(); // the room is open (after the cross-fade)
       // next time, the room you were in
       await B.goto(`${BASE}/channels/@me`);
       await B.goto(`${BASE}/channels/${sid}`);

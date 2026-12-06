@@ -11406,3 +11406,237 @@ html.is-native .user-panel {
 .cm-member-pic { position: relative; }
 .cm-member-pic i { position: absolute; inset-inline-end: 1px; bottom: 1px; width: 13px; height: 13px; border: 2px solid var(--bg-raised); border-radius: 50%; background: #22c55e; }
 .reel-broken { position: absolute; inset: 40% 24px auto; text-align: center; color: rgba(255, 255, 255, 0.75); font-weight: 600; pointer-events: none; }
+
+/* =====================================================================
+   VIBE 4 — liquid glass. One material everywhere: frosted, lit from the
+   top edge, floating over a slow living light. Every touch answers.
+   ===================================================================== */
+:root {
+  --g-fill: linear-gradient(145deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.025) 55%, rgba(255, 255, 255, 0.045));
+  --g-fill-strong: linear-gradient(145deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04) 60%, rgba(255, 255, 255, 0.07));
+  --g-edge: rgba(255, 255, 255, 0.11);
+  --g-hi: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+  --g-blur: blur(22px) saturate(170%);
+  --g-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.85);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- the living light behind everything ---- */
+.vibe-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.vibe-aurora i {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  opacity: 0.55;
+  will-change: transform;
+}
+.vibe-aurora i:nth-child(1) { left: -25vmax; top: -30vmax; background: radial-gradient(circle, rgba(255, 106, 0, 0.55), transparent 65%); animation: aur-a 26s ease-in-out infinite alternate; }
+.vibe-aurora i:nth-child(2) { right: -30vmax; top: 10vh; background: radial-gradient(circle, rgba(255, 45, 85, 0.32), transparent 65%); animation: aur-b 32s ease-in-out infinite alternate; }
+.vibe-aurora i:nth-child(3) { left: 10vw; bottom: -40vmax; background: radial-gradient(circle, rgba(255, 170, 60, 0.3), transparent 65%); animation: aur-c 38s ease-in-out infinite alternate; }
+@keyframes aur-a { to { transform: translate(18vmax, 14vmax) scale(1.15); } }
+@keyframes aur-b { to { transform: translate(-16vmax, 20vmax) scale(0.9); } }
+@keyframes aur-c { to { transform: translate(12vmax, -18vmax) scale(1.2); } }
+:root[data-theme='light'] .vibe-aurora i { opacity: 0.28; }
+.shell { isolation: isolate; }
+:root[data-theme='dark'] .shell,
+:root[data-theme='midnight'] .shell { background: transparent; }
+:root[data-theme='dark'] .main,
+:root[data-theme='dark'] .phone-page,
+:root[data-theme='midnight'] .main,
+:root[data-theme='midnight'] .phone-page { background: transparent; }
+:root[data-theme='dark'] .sidebar,
+:root[data-theme='dark'] .rail,
+:root[data-theme='midnight'] .sidebar,
+:root[data-theme='midnight'] .rail {
+  background: rgba(10, 10, 12, 0.55);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+
+/* ---- the glass material ---- */
+.st-card, .st-me, .cm-room, .cm-member, .mod-row, .cr-write, .cr-settings, .cr-stage, .home-card, .live-card,
+.msg-chip, .ex-chip, .ex-search, .ex-hero, .ex-person, .ex-creator, .page-empty, .act-empty-ring, .vp-square,
+.me-card, .quick-link, .space-card, .shop-item, .rank-list, .comm-card, .catchup-dms > li, .sq-btn, .cm-tabs button span {
+  background: var(--g-fill) !important;
+  border: 1px solid var(--g-edge) !important;
+  box-shadow: var(--g-hi), var(--g-shadow);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+.cm-tabs button span, .sq-btn { box-shadow: var(--g-hi); }
+.page-head, .act-tabs, .cm-tabs, .reels-tabs {
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+.modal, .sheet, .popover, .menu, .psheet, .cr-sheet, .toast {
+  background: linear-gradient(160deg, rgba(40, 40, 46, 0.78), rgba(18, 18, 22, 0.86)) !important;
+  border: 1px solid var(--g-edge) !important;
+  box-shadow: var(--g-hi), 0 30px 80px -20px rgba(0, 0, 0, 0.9) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%) !important;
+  backdrop-filter: blur(30px) saturate(180%) !important;
+}
+.modal-backdrop, .sheet-backdrop {
+  background: rgba(0, 0, 0, 0.45) !important;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* A slow shine across glass cards when you point at them. */
+@media (hover: hover) {
+  .st-card, .cm-room, .cm-member, .home-card, .space-card, .shop-item, .me-card, .comm-card { position: relative; overflow: hidden; }
+  .cm-room::before, .cm-member::before, .space-card::before, .shop-item::before, .me-card::before, .comm-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.1) 48%, transparent 66%);
+    transform: translateX(-120%);
+    transition: transform 0.9s var(--out);
+    pointer-events: none;
+  }
+  .cm-room:hover::before, .cm-member:hover::before, .space-card:hover::before, .shop-item:hover::before, .me-card:hover::before, .comm-card:hover::before { transform: translateX(120%); }
+}
+
+/* ---- every control gives under the finger and springs back ---- */
+button, .btn, a.btn, [role='tab'], [role='radio'], .tab, label.cr-mode {
+  transition: transform 0.45s var(--spring), filter 0.2s, background-color 0.2s, box-shadow 0.25s, color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+button:active:not(:disabled), .btn:active:not(:disabled), [role='tab']:active, [role='radio']:active, label.cr-mode:active {
+  transform: scale(0.95);
+  transition-duration: 0.08s;
+}
+.btn-primary, .cr-publish, .wel-primary, .tab-create, .cr-draft-go, .st-lang button.is-on, .act-tabs button.is-on, .cm-tabs button.is-on, .cr-seg button.is-on {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+/* The light inside a primary button, where you touched it. */
+.btn-primary::after, .cr-publish::after, .wel-primary::after, .tab-create::after {
+  content: '';
+  position: absolute;
+  left: var(--px, 50%);
+  top: var(--py, 50%);
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55), transparent 70%);
+  opacity: 0;
+  transform: scale(0);
+  pointer-events: none;
+  z-index: -1;
+}
+.btn-primary:active::after, .cr-publish:active::after, .wel-primary:active::after, .tab-create:active::after {
+  animation: fx-lit 0.6s var(--out);
+}
+@keyframes fx-lit {
+  0% { opacity: 0.9; transform: scale(0); }
+  100% { opacity: 0; transform: scale(28); }
+}
+/* A soft bloom where the finger lands, anywhere. */
+.fx-touch-layer { position: fixed; inset: 0; z-index: 9999; pointer-events: none; overflow: hidden; }
+.fx-touch {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.28), rgba(255, 140, 60, 0.12) 45%, transparent 70%);
+  animation: fx-touch 0.55s var(--out) forwards;
+}
+.fx-touch.is-strong { background: radial-gradient(circle, rgba(255, 200, 150, 0.45), rgba(255, 106, 0, 0.22) 45%, transparent 70%); animation-duration: 0.7s; }
+@keyframes fx-touch {
+  0% { transform: scale(0.2); opacity: 1; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+/* ---- the tab bar: a floating glass dock with a light that slides to your tab ---- */
+@media (max-width: 768px) {
+  .tabbar {
+    background: linear-gradient(160deg, rgba(36, 36, 42, 0.62), rgba(14, 14, 18, 0.72)) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 24px 50px -16px rgba(0, 0, 0, 0.9) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    backdrop-filter: blur(28px) saturate(190%) !important;
+    display: grid !important;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 0 6px !important;
+    overflow: visible;
+  }
+  .tab { min-width: 0 !important; position: relative; z-index: 1; }
+  .tab-glow {
+    position: absolute;
+    top: 7px;
+    bottom: 7px;
+    left: 6px;
+    width: calc((100% - 12px) / 5);
+    border-radius: 18px;
+    background: radial-gradient(80% 90% at 50% 100%, rgba(255, 106, 0, 0.28), transparent 70%), rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    transform: translateX(calc(var(--i, 0) * 100%));
+    transition: transform 0.55s var(--spring), opacity 0.3s;
+    pointer-events: none;
+  }
+  [dir='rtl'] .tab-glow { left: auto; right: 6px; transform: translateX(calc(var(--i, 0) * -100%)); }
+  .tabbar[data-active='none'] .tab-glow, .tabbar[data-active='create'] .tab-glow { opacity: 0; }
+  .tab.is-on svg, .tab.is-on .avatar { animation: tab-pop 0.5s var(--spring); }
+  .tab.is-on svg { filter: drop-shadow(0 0 8px rgba(255, 106, 0, 0.7)); }
+  @keyframes tab-pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  .tab-create {
+    justify-self: center;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18) inset, 0 10px 30px -6px rgba(255, 80, 0, 0.85), 0 0 40px -6px rgba(255, 106, 0, 0.6) !important;
+    animation: create-breathe 3.2s ease-in-out infinite;
+  }
+  @keyframes create-breathe { 50% { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22) inset, 0 12px 34px -6px rgba(255, 80, 0, 0.95), 0 0 56px -4px rgba(255, 106, 0, 0.8); } }
+}
+
+/* ---- pages arrive, they don't jump ---- */
+::view-transition-old(root) { animation: vt-out 0.22s var(--out) both; }
+::view-transition-new(root) { animation: vt-in 0.38s var(--out) both; }
+@keyframes vt-out { to { opacity: 0; transform: scale(0.985); filter: blur(6px); } }
+@keyframes vt-in { from { opacity: 0; transform: scale(1.015); filter: blur(6px); } }
+.tabbar { view-transition-name: tabbar; }
+::view-transition-old(tabbar), ::view-transition-new(tabbar) { animation: none; }
+
+/* Lists come in one after another. */
+.act-list > li, .cm-rooms > li, .cm-members > li, .st-group, .catchup-dms > li, .ex-grid > li, .vp-grid > li {
+  animation: rise 0.5s var(--out) both;
+}
+.act-list > li:nth-child(2), .cm-rooms > li:nth-child(2), .cm-members > li:nth-child(2), .st-group:nth-of-type(2), .catchup-dms > li:nth-child(2), .ex-grid > li:nth-child(2), .vp-grid > li:nth-child(2) { animation-delay: 0.04s; }
+.act-list > li:nth-child(3), .cm-rooms > li:nth-child(3), .cm-members > li:nth-child(3), .st-group:nth-of-type(3), .catchup-dms > li:nth-child(3), .ex-grid > li:nth-child(3), .vp-grid > li:nth-child(3) { animation-delay: 0.08s; }
+.act-list > li:nth-child(4), .cm-rooms > li:nth-child(4), .cm-members > li:nth-child(4), .st-group:nth-of-type(4), .catchup-dms > li:nth-child(4), .ex-grid > li:nth-child(4), .vp-grid > li:nth-child(4) { animation-delay: 0.12s; }
+.act-list > li:nth-child(n + 5), .cm-rooms > li:nth-child(n + 5), .cm-members > li:nth-child(n + 5), .st-group:nth-of-type(n + 5), .catchup-dms > li:nth-child(n + 5), .ex-grid > li:nth-child(n + 5), .vp-grid > li:nth-child(n + 5) { animation-delay: 0.16s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.99); } }
+
+/* Switches and checks snap with a spring. */
+.cr-switch::after { transition: transform 0.4s var(--spring), width 0.2s !important; }
+.cr-switch:active::after { width: 28px; }
+.cr-switch:checked:active::after { transform: translateX(14px); }
+
+/* Headings get a little weight and light. */
+.page-head h1, .st-head h1, .act-head h1 {
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #fff 40%, rgba(255, 255, 255, 0.72));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-theme='light'] .page-head h1, :root[data-theme='light'] .st-head h1, :root[data-theme='light'] .act-head h1 { background: none; color: var(--text); }
+
+:root[data-motion='reduced'] .vibe-aurora i, :root[data-motion='reduced'] .tab-create, :root[data-motion='reduced'] .tab.is-on svg { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .vibe-aurora i, .tab-create, .act-list > li, .cm-rooms > li, .st-group, .catchup-dms > li { animation: none !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+
+/* The email banner sits on solid orange: its main button is dark so it reads. */
+.verify-bar:not(.is-quiet) .verify-btn.is-strong { background: #160b05; color: #fff; }
+.verify-bar:not(.is-quiet) .verify-btn:not(.is-strong) { color: #160b05; border-color: rgba(22, 11, 5, 0.35); background: rgba(255, 255, 255, 0.22); }
