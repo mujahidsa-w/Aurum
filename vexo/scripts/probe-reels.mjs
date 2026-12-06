@@ -3,7 +3,12 @@
 import { accessToken } from '../push/worker.js';
 
 const token = await accessToken({ FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT });
+try { console.log('service account project:', JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT).project_id); } catch { console.log('service account: unreadable'); }
 const base = 'https://firestore.googleapis.com/v1/projects/vexo-3d60f/databases/(default)/documents';
+for (const c of ['users', 'admins', 'lives', 'likes', 'follows']) {
+  const x = await fetch(`${base}/${c}?pageSize=300&mask.fieldPaths=__name__`, { headers: { Authorization: `Bearer ${token}` } });
+  console.log('count', c, x.status, ((await x.json()).documents || []).length);
+}
 const q = await fetch(`${base}/reels?pageSize=50`, { headers: { Authorization: `Bearer ${token}` } });
 const raw = await q.json();
 const rows = (raw.documents || []).map((d) => ({ document: d })).sort((a, b) => String(b.document.fields?.createdAt?.timestampValue).localeCompare(String(a.document.fields?.createdAt?.timestampValue))).slice(0, 4);
