@@ -97,6 +97,7 @@ const REELS = {
       await A.locator('.cr-frames button').nth(2).click({ timeout: 15000 });
       await A.locator('.cr-caption').fill('My lion 🦁 ');
       await A.getByRole('button', { name: 'Hashtags' }).click();
+      await A.waitForTimeout(200);
       await A.keyboard.type('wild');
       await A.getByRole('button', { name: 'Location' }).click();
       await A.locator('.cr-place input').fill('Amman');
@@ -117,14 +118,14 @@ const REELS = {
       await A.locator('.cr-caption').fill('secret pic');
       await A.getByRole('radio', { name: 'Only me' }).click();
       await A.getByRole('button', { name: 'Publish' }).click();
-      const pic = await until(async () => (await H.list('reels')).find((x) => x.caption === 'secret pic'));
+      const pic = await until(async () => (await H.list('reels')).find((x) => x.caption === 'secret pic' && x.author === ali));
       assert(pic && pic.kind === 'photo' && pic.audience === 'me' && /\.(jpg|png)$/.test(pic.key), JSON.stringify(pic));
       await A.locator('.tab-create').click();
       await A.locator('.cr-pick input[type=file]').setInputFiles(path.join(__dirname, '../../public/icon-512.png'));
       await A.locator('.cr-caption').fill('later pic');
       await A.getByRole('button', { name: 'Save draft' }).click();
       await A.getByText('Saved to drafts').waitFor({ timeout: 20000 });
-      const draft = await until(async () => (await H.list('reels')).find((x) => x.caption === 'later pic'));
+      const draft = await until(async () => (await H.list('reels')).find((x) => x.caption === 'later pic' && x.author === ali));
       assert(draft?.audience === 'draft', 'draft stored');
       // Sara sees only the public one on his profile.
       await B.goto(`${BASE}/channels/@me/profile?u=${ali}`);
@@ -195,6 +196,20 @@ const REELS = {
       await B.locator('.reel-gift').first().click();
       await B.locator('.gift-tile', { hasText: 'Rose' }).click();
       assert(await until(async () => (await H.get(`wallets/${ali}`))?.coins === 7), `Ali has ${(await H.get(`wallets/${ali}`))?.coins}`);
+    });
+    await step('Ali sees it all in Activity: like, comment, gift and new follower', async () => {
+      await A.goto(`${BASE}/channels/@me/messages`);
+      await A.locator('.sq-btn[aria-label="Activity"] .sq-dot').waitFor({ timeout: 10000 });
+      await A.locator('.sq-btn[aria-label="Activity"]').click();
+      const list = A.locator('.act-list');
+      await list.getByText('liked your video.').waitFor({ timeout: 10000 });
+      await list.getByText('Nice lion!').waitFor();
+      await list.getByText(/sent you .*Rose/).waitFor();
+      await list.getByText('started following you.').waitFor();
+      await A.waitForTimeout(500);
+      await A.screenshot({ path: `${SP}/shots/vibe-activity.png` });
+      await A.getByRole('tab', { name: 'Followers' }).click();
+      assert((await A.locator('.act-row').count()) === 1, 'one follower row');
     });
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);

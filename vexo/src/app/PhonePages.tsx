@@ -1,6 +1,7 @@
 // The pages behind the phone tab bar: your spaces, your messages, and you.
 import { MomentsStrip } from './Moments';
-import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign, Radio } from 'lucide-react';
+import { useActivityUnread } from './Activity';
+import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign, Radio, Bell } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { LegendScene } from '../components/Legend';
 import { RankList } from '../components/Ranks';
@@ -139,9 +140,13 @@ export function MessagesPage() {
   const unreadMentions = inbox.filter((i) => i.at > (reads?.[i.serverId ? `${i.serverId}:${i.channelId}` : `dm:${i.channelId}`] ?? 0)).length;
   const uid = myUid();
   const list = [...(dms ?? [])].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+  const activity = useActivityUnread();
   return (
     <div className="phone-page">
       <PageHead title={t('tab.messages')}>
+        <SquareButton label={t('act.title')} onClick={() => navigate('/channels/@me/activity')} dot={activity > 0}>
+          <Bell size={20} />
+        </SquareButton>
         <SquareButton label={t('c.search')} onClick={() => openOverlay({ kind: 'switcher' })}>
           <Search size={20} />
         </SquareButton>
