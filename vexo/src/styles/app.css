@@ -12112,3 +12112,15 @@ button:active:not(:disabled), .btn:active:not(:disabled), [role='tab']:active, [
 .members-tools .seg-tabs { margin-bottom: 4px; }
 .members-empty { padding: 16px; text-align: center; color: var(--text-muted); font-size: 13px; }
 .event-list.is-past { opacity: 0.75; }
+
+/* ---------- profile card → full profile ---------- */
+button.profile-avatar { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
+.profile-open-row { display: flex; gap: 8px; align-items: stretch; margin: 10px 0 2px; }
+.profile-open-row .vp-square { width: 44px; height: auto; border-radius: 12px; flex: none; }
+.profile-open {
+  display: flex; align-items: center; justify-content: space-between; flex: 1; min-width: 0;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 106, 0, 0.35);
+  background: rgba(255, 106, 0, 0.08); color: #ff8a3d; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer;
+}
+.profile-open:hover { background: rgba(255, 106, 0, 0.14); }
+.profile-name .verified { color: #1d9bf0; flex: none; }

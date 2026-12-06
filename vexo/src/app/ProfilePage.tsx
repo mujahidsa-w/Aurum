@@ -12,7 +12,7 @@ import { useMyServerIds, useServer, useUser } from '../data/hooks';
 import { myUid } from '../data/session';
 import { db } from '../firebase';
 import { useT } from '../lib/i18n';
-import { navigate } from '../lib/router';
+import { location$, navigate } from '../lib/router';
 import { openOverlay } from './state';
 import { setFollow, useFollowing } from '../data/follows';
 import type { UserProfile } from '../data/types';
@@ -85,9 +85,15 @@ function About({ user }: { user: UserProfile }) {
 }
 
 export function ProfilePage() {
+  const loc = location$.use();
+  const uid = new URLSearchParams(loc.split('?')[1] ?? '').get('u') || myUid();
+  // A fresh page for each person (tabs and lists start over).
+  return <ProfileView key={uid} uid={uid} />;
+}
+
+function ProfileView({ uid }: { uid: string }) {
   const t = useT();
   const me = myUid();
-  const uid = new URLSearchParams(location.search).get('u') || me;
   const mine = uid === me;
   const user = useUser(uid);
   const following = useFollowing();

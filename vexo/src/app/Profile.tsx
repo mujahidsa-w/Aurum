@@ -1,4 +1,5 @@
-import { Crown, Gem, Gift as GiftIcon, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
+import { BadgeCheck, ChevronRight, Crown, Gem, Gift as GiftIcon, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
+import { VerifyButton } from '../components/Report';
 import { openGiftPicker } from '../components/Gifts';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Avatar } from '../components/Avatar';
@@ -37,6 +38,11 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
 
   if (user === undefined) return <div className={full ? 'profile is-full is-loading' : 'profile is-loading'} />;
   if (user === null) return null;
+
+  const openPage = () => {
+    onClose?.();
+    navigate(`/channels/@me/profile?u=${userId}`);
+  };
 
   const sendDm = async () => {
     const text = msg.trim();
@@ -89,9 +95,9 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
       )}
       <div className="profile-banner">{legend ? null : <BannerArt user={user} image={user.banner} />}</div>
       <div className="profile-top">
-        <span className="profile-avatar">
+        <button type="button" className="profile-avatar" aria-label={t('pf.openProfile')} onClick={openPage}>
           <Avatar user={user} size={full ? 104 : 84} status />
-        </span>
+        </button>
         <div className="profile-actions">
           {!isMe && rel !== 'blocked' ? (
             rel === 'friend' ? (
@@ -147,6 +153,7 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
       <div className="profile-body">
         <h3 className={['profile-name', nameFxOf(user)].filter(Boolean).join(' ')} style={color ? { color } : undefined}>
           {name}
+          {user.verified ? <BadgeCheck size={17} className="verified" aria-label={t('vp.verified')} /> : null}
           {server?.ownerId === userId ? <Crown size={16} className="owner-crown" aria-label={t('ss.owner')} /> : null}
           <BadgeIcon id={user.cosmetics?.badge} size={17} />
           {user.premium ? <Gem size={15} className="premium-mark" aria-label={t('pr.title')} /> : null}
@@ -160,6 +167,13 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
           {user.customStatus ? <span className="profile-custom"> — {user.customStatus}</span> : null}
         </p>
         <FocusLine user={user} />
+        <div className="profile-open-row">
+          <button type="button" className="profile-open" onClick={openPage}>
+            {t('pf.openProfile')}
+            <ChevronRight size={16} className="flip-rtl" aria-hidden />
+          </button>
+          {!isMe ? <VerifyButton uid={userId} on={!!user.verified} /> : null}
+        </div>
         <ProfileExtras user={user} />
         {user.about ? (
           <section className="profile-section">

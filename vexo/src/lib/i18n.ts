@@ -1398,6 +1398,7 @@ const en = {
   'mb.roles': 'Roles',
   'mb.noRoles': 'Nobody here has a displayed role yet.',
   'mb.none': 'No one matches.',
+  'pf.openProfile': 'View full profile',
 };
 
 export type Key = keyof typeof en;
@@ -2780,6 +2781,7 @@ const ar: Record<Key, string> = {
   'mb.roles': 'الأدوار',
   'mb.noRoles': 'ما حدا هون عنده دور ظاهر بعد.',
   'mb.none': 'ما في حدا مطابق.',
+  'pf.openProfile': 'عرض البروفايل كامل',
 };
 
 const dicts = { en, ar };
