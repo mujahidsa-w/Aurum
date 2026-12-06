@@ -18,7 +18,7 @@ async function step(label, fn) {
     console.log('OK  ', label);
   } catch (e) {
     failed++;
-    console.log('FAIL', label, '—', e.message.split('\n')[0]);
+    console.log('FAIL', label, '—', e.message.split('\n')[0]); if (process.env.E2E_DEBUG) console.log(e.message.split('\n').slice(0, 6).join('\n'));
     if (shotPage && shotDir) await shotPage.screenshot({ path: `${shotDir}/fail-${failed}.png` }).catch(() => {});
   }
 }

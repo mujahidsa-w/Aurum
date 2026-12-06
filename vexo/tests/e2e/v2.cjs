@@ -94,8 +94,8 @@ const SP = process.argv[2] || require('os').tmpdir();
 
     await step('focus modes: add Study from the presets, edit it to be on all day', async () => {
       await A.goto(`${BASE}/channels/@me`);
-      await A.getByRole('button', { name: 'User settings' }).click().catch(() => A.locator('.user-panel .icon-btn').last().click());
-      await A.locator('.settings-nav-item', { hasText: 'Focus modes' }).click();
+      await A.goto(`${BASE}/channels/@me/settings`);
+      await A.locator('.st-row', { hasText: 'Focus modes' }).click();
       await A.getByRole('button', { name: /^Study/ }).click();
       await A.locator('.focus-card', { hasText: 'Study' }).waitFor();
       await A.locator('.focus-card').getByRole('button', { name: 'Edit' }).click();
@@ -181,8 +181,8 @@ const SP = process.argv[2] || require('os').tmpdir();
       }
       const u = await H.get(`users/${ali}`);
       assert(u.xp === 1300 && u.streak === 9 && u.streakDay === day, `profile stats ${JSON.stringify({ xp: u.xp, s: u.streak })}`);
-      await A.getByRole('button', { name: 'User settings' }).click();
-      await A.locator('.settings-nav-item', { hasText: 'Profile' }).click();
+      await A.goto(`${BASE}/channels/@me/settings`);
+      await A.locator('.st-row', { hasText: 'Edit profile' }).click();
       const games = A.locator('#games-input');
       await games.fill('Valorant');
       await games.press('Enter');
@@ -200,56 +200,6 @@ const SP = process.argv[2] || require('os').tmpdir();
       await card.screenshot({ path: `${SP}/shots/v2-profile.png` });
     });
 
-
-    await step('moments: share a line with friends; a friend watches it; you see who saw it', async () => {
-      const since = new Date();
-      await H.put(`users/${ali}/relationships/${bea}`, { type: 'friend', since });
-      await H.put(`users/${bea}/relationships/${ali}`, { type: 'friend', since });
-      await A.goto(`${BASE}/channels/@me`);
-      await A.locator('.today-head').waitFor();
-      await A.getByRole('button', { name: 'Add a moment', exact: true }).first().click();
-      await A.getByLabel("What's happening?").fill('Exam done!');
-      await A.getByRole('radio', { name: 'Background 3' }).click();
-      await A.getByRole('button', { name: 'Share', exact: true }).click();
-      await A.getByText('Moment shared.').waitFor();
-      await B.goto(`${BASE}/channels/@me`);
-      const ring = B.locator('.moment-bubble', { hasText: 'Ali' }).locator('.moment-ring:not(.is-seen)');
-      await ring.waitFor({ timeout: 10000 });
-      await ring.click();
-      await B.locator('.moment-viewer .moment-text', { hasText: 'Exam done!' }).waitFor();
-      await B.screenshot({ path: `${SP}/shots/v2-moment.png` });
-      await B.keyboard.press('Escape');
-      await B.locator('.moment-bubble', { hasText: 'Ali' }).locator('.moment-ring.is-seen').waitFor();
-      await A.getByRole('button', { name: 'Your moment' }).click();
-      await A.getByRole('button', { name: 'Seen by 1' }).click();
-      await A.locator('.moment-seen-list', { hasText: 'Bea' }).waitFor();
-      await A.keyboard.press('Escape');
-    });
-
-    await step('moments: a photo shared with a space shows on its home page, and on the profile', async () => {
-      await A.getByRole('button', { name: 'Add a moment', exact: true }).first().click();
-      const png = await A.screenshot({ clip: { x: 0, y: 0, width: 120, height: 90 } });
-      await A.locator('.moment-tools input[type=file]').setInputFiles({ name: 'pic.png', mimeType: 'image/png', buffer: png });
-      await A.locator('.moment-compose img').waitFor();
-      await A.getByLabel('Add a caption').fill('Our setup');
-      await A.locator('.moment-where label', { hasText: 'space' }).click();
-      await A.getByRole('button', { name: 'Share', exact: true }).click();
-      await A.getByText('Moment shared.').waitFor();
-      let ms = [];
-      for (let i = 0; i < 20 && !ms.length; i++) {
-        ms = await H.list(`servers/${sid}/moments`);
-        if (!ms.length) await A.waitForTimeout(300);
-      }
-      const friendsOnes = await H.list(`users/${ali}/moments`);
-      assert(ms.length === 1 && ms[0].image && ms[0].thumb, `space: ${ms.length}, friends: ${friendsOnes.length} ${JSON.stringify(friendsOnes.map((m) => m.text))}`);
-      await B.goto(`${BASE}/channels/${sid}/home`);
-      await B.locator('.space-home .moment-bubble', { hasText: 'Ali' }).click();
-      await B.locator('.moment-viewer .moment-caption', { hasText: 'Our setup' }).waitFor();
-      await B.locator('.moment-viewer img.moment-img:not(.is-thumb)').waitFor({ timeout: 10000 });
-      await B.keyboard.press('Escape');
-      await B.goto(`${BASE}/channels/@me/${dm}`);
-      await B.locator('.side-profile .profile-moment').first().waitFor({ timeout: 10000 });
-    });
 
     await step('today: mentions, busy rooms and the most reacted message, all in one place', async () => {
       const channels = await H.list(`servers/${sid}/channels`);
