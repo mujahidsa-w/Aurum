@@ -908,6 +908,8 @@ export async function signS3({ method, host, path, query = {}, headers = {}, bod
 }
 
 export function s3Bucket(env) {
+  // Values pasted into the dashboard often carry a space or a line break.
+  env = { ...env, S3_ENDPOINT: String(env.S3_ENDPOINT).trim(), S3_BUCKET: String(env.S3_BUCKET).trim(), S3_KEY_ID: String(env.S3_KEY_ID).replace(/\s+/g, ''), S3_SECRET: String(env.S3_SECRET).replace(/\s+/g, '') };
   const host = String(env.S3_ENDPOINT).replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const region = env.S3_REGION || (/^s3\.([a-z0-9-]+)\./.exec(host)?.[1] ?? 'us-east-1');
   const base = env.S3_BASE || `https://${host}`;
@@ -972,8 +974,8 @@ export async function reelCheck(env) {
     storage: env.REELS ? 'R2' : env.S3_ENDPOINT ? 'S3 (Backblaze B2)' : 'none',
     endpoint: env.S3_ENDPOINT ? String(env.S3_ENDPOINT) : undefined,
     bucket: env.S3_BUCKET ? String(env.S3_BUCKET) : undefined,
-    keyId: env.S3_KEY_ID ? `set (${String(env.S3_KEY_ID).length} characters)` : env.REELS ? undefined : 'missing',
-    secret: env.S3_SECRET ? `set (${String(env.S3_SECRET).length} characters)` : env.REELS ? undefined : 'missing',
+    keyId: env.S3_KEY_ID ? `set (${String(env.S3_KEY_ID).length} characters${/\s/.test(String(env.S3_KEY_ID)) ? ', with spaces — they are ignored' : ''})` : env.REELS ? undefined : 'missing',
+    secret: env.S3_SECRET ? `set (${String(env.S3_SECRET).length} characters${/\s/.test(String(env.S3_SECRET)) ? ', with spaces — they are ignored' : ''})` : env.REELS ? undefined : 'missing',
     steps: [],
   };
   const b = reels(env);
