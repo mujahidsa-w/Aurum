@@ -147,10 +147,28 @@ const REELS = {
       await B.waitForTimeout(600);
       await B.screenshot({ path: `${SP}/shots/reels.png` });
     });
-    await step('Sara likes it (once)', async () => {
-      await B.locator('.reel').first().getByRole('button', { name: 'Like' }).click();
+    await step('one tap turns the sound on, the next pauses and plays; the line moves', async () => {
+      const reel = B.locator('.reel').first();
+      const vid = () => B.evaluate(() => { const v = document.querySelector('.reel-video'); return { muted: v.muted, paused: v.paused }; });
+      await reel.locator('.reel-tap').click({ position: { x: 150, y: 300 } });
+      assert(await until(async () => (await vid()).muted === false, 3000), 'sound on');
+      await B.waitForTimeout(400);
+      await reel.locator('.reel-tap').click({ position: { x: 150, y: 300 } });
+      assert(await until(async () => (await vid()).paused, 3000), 'paused');
+      assert(await reel.evaluate((el) => el.classList.contains('is-paused')), 'shows paused');
+      await B.waitForTimeout(400);
+      await reel.locator('.reel-tap').click({ position: { x: 150, y: 300 } });
+      assert(await until(async () => !(await vid()).paused, 3000), 'plays again');
+      const moved = await until(() => B.evaluate(() => /scaleX\(0\.[0-9]*[1-9]/.test(document.querySelector('.reel-prog-track i')?.style.transform || '')), 5000);
+      assert(moved, 'progress line moves');
+    });
+    await step('Sara double-taps it: a heart where she tapped, and one like', async () => {
+      await B.locator('.reel').first().locator('.reel-tap').dblclick({ position: { x: 120, y: 380 } });
+      await B.locator('.reel-burst-at .reel-burst').first().waitFor({ timeout: 3000 });
+      await B.screenshot({ path: `${SP}/shots/reels-heart.png` });
       const r = await until(async () => (await H.list('reels')).find((x) => x.id === rid && x.likes === 1));
       assert(r, 'one like');
+      assert(await B.locator('.reel').first().getByRole('button', { name: 'Like' }).getAttribute('aria-pressed') === 'true', 'shows liked');
     });
     await step('watching counts a view', async () => {
       const r = await until(async () => (await H.list('reels')).find((x) => x.id === rid && x.views >= 1));

@@ -1304,6 +1304,10 @@ const en = {
   'cm.online': 'Online',
   'cm.owner': 'Owner',
   'reel.broken': 'This video could not be loaded.',
+  'reel.swipeUp': 'Swipe up for more',
+  'reel.tapSound': 'Tap for sound',
+  'reel.paused': 'Paused',
+  'reel.seek': 'Seek',
 };
 
 export type Key = keyof typeof en;
@@ -2592,6 +2596,10 @@ const ar: Record<Key, string> = {
   'cm.online': 'متصل',
   'cm.owner': 'المالك',
   'reel.broken': 'ما قدرنا نحمّل هالفيديو.',
+  'reel.swipeUp': 'اسحب لفوق لتشوف أكثر',
+  'reel.tapSound': 'اكبس للصوت',
+  'reel.paused': 'متوقف',
+  'reel.seek': 'تقديم',
 };
 
 const dicts = { en, ar };

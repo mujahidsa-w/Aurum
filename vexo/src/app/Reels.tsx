@@ -2,7 +2,7 @@
 // The video files live on Cloudflare R2 behind the push sender (/reels/upload, /reels/v/…);
 // Firestore holds the record (reels/{id}).
 import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
-import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Music2, MapPin, MoreHorizontal, Flag, Ban, Plus, Send, Share2, Trash2, VolumeX } from 'lucide-react';
+import { BadgeCheck, Bookmark, ChevronUp, Eye, Heart, MessageCircle, Music2, MapPin, MoreHorizontal, Flag, Ban, Play, Plus, Send, Share2, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { sendMessage } from '../data/api';
 import { toMessage } from '../data/models';
 import type { Message } from '../data/types';
@@ -22,6 +22,8 @@ import { createStore } from '../lib/store';
 import { useRelationships } from '../data/hooks';
 import { blockPerson, openReport } from '../components/Report';
 import { CreatePost } from './Create';
+import { haptic } from '../lib/haptics';
+import { noteLike, noteShare, noteWatch, rankForYou } from './reelTaste';
 
 export interface Reel {
   id: string;
@@ -198,6 +200,7 @@ async function toggleLike(r: Reel, liked: boolean) {
 }
 
 const viewed = new Set<string>();
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const fmtN = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.max(0, n)));
 
 async function shareReel(r: Reel, t: ReturnType<typeof useT>) {
@@ -267,13 +270,33 @@ function CommentRow({ m, reelId }: { m: Message; reelId: string }) {
   );
 }
 
-function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; onMute: () => void; following: Set<string> }) {
+interface ItemProps {
+  r: Reel;
+  index: number;
+  /** How far this reel is from the one on screen (0 = this one). */
+  distance: number;
+  muted: boolean;
+  onMute: () => void;
+  /** The browser refused to start it with sound: carry on muted. */
+  onAutoMute: () => void;
+  onActive: (i: number) => void;
+  following: Set<string>;
+}
+function ReelItem({ r, index, distance, muted, onMute, onAutoMute, onActive, following }: ItemProps) {
   const t = useT();
   const author = useUser(r.author);
   const ref = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [liked, setLiked] = useState(false);
-  const [burst, setBurst] = useState(0);
+  const [burst, setBurst] = useState<{ n: number; x: number; y: number; rot: number } | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const bar = useRef<HTMLElement>(null);
+  const taps = useRef({ last: 0, timer: 0 });
+  const onActiveRef = useRef(onActive);
+  const onAutoMuteRef = useRef(onAutoMute);
+  onActiveRef.current = onActive;
+  onAutoMuteRef.current = onAutoMute;
   const [comments, setComments] = useState(false);
   const [saved, setSaved] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
@@ -285,21 +308,62 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
     const el = ref.current;
     const v = video.current;
     if (!el) return;
+    let since = 0;
+    const left = () => {
+      if (!since) return;
+      const secs = (Date.now() - since) / 1000;
+      since = 0;
+      const len = v?.duration && isFinite(v.duration) ? v.duration : 8;
+      noteWatch(r, secs / len);
+    };
     const io = new IntersectionObserver(
       ([e]) => {
         if (e.intersectionRatio > 0.6) {
-          v?.play().catch(() => {});
+          if (since) return;
+          since = Date.now();
+          onActiveRef.current(index);
+          setPaused(false);
+          if (v) {
+            // Every time you land on it, it starts from the top, like a fresh one.
+            if (v.currentTime > 0.3) v.currentTime = 0;
+            v.play().catch(() => {
+              if (!v.muted) {
+                v.muted = true;
+                onAutoMuteRef.current();
+                v.play().catch(() => {});
+              }
+            });
+          }
           if (!viewed.has(r.id)) {
             viewed.add(r.id);
             updateDoc(doc(db, 'reels', r.id), { views: increment(1) }).catch(() => {});
           }
-        } else v?.pause();
+        } else if (e.intersectionRatio < 0.4) {
+          v?.pause();
+          left();
+        }
       },
-      { threshold: [0, 0.6, 1] },
+      { threshold: [0, 0.4, 0.6, 1] },
     );
     io.observe(el);
-    return () => io.disconnect();
-  }, [r.id]);
+    return () => {
+      io.disconnect();
+      left();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.id, index]);
+  // The thin line at the bottom follows the video smoothly (every frame, not 4 times a second).
+  useEffect(() => {
+    const v = video.current;
+    if (!v || distance !== 0) return;
+    let raf = 0;
+    const tick = () => {
+      if (bar.current && v.duration) bar.current.style.transform = `scaleX(${v.currentTime / v.duration})`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [distance]);
   useEffect(() => {
     if (video.current) video.current.muted = muted;
   }, [muted]);
@@ -329,22 +393,115 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
   const like = async () => {
     const was = liked;
     setLiked(!was);
-    if (!was) setBurst((n) => n + 1);
+    if (!was) setBurst((b) => b ?? { n: Date.now(), x: 50, y: 45, rot: 0 });
+    noteLike(r, !was);
     try {
       await toggleLike(r, was);
     } catch {
       setLiked(was);
     }
   };
+  // One tap pauses (or turns the sound on while it is off); two taps like, with a heart
+  // right where you tapped.
+  const tap = (e: React.MouseEvent) => {
+    const box = ref.current!.getBoundingClientRect();
+    const at = { x: ((e.clientX - box.left) / box.width) * 100, y: ((e.clientY - box.top) / box.height) * 100 };
+    const now = Date.now();
+    if (now - taps.current.last < 300) {
+      clearTimeout(taps.current.timer);
+      taps.current.last = 0;
+      setBurst({ n: now, ...at, rot: Math.random() * 40 - 20 });
+      haptic('press');
+      if (!liked) void like();
+      return;
+    }
+    taps.current.last = now;
+    taps.current.timer = window.setTimeout(() => {
+      taps.current.last = 0;
+      const v = video.current;
+      if (!v) return;
+      if (muted) return onMute();
+      if (v.paused) {
+        void v.play().catch(() => {});
+        setPaused(false);
+      } else {
+        v.pause();
+        setPaused(true);
+      }
+      haptic('tap');
+    }, 300);
+  };
+  const seek = (e: React.PointerEvent) => {
+    const v = video.current;
+    const box = e.currentTarget.getBoundingClientRect();
+    if (!v || !v.duration) return;
+    let f = (e.clientX - box.left) / box.width;
+    if (document.documentElement.dir === 'rtl') f = 1 - f;
+    f = Math.max(0, Math.min(1, f));
+    v.currentTime = f * v.duration;
+    setScrub(f * v.duration);
+  };
+  const preload = distance >= -1 && distance <= 2 ? 'auto' : Math.abs(distance) < 6 ? 'metadata' : 'none';
   return (
-    <section className="reel" ref={ref}>
+    <section className={paused ? 'reel is-paused' : 'reel'} ref={ref}>
       {r.kind === 'photo' ? (
-        <img className="reel-video reel-photo" src={reelUrl(r.key)} alt="" onDoubleClick={() => !liked && void like()} />
+        <img className="reel-video reel-photo" src={reelUrl(r.key)} alt="" loading={Math.abs(distance) < 3 ? 'eager' : 'lazy'} />
       ) : (
-        <video ref={video} className="reel-video" src={reelUrl(r.key)} loop playsInline muted={muted} preload="metadata" onDoubleClick={() => !liked && void like()} onClick={onMute} onError={() => setBroken(true)} />
+        <video ref={video} className="reel-video" src={reelUrl(r.key)} loop playsInline muted={muted} preload={preload} onError={() => setBroken(true)} />
       )}
+      <div className="reel-tap" onClick={tap} aria-hidden />
+      {r.kind !== 'photo' ? (
+        <span className="reel-paused" aria-hidden>
+          <Play size={44} fill="currentColor" />
+        </span>
+      ) : null}
+      {muted && distance === 0 && r.kind !== 'photo' ? (
+        <button type="button" className="reel-sound-hint" onClick={onMute}>
+          <VolumeX size={16} aria-hidden /> {t('reel.tapSound')}
+        </button>
+      ) : null}
+      {r.kind !== 'photo' ? (
+        <div
+          className={scrub !== null ? 'reel-prog is-scrub' : 'reel-prog'}
+          role="slider"
+          aria-label={t('reel.seek')}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(video.current?.duration || 0)}
+          aria-valuenow={Math.round(scrub ?? 0)}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            video.current?.pause();
+            seek(e);
+          }}
+          onPointerMove={(e) => scrub !== null && seek(e)}
+          onPointerUp={() => {
+            setScrub(null);
+            if (!paused) void video.current?.play().catch(() => {});
+          }}
+          onPointerCancel={() => setScrub(null)}
+        >
+          <span className="reel-prog-track">
+            <i ref={bar} />
+          </span>
+          {scrub !== null ? (
+            <span className="reel-prog-time">
+              {clock(scrub)} / {clock(video.current?.duration || 0)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {broken ? <div className="reel-broken">{t('reel.broken')}</div> : null}
-      {burst ? <Heart key={burst} className="reel-burst" size={110} fill="currentColor" aria-hidden /> : null}
+      {burst ? (
+        <span key={burst.n} className="reel-burst-at" style={{ left: `${burst.x}%`, top: `${burst.y}%`, rotate: `${burst.rot}deg` }} onAnimationEnd={(e) => e.target === e.currentTarget && setBurst(null)} aria-hidden>
+          <Heart className="reel-burst" size={110} fill="currentColor" />
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+      ) : null}
       <div className="reel-side">
         <div className="reel-creator">
           <button type="button" className="reel-creator-pic" aria-label={author?.displayName} onClick={openAuthor}>
@@ -364,7 +521,15 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
           <MessageCircle size={32} fill="#fff" strokeWidth={0} />
           <span>{fmtN(commentCount)}</span>
         </button>
-        <button type="button" className="reel-act" aria-label={t('reel.share')} onClick={() => void shareReel(r, t)}>
+        <button
+          type="button"
+          className="reel-act"
+          aria-label={t('reel.share')}
+          onClick={() => {
+            noteShare(r);
+            void shareReel(r, t);
+          }}
+        >
           <Share2 size={30} />
           <span>{t('reel.share')}</span>
         </button>
@@ -419,7 +584,7 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
         ) : null}
         <button type="button" className="reel-disc" aria-label={muted ? t('reel.unmute') : t('reel.mute')} onClick={onMute}>
           <Avatar user={author} size={30} noFrame />
-          {muted ? <VolumeX size={12} className="reel-disc-mute" aria-hidden /> : null}
+          {muted ? <VolumeX size={12} className="reel-disc-mute" aria-hidden /> : <Volume2 size={12} className="reel-disc-mute is-on" aria-hidden />}
         </button>
       </div>
       <div className="reel-info">
@@ -452,22 +617,71 @@ export function ReelsPage() {
   const all = useReels();
   const following = useFollowing();
   const blocked = useBlocked();
-  const [muted, setMuted] = useState(true);
+  // Sound stays the way you last left it.
+  const [muted, setMutedRaw] = useState(() => {
+    try {
+      return localStorage.getItem('vibe.reelSound') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const setMuted = (m: boolean, remember = true) => {
+    setMutedRaw(m);
+    if (remember)
+      try {
+        localStorage.setItem('vibe.reelSound', m ? '0' : '1');
+      } catch {
+        /* private mode */
+      }
+  };
   const [tab, setTab] = useState<'foryou' | 'following'>('foryou');
+  const [active, setActive] = useState(0);
+  const [hint, setHint] = useState(() => {
+    try {
+      return !localStorage.getItem('vibe.swipeHint');
+    } catch {
+      return false;
+    }
+  });
   // A shared link (?r=…) opens on that reel.
   const [first] = useState(() => new URLSearchParams(location.search).get('r'));
+  // The order is decided once per tab, so nothing jumps around under you while likes come in;
+  // new posts join at the end.
+  const order = useRef<{ tab: string; ids: string[] }>({ tab: '', ids: [] });
   let reels = all?.filter((r) => !blocked.has(r.author)) ?? null;
   if (reels) {
-    reels = tab === 'following' ? reels.filter((r) => following.has(r.author)) : [...reels].sort((a, b) => score(b) - score(a));
-    if (first) reels = [...reels.filter((r) => r.id === first), ...reels.filter((r) => r.id !== first)];
+    const pool = tab === 'following' ? reels.filter((r) => following.has(r.author)) : reels;
+    const byId = new Map(pool.map((r) => [r.id, r]));
+    if (order.current.tab !== tab || order.current.ids.length === 0) {
+      let ranked = tab === 'following' ? pool : rankForYou(pool, following);
+      if (first) ranked = [...ranked.filter((r) => r.id === first), ...ranked.filter((r) => r.id !== first)];
+      order.current = { tab, ids: ranked.map((r) => r.id) };
+    } else {
+      const known = new Set(order.current.ids);
+      order.current.ids = [...order.current.ids.filter((id) => byId.has(id)), ...pool.filter((r) => !known.has(r.id)).map((r) => r.id)];
+    }
+    reels = order.current.ids.map((id) => byId.get(id)!).filter(Boolean);
   }
+  const switchTab = (to: 'foryou' | 'following') => {
+    if (to === tab) return;
+    setActive(0);
+    setTab(to);
+  };
+  const seenHint = () => {
+    setHint(false);
+    try {
+      localStorage.setItem('vibe.swipeHint', '1');
+    } catch {
+      /* private mode */
+    }
+  };
   return (
     <div className="reels-page">
       <div className="reels-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'following'} className={tab === 'following' ? 'is-on' : ''} onClick={() => setTab('following')}>
+        <button type="button" role="tab" aria-selected={tab === 'following'} className={tab === 'following' ? 'is-on' : ''} onClick={() => switchTab('following')}>
           {t('reel.following')}
         </button>
-        <button type="button" role="tab" aria-selected={tab === 'foryou'} className={tab === 'foryou' ? 'is-on' : ''} onClick={() => setTab('foryou')}>
+        <button type="button" role="tab" aria-selected={tab === 'foryou'} className={tab === 'foryou' ? 'is-on' : ''} onClick={() => switchTab('foryou')}>
           {t('reel.forYou')}
         </button>
       </div>
@@ -480,12 +694,31 @@ export function ReelsPage() {
           <Button onClick={openNewReel}>{t('reel.new')}</Button>
         </div>
       ) : (
-        <div className="reels-feed">
-          {reels.map((r) => (
-            <ReelItem key={r.id} r={r} muted={muted} onMute={() => setMuted((m) => !m)} following={following} />
+        <div className="reels-feed" key={tab}>
+          {reels.map((r, i) => (
+            <ReelItem
+              key={r.id}
+              r={r}
+              index={i}
+              distance={i - active}
+              muted={muted}
+              onMute={() => setMuted(!muted)}
+              onAutoMute={() => setMuted(true, false)}
+              onActive={(n) => {
+                setActive(n);
+                if (n > 0 && hint) seenHint();
+              }}
+              following={following}
+            />
           ))}
         </div>
       )}
+      {hint && reels && reels.length > 1 && active === 0 ? (
+        <div className="reels-hint" aria-hidden>
+          <ChevronUp size={26} />
+          <span>{t('reel.swipeUp')}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
