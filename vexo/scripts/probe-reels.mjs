@@ -4,14 +4,10 @@ import { accessToken } from '../push/worker.js';
 
 const token = await accessToken({ FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT });
 const base = 'https://firestore.googleapis.com/v1/projects/vexo-3d60f/databases/(default)/documents';
-const q = await fetch(`${base}:runQuery`, {
-  method: 'POST',
-  headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'reels' }], orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }], limit: 5 } }),
-});
+const q = await fetch(`${base}/reels?pageSize=50`, { headers: { Authorization: `Bearer ${token}` } });
 const raw = await q.json();
-const rows = Array.isArray(raw) ? raw.filter((r) => r.document) : [];
-console.log('query', q.status, rows.length, 'reels', rows.length ? '' : JSON.stringify(raw).slice(0, 500));
+const rows = (raw.documents || []).map((d) => ({ document: d })).sort((a, b) => String(b.document.fields?.createdAt?.timestampValue).localeCompare(String(a.document.fields?.createdAt?.timestampValue))).slice(0, 4);
+console.log('query', q.status, (raw.documents || []).length, 'reels', rows.length ? '' : JSON.stringify(raw).slice(0, 500));
 const PUSH = 'https://vexo-push.vexoapp.workers.dev';
 for (const r of rows) {
   const f = r.document.fields;
