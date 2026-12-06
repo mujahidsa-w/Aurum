@@ -381,6 +381,8 @@ ok('a muted space sends no push');
   const all = await worker.default.fetch(new Request(`https://push.test/reels/v/${key}`), { ...env, ...b2 });
   assert.equal(await all.text(), 'hello world!');
   assert.equal(all.headers.get('content-type'), 'video/mp4');
+  const chk = await (await worker.default.fetch(new Request('https://push.test/reels/check'), { ...env, ...b2 })).json();
+  assert.equal(chk.ok, true, JSON.stringify(chk));
   srv.close();
   ok('reels on Backblaze B2 (S3): signed like AWS, uploaded in parts, played with ranges');
 }

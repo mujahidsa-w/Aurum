@@ -324,7 +324,7 @@ export function CreatePost({ onClose }: { onClose: () => void }) {
     } catch (e) {
       setProgress(null);
       const m = (e as Error).message;
-      toast(m === 'reels-not-configured' ? t('reel.notReady') : m === 'bad-type' ? t('cr.typeOnly') : t('reel.failed'), 'error');
+      toast(m === 'reels-not-configured' ? t('reel.notReady') : m === 'bad-type' ? t('cr.typeOnly') : `${t('reel.failed')} (${m.slice(0, 140)})`, 'error');
     }
   };
 

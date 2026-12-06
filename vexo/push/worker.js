@@ -68,6 +68,7 @@ export default {
         return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
       }
     }
+    if (pathname === '/reels/check' && req.method === 'GET') return json(await reelCheck(env));
     if (pathname.startsWith('/reels/v/') && (req.method === 'GET' || req.method === 'HEAD')) return reelGet(req, env, pathname.slice('/reels/v/'.length));
     // Coins for money: the packs on sale, and Lemon Squeezy telling us a payment went through.
     if (req.method === 'GET' && pathname === '/coins') return json({ packs: coinPacks(env).map(({ coins, price, url }) => ({ coins, price, url })) });
@@ -962,6 +963,50 @@ function reels(env) {
   if (!s3Cache.has(env)) s3Cache.set(env, s3Bucket(env));
   return s3Cache.get(env);
   return null;
+}
+
+/** Open /reels/check in a browser to see whether reel storage works, step by step. */
+let lastCheck = 0;
+export async function reelCheck(env) {
+  const out = {
+    storage: env.REELS ? 'R2' : env.S3_ENDPOINT ? 'S3 (Backblaze B2)' : 'none',
+    endpoint: env.S3_ENDPOINT ? String(env.S3_ENDPOINT) : undefined,
+    bucket: env.S3_BUCKET ? String(env.S3_BUCKET) : undefined,
+    keyId: env.S3_KEY_ID ? `set (${String(env.S3_KEY_ID).length} characters)` : env.REELS ? undefined : 'missing',
+    secret: env.S3_SECRET ? `set (${String(env.S3_SECRET).length} characters)` : env.REELS ? undefined : 'missing',
+    steps: [],
+  };
+  const b = reels(env);
+  if (!b) return { ...out, ok: false };
+  if (Date.now() - lastCheck < 5000) return { ...out, ok: false, error: 'wait a few seconds' };
+  lastCheck = Date.now();
+  const key = 'reels/healthcheck/0000000000check.mp4';
+  const step = async (name, fn) => {
+    try {
+      const v = await fn();
+      out.steps.push({ step: name, ok: true });
+      return v;
+    } catch (e) {
+      out.steps.push({ step: name, ok: false, error: String(e?.message || e).replace(/Credential=[^,\s]+/g, 'Credential=…').slice(0, 400) });
+      throw e;
+    }
+  };
+  try {
+    const { uploadId } = await step('start upload', () => b.createMultipartUpload(key, { httpMetadata: { contentType: 'video/mp4' } }));
+    const up = b.resumeMultipartUpload(key, uploadId);
+    const part = await step('upload a part', () => up.uploadPart(1, new TextEncoder().encode('VIBE storage check')));
+    await step('finish upload', () => up.complete([part]));
+    const r = await step('read it back', async () => {
+      const o = await b.get(key, { range: { offset: 5, length: 7 } });
+      if (!o) throw new Error('not found after upload');
+      return new Response(o.body).text();
+    });
+    out.ok = r === 'storage';
+    if (!out.ok) out.error = `read back "${r}"`;
+  } catch {
+    out.ok = false;
+  }
+  return out;
 }
 
 export async function reelUpload(req, env, pathname) {
