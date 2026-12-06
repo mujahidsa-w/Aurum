@@ -11,6 +11,7 @@ import { NewReelHost, openNewReel, ReelsPage } from './Reels';
 import { ExplorePage } from './Explore';
 import { ProfilePage } from './ProfilePage';
 import { ActivityPage } from './Activity';
+import { ModerationPage, ReportHost } from '../components/Report';
 import { openMenu, Tip, toast, toastError } from '../components/ui';
 import { refreshVerified, resendVerification, setSpaceMuted, setStatus } from '../data/api';
 import { syncStats, useWallet, watchWallet } from '../data/economy';
@@ -111,6 +112,8 @@ export function Shell({ route }: { route: Route }) {
         <MePage />
       ) : route.dmId === 'profile' ? (
         <ProfilePage key={typeof location !== 'undefined' ? location.search : ''} />
+      ) : route.dmId === 'moderation' ? (
+        <ModerationPage />
       ) : route.dmId === 'activity' ? (
         <ActivityPage />
       ) : route.dmId === 'explore' ? (
@@ -156,13 +159,14 @@ export function Shell({ route }: { route: Route }) {
       <CallAudio />
       {tabbar ? <TabBar route={route} pane={mobile} /> : null}
       <NewReelHost />
+      <ReportHost />
     </div>
   );
 }
 
 /** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
 /** Pages under /channels/@me that are not conversations. */
-const PAGES = ['activity', 'profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
+const PAGES = ['moderation', 'activity', 'profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
 
 function TabBar({ route, pane }: { route: Route; pane: string }) {
   const t = useT();

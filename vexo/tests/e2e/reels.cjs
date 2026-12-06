@@ -211,6 +211,48 @@ const REELS = {
       await A.getByRole('tab', { name: 'Followers' }).click();
       assert((await A.locator('.act-row').count()) === 1, 'one follower row');
     });
+    await step('Sara reports the post; Ali (an admin) sees it in Reports and dismisses it', async () => {
+      await B.goto(`${BASE}/channels/@me/reels?r=${rid}`);
+      await B.locator('.reel').first().getByRole('button', { name: 'More' }).click();
+      await B.getByRole('button', { name: 'Report this post' }).click();
+      await B.getByRole('radio', { name: 'Spam' }).click();
+      await B.locator('.rp-note').fill('test report');
+      await B.getByRole('button', { name: 'Send report' }).click();
+      await B.getByText('Thanks — we').waitFor();
+      const rep = await until(async () => (await H.list('reports')).find((x) => x.by === sara && x.target === rid));
+      assert(rep?.reason === 'spam' && rep.owner === ali, JSON.stringify(rep));
+      await H.put(`admins/${ali}`, { at: new Date() });
+      await A.goto(`${BASE}/channels/@me/moderation`);
+      const row = A.locator('.mod-row', { hasText: 'test report' });
+      await row.waitFor({ timeout: 15000 });
+      await A.screenshot({ path: `${SP}/shots/vibe-mod.png` });
+      await row.getByRole('button', { name: 'Dismiss' }).click();
+      assert(await until(async () => (await H.get(`reports/${rep.id}`))?.status === 'dismissed'), 'dismissed');
+    });
+    await step('Ali gives Sara the blue tick from her profile', async () => {
+      await A.goto(`${BASE}/channels/@me/profile?u=${sara}`);
+      await A.getByRole('button', { name: 'Give verified badge' }).click();
+      assert(await until(async () => (await H.get(`users/${sara}`))?.verified === true), 'verified');
+      await A.locator('.vp-name .verified').waitFor();
+    });
+    await step('Sara cannot verify herself or read reports', async () => {
+      const tok = await B.evaluate(async () => (await import('/src/firebase.ts')).auth.currentUser.getIdToken());
+      const h = { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' };
+      const w = await fetch(`${FS}/users/${sara}?updateMask.fieldPaths=verified`, { method: 'PATCH', headers: h, body: JSON.stringify({ fields: { verified: { booleanValue: false } } }) });
+      const rd = await fetch(`${FS}/reports`, { headers: h });
+      const r = [w.ok ? 'wrote' : 'denied', rd.ok ? 'read' : 'denied'];
+      assert(r[0] === 'denied' && r[1] === 'denied', r.join(','));
+    });
+    await step("Sara blocks Ali: his posts leave her feed", async () => {
+      await B.goto(`${BASE}/channels/@me/profile?u=${ali}`);
+      await B.getByRole('button', { name: 'More' }).click();
+      await B.getByRole('button', { name: /^Block / }).click();
+      await B.locator('.modal').getByRole('button', { name: 'Block' }).click();
+      assert(await until(async () => (await H.get(`users/${sara}/relationships/${ali}`))?.type === 'blocked'), 'blocked');
+      await B.goto(`${BASE}/channels/@me/reels?r=${rid}`);
+      await B.waitForTimeout(2500);
+      assert(!(await B.getByText(`@ra_${RUN}`).count()), 'his reels are hidden');
+    });
   } catch (e) {
     console.log('ERROR', e.message.split('\n')[0]);
   }

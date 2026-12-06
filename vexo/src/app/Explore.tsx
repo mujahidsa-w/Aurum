@@ -10,7 +10,7 @@ import type { UserProfile } from '../data/types';
 import { db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
-import { fmtN, reelScore, ReelThumb, reelUrl, useAllReels, type Reel } from './Reels';
+import { fmtN, reelScore, ReelThumb, reelUrl, useAllReels, useBlocked, type Reel } from './Reels';
 
 function usePeopleSearch(q: string) {
   const [list, setList] = useState<UserProfile[]>([]);
@@ -60,7 +60,9 @@ export function ExplorePage() {
   const t = useT();
   const [q, setQ] = useState('');
   const [tag, setTag] = useState<string | null>(null);
-  const reels = useAllReels();
+  const all = useAllReels();
+  const blocked = useBlocked();
+  const reels = useMemo(() => all?.filter((r) => !blocked.has(r.author)) ?? null, [all, blocked]);
   const people = usePeopleSearch(q);
   const lives = useLiveCount();
   const ranked = useMemo(() => (reels ? [...reels].sort((a, b) => reelScore(b) - reelScore(a)) : []), [reels]);

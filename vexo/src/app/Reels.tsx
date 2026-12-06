@@ -2,7 +2,7 @@
 // The video files live on Cloudflare R2 behind the push sender (/reels/upload, /reels/v/…);
 // Firestore holds the record (reels/{id}).
 import { collection, deleteDoc, doc, getDoc, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
-import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Music2, MapPin, Plus, Send, Share2, Trash2, VolumeX } from 'lucide-react';
+import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Music2, MapPin, MoreHorizontal, Flag, Ban, Plus, Send, Share2, Trash2, VolumeX } from 'lucide-react';
 import { sendMessage } from '../data/api';
 import { toMessage } from '../data/models';
 import type { Message } from '../data/types';
@@ -10,7 +10,7 @@ import { GiftCard } from '../components/Gifts';
 import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { GiftButton } from '../components/Gifts';
-import { Button, confirmDialog, Modal, toast, toastError } from '../components/ui';
+import { Button, closeSheet, confirmDialog, Modal, openSheet, SheetGroup, SheetItem, toast, toastError } from '../components/ui';
 import { useUser } from '../data/hooks';
 import { myUid } from '../data/session';
 import { reelTarget } from '../data/types';
@@ -19,6 +19,8 @@ import { useT } from '../lib/i18n';
 import { PUSH_URL } from '../lib/push';
 import { navigate } from '../lib/router';
 import { createStore } from '../lib/store';
+import { useRelationships } from '../data/hooks';
+import { blockPerson, openReport } from '../components/Report';
 import { CreatePost } from './Create';
 
 export interface Reel {
@@ -88,6 +90,11 @@ export function NewReelHost() {
   return on ? <CreatePost onClose={() => newReel$.set(false)} /> : null;
 }
 export { useReelsFeed as useAllReels };
+/** People I blocked: their posts and comments are hidden from me. */
+export function useBlocked() {
+  const rels = useRelationships();
+  return new Set((rels ?? []).filter((r) => r.type === 'blocked').map((r) => r.id));
+}
 
 function useReels() {
   return useReelsFeed();
@@ -208,6 +215,7 @@ async function shareReel(r: Reel, t: ReturnType<typeof useT>) {
 
 function Comments({ r, onClose }: { r: Reel; onClose: () => void }) {
   const t = useT();
+  const blocked = useBlocked();
   const [list, setList] = useState<Message[]>([]);
   const [text, setText] = useState('');
   useEffect(
@@ -229,7 +237,7 @@ function Comments({ r, onClose }: { r: Reel; onClose: () => void }) {
     <Modal open onClose={onClose} title={t('reel.comments', { n: list.filter((m) => !m.gift).length })} size="sm" className="reel-comments-modal">
       <ul className="reel-comments">
         {list.length === 0 ? <li className="reel-c-empty">{t('reel.noComments')}</li> : null}
-        {list.map((m) => (m.gift ? <li key={m.id}><GiftCard msg={m} /></li> : <CommentRow key={m.id} m={m} />))}
+        {list.filter((m) => !blocked.has(m.authorId)).map((m) => (m.gift ? <li key={m.id}><GiftCard msg={m} /></li> : <CommentRow key={m.id} m={m} reelId={r.id} />))}
       </ul>
       <div className="reel-c-send">
         <input className="input" placeholder={t('reel.commentPh')} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void send()} dir="auto" />
@@ -240,7 +248,8 @@ function Comments({ r, onClose }: { r: Reel; onClose: () => void }) {
     </Modal>
   );
 }
-function CommentRow({ m }: { m: Message }) {
+function CommentRow({ m, reelId }: { m: Message; reelId: string }) {
+  const t = useT();
   const u = useUser(m.authorId);
   return (
     <li className="reel-c">
@@ -249,6 +258,11 @@ function CommentRow({ m }: { m: Message }) {
         <strong>{u?.displayName ?? '…'}</strong>
         <span dir="auto">{m.content}</span>
       </span>
+      {m.authorId !== myUid() ? (
+        <button type="button" className="reel-c-flag" aria-label={t('rp.report')} onClick={() => openReport({ kind: 'comment', target: m.id, owner: m.authorId, path: `reels/${reelId}/messages/${m.id}` })}>
+          <Flag size={14} />
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -357,6 +371,38 @@ function ReelItem({ r, muted, onMute, following }: { r: Reel; muted: boolean; on
           <span>{saved ? t('reel.savedShort') : t('reel.save')}</span>
         </button>
         {!mine ? <GiftButton target={reelTarget(r.id)} to={r.author} className="reel-act reel-gift" /> : null}
+        {!mine ? (
+          <button
+            type="button"
+            className="reel-act reel-more"
+            aria-label={t('rp.more')}
+            onClick={() =>
+              openSheet(
+                <SheetGroup>
+                  <SheetItem
+                    icon={<Flag size={18} />}
+                    label={t('rp.reportPost')}
+                    onSelect={() => {
+                      closeSheet();
+                      openReport({ kind: 'reel', target: r.id, owner: r.author });
+                    }}
+                  />
+                  <SheetItem
+                    icon={<Ban size={18} />}
+                    danger
+                    label={t('rp.blockName', { name: author?.displayName ?? '' })}
+                    onSelect={() => {
+                      closeSheet();
+                      void blockPerson(r.author, t);
+                    }}
+                  />
+                </SheetGroup>,
+              )
+            }
+          >
+            <MoreHorizontal size={28} />
+          </button>
+        ) : null}
         {mine ? (
           <button
             type="button"
@@ -403,11 +449,12 @@ export function ReelsPage() {
   const t = useT();
   const all = useReels();
   const following = useFollowing();
+  const blocked = useBlocked();
   const [muted, setMuted] = useState(true);
   const [tab, setTab] = useState<'foryou' | 'following'>('foryou');
   // A shared link (?r=…) opens on that reel.
   const [first] = useState(() => new URLSearchParams(location.search).get('r'));
-  let reels = all;
+  let reels = all?.filter((r) => !blocked.has(r.author)) ?? null;
   if (reels) {
     reels = tab === 'following' ? reels.filter((r) => following.has(r.author)) : [...reels].sort((a, b) => score(b) - score(a));
     if (first) reels = [...reels.filter((r) => r.id === first), ...reels.filter((r) => r.id !== first)];

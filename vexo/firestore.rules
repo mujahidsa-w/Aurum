@@ -203,6 +203,8 @@ service cloud.firestore {
             || cosmeticsOwned(request.resource.data.cosmetics))
         && statsOk(request.resource.data, resource.data)
         && request.resource.data.get('verified', false) == resource.data.get('verified', false);
+      // App admins hand out (or take back) the blue tick.
+      allow update: if isAppAdmin() && onlyChanged(['verified']) && request.resource.data.verified is bool;
       allow delete: if signedIn() && me() == userId;
 
       // Mirror of the servers this user belongs to (drives the server rail).
@@ -579,7 +581,7 @@ service cloud.firestore {
       allow update: if signedIn() && onlyChanged(['likes'])
         && ((request.resource.data.likes == resource.data.likes + 1 && !exists(likePath(rid)) && existsAfter(likePath(rid)))
           || (request.resource.data.likes == resource.data.likes - 1 && exists(likePath(rid)) && !existsAfter(likePath(rid))));
-      allow delete: if signedIn() && resource.data.author == me();
+      allow delete: if signedIn() && (resource.data.author == me() || isAppAdmin());
       // The author can publish a draft or change who sees it.
       allow update: if signedIn() && resource.data.author == me() && onlyChanged(['audience', 'caption'])
         && request.resource.data.audience in ['all', 'me', 'draft'] && str(request.resource.data.caption, 2200);
@@ -587,7 +589,7 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create: if signedIn() && validNewMessage() && keepsForever() && request.resource.data.kind == 'default'
           && (get(reelPath(rid)).data.get('comments', true) == true || request.resource.data.get('gift', null) != null);
-        allow delete: if signedIn() && (resource.data.authorId == me() || get(reelPath(rid)).data.author == me());
+        allow delete: if signedIn() && (resource.data.authorId == me() || get(reelPath(rid)).data.author == me() || isAppAdmin());
       }
     }
 
@@ -602,6 +604,8 @@ service cloud.firestore {
         && request.resource.data.on == true && request.resource.data.startedAt == request.time;
       allow update: if signedIn() && resource.data.host == me()
         && onlyChanged(['on', 'title', 'endedAt']) && str(request.resource.data.title, 80);
+      // An admin can end a live that breaks the rules.
+      allow update: if isAppAdmin() && onlyChanged(['on', 'endedAt']) && request.resource.data.on == false;
       match /peers/{uid} {
         allow read: if signedIn();
         allow create, update: if signedIn() && peerOk(uid) && liveOn(lid);
@@ -838,6 +842,20 @@ service cloud.firestore {
     function isAppAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
     function payoutPath(pid) { return /databases/$(database)/documents/payouts/$(pid); }
     function myWalletAfter() { return getAfter(/databases/$(database)/documents/wallets/$(me())).data; }
+    // Reports: anyone can report a post, a person, a live or a comment; only app admins read them.
+    match /reports/{rid} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['by', 'kind', 'target', 'owner', 'reason', 'note', 'at', 'status', 'path'])
+        && request.resource.data.by == me()
+        && request.resource.data.kind in ['reel', 'user', 'live', 'comment']
+        && str(request.resource.data.target, 200) && str(request.resource.data.owner, 128) && str(request.resource.data.path, 300)
+        && request.resource.data.reason in ['spam', 'nudity', 'violence', 'hate', 'harassment', 'scam', 'minor', 'other']
+        && str(request.resource.data.note, 500)
+        && request.resource.data.at == request.time && request.resource.data.status == 'open';
+      allow read, delete: if isAppAdmin();
+      allow update: if isAppAdmin() && onlyChanged(['status', 'handledBy', 'handledAt'])
+        && request.resource.data.status in ['done', 'dismissed'] && request.resource.data.handledBy == me();
+    }
     match /admins/{uid} {
       allow read: if signedIn() && me() == uid;
     }

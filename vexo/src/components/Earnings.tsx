@@ -67,9 +67,14 @@ export function Earnings() {
         </ul>
       ) : null}
       {admin ? (
-        <Button variant="secondary" onClick={() => navigate('/channels/@me/payouts')}>
-          {t('po.admin')}
-        </Button>
+        <div className="earn-admin">
+          <Button variant="secondary" onClick={() => navigate('/channels/@me/payouts')}>
+            {t('po.admin')}
+          </Button>
+          <Button variant="secondary" onClick={() => navigate('/channels/@me/moderation')}>
+            {t('mod.title')}
+          </Button>
+        </div>
       ) : null}
       {open ? <WithdrawModal cashable={cashable} onClose={() => setOpen(false)} /> : null}
     </section>

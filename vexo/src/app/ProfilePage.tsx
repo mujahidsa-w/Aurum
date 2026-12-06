@@ -1,12 +1,13 @@
 // VIBE profile: cover, picture, name with the blue tick, bio, place and link; following,
 // followers and likes; Follow and Message; and Videos · Liked · Saved.
 import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
-import { BadgeCheck, ChevronLeft, Eye, Link2, Lock, MapPin, MessageCircle, Settings } from 'lucide-react';
+import { BadgeCheck, Ban, ChevronLeft, Eye, Flag, Link2, Lock, MoreHorizontal, MapPin, MessageCircle, Settings } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Avatar, hueFor } from '../components/Avatar';
 import { BannerArt, legendOf } from '../components/Cosmetics';
 import { LegendScene } from '../components/Legend';
-import { Button, toastError } from '../components/ui';
+import { Button, closeSheet, openSheet, SheetGroup, SheetItem, toastError } from '../components/ui';
+import { blockPerson, openReport, VerifyButton } from '../components/Report';
 import { openDm } from '../data/api';
 import { useUser } from '../data/hooks';
 import { myUid } from '../data/session';
@@ -160,6 +161,39 @@ export function ProfilePage() {
               {on ? t('reel.followingOne') : t('reel.follow')}
             </Button>
           )}
+          <VerifyButton uid={uid} on={!!user.verified} />
+          {!mine ? (
+            <button
+              type="button"
+              className="vp-square"
+              aria-label={t('rp.more')}
+              onClick={() =>
+                openSheet(
+                  <SheetGroup>
+                    <SheetItem
+                      icon={<Flag size={18} />}
+                      label={t('rp.reportUser')}
+                      onSelect={() => {
+                        closeSheet();
+                        openReport({ kind: 'user', target: uid, owner: uid });
+                      }}
+                    />
+                    <SheetItem
+                      icon={<Ban size={18} />}
+                      danger
+                      label={t('rp.blockName', { name: user.displayName })}
+                      onSelect={() => {
+                        closeSheet();
+                        void blockPerson(uid, t);
+                      }}
+                    />
+                  </SheetGroup>,
+                )
+              }
+            >
+              <MoreHorizontal size={20} />
+            </button>
+          ) : null}
           {!mine ? (
             <button
               type="button"

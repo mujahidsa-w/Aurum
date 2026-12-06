@@ -2,7 +2,8 @@
 // The video goes straight from the host's device to each viewer (the call engine, in "watch"
 // mode for viewers), so it is free and suits small audiences.
 import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
-import { Eye, Radio, SendHorizontal, X } from 'lucide-react';
+import { Eye, Flag, Radio, SendHorizontal, X } from 'lucide-react';
+import { openReport } from '../components/Report';
 import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { GiftButton, GiftCard } from '../components/Gifts';
@@ -236,6 +237,11 @@ export function LiveHost() {
           <span className="live-count">
             <Eye size={14} aria-hidden /> {mine ? watching : Math.max(1, watching)}
           </span>
+          {!mine ? (
+            <button type="button" className="live-close" aria-label={t('rp.report')} onClick={() => openReport({ kind: 'live', target: l.id, owner: l.host })}>
+              <Flag size={18} />
+            </button>
+          ) : null}
           <button type="button" className="live-close" aria-label={mine ? t('live.end') : t('c.close')} onClick={() => void closeLive(l)}>
             <X size={22} />
           </button>
