@@ -1,0 +1,26 @@
+name: Vexo probe reels
+
+# Diagnostics: how the newest reel videos come back from the push sender.
+on:
+  push:
+    branches: [claude/kind-thompson-8px446]
+    paths: ['vexo/scripts/probe-reels.mjs', '.github/workflows/vexo-probe-reels.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vexo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node vexo/scripts/probe-reels.mjs
