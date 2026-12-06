@@ -10,6 +10,7 @@ import { FinishProfilePage, LoginPage, RegisterPage, ResetPage } from '../pages/
 import { InvitePage } from '../pages/Invite';
 import { NativeAuthPage } from '../pages/NativeAuth';
 import { Landing } from '../pages/Landing';
+import { WelcomePage } from '../pages/Welcome';
 import { Shell } from './Shell';
 
 export function Splash() {
@@ -56,7 +57,9 @@ export function App() {
 
   const needsAuth = route.name === 'home' || route.name === 'server' || route.name === 'discover';
   useEffect(() => {
-    if (needsAuth && s.phase === 'signedOut') navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true });
+    // Phones get the VIBE welcome screen first; computers go straight to logging in.
+    const phone = isNative || isStandalone() || window.matchMedia('(max-width: 760px)').matches;
+    if (needsAuth && s.phase === 'signedOut') navigate(`${phone ? '/welcome' : '/login'}?next=${encodeURIComponent(path)}`, { replace: true });
   }, [needsAuth, s.phase, path]);
 
   let page: React.ReactNode;
@@ -65,6 +68,7 @@ export function App() {
   else if (route.name === 'invite') page = s.phase === 'needsProfile' ? <FinishProfilePage /> : <InvitePage code={route.code} />;
   else if (s.phase === 'needsProfile') page = <FinishProfilePage />;
   else if (route.name === 'login') page = <LoginPage />;
+  else if (route.name === 'welcome') page = <WelcomePage />;
   else if (route.name === 'register') page = <RegisterPage />;
   else if (route.name === 'reset') page = <ResetPage />;
   else if (route.name === 'notFound') page = <NotFound />;

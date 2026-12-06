@@ -18,6 +18,7 @@ export function usePath() {
 export type Route =
   | { name: 'landing' }
   | { name: 'login' }
+  | { name: 'welcome' }
   | { name: 'register' }
   | { name: 'reset' }
   | { name: 'nativeAuth' }
@@ -31,6 +32,7 @@ export function parseRoute(path: string): Route {
   const p = path.replace(/\/+$/, '') || '/';
   if (p === '/') return { name: 'landing' };
   if (p === '/login') return { name: 'login' };
+  if (p === '/welcome') return { name: 'welcome' };
   if (p === '/register') return { name: 'register' };
   if (p === '/reset') return { name: 'reset' };
   if (p === '/native-auth') return { name: 'nativeAuth' };

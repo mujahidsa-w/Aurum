@@ -60,7 +60,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function useRedirectWhenReady(enabled = true) {
+export function useRedirectWhenReady(enabled = true) {
   const s = useSession();
   useEffect(() => {
     if (enabled && s.phase === 'ready') {
@@ -71,7 +71,7 @@ function useRedirectWhenReady(enabled = true) {
   return s;
 }
 
-function GoogleButton({ onError }: { onError: (k: Key) => void }) {
+export function GoogleButton({ onError }: { onError: (k: Key) => void }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);

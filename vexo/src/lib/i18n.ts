@@ -1293,6 +1293,9 @@ const en = {
   'st.rewards': 'Level, coins & badges',
   'st.rewardsSub': 'Daily quests, streak and shop',
   'st.admin': 'Admin',
+  'wel.tag': 'Connect • Share • Belong',
+  'wel.start': 'Get started',
+  'wel.legal': 'By continuing you agree to the VIBE terms and privacy policy.',
 };
 
 export type Key = keyof typeof en;
@@ -2570,6 +2573,9 @@ const ar: Record<Key, string> = {
   'st.rewards': 'المستوى والعملات والشارات',
   'st.rewardsSub': 'المهام اليومية والسلسلة والمتجر',
   'st.admin': 'الإدارة',
+  'wel.tag': 'تواصل • شارك • انتمِ',
+  'wel.start': 'ابدأ الآن',
+  'wel.legal': 'بالمتابعة بتوافق على شروط VIBE وسياسة الخصوصية.',
 };
 
 const dicts = { en, ar };
