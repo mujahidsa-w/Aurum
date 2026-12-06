@@ -191,10 +191,16 @@ service cloud.firestore {
             || d.bestStreak <= (myWallet().get('best', 0) > myWallet().streak ? myWallet().get('best', 0) : myWallet().streak));
     }
 
+    function premiumPrice() { return 499; }
+    function premiumOk(old, nu) {
+      let from = old != null && old > request.time ? old : request.time;
+      return nu > from + duration.value(29, 'd') && nu <= from + duration.value(31, 'd');
+    }
+
     match /users/{userId} {
       allow read: if signedIn();
       allow create: if signedIn() && me() == userId && validUser(request.resource.data)
-        && !('xp' in request.resource.data) && !('streak' in request.resource.data) && !('bestStreak' in request.resource.data) && !('verified' in request.resource.data)
+        && !('xp' in request.resource.data) && !('streak' in request.resource.data) && !('bestStreak' in request.resource.data) && !('verified' in request.resource.data) && !('premiumUntil' in request.resource.data)
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
       allow update: if signedIn() && me() == userId && validUser(request.resource.data)
         && (request.resource.data.username == resource.data.username
@@ -202,7 +208,15 @@ service cloud.firestore {
         && (request.resource.data.get('cosmetics', {}) == resource.data.get('cosmetics', {})
             || cosmeticsOwned(request.resource.data.cosmetics))
         && statsOk(request.resource.data, resource.data)
-        && request.resource.data.get('verified', false) == resource.data.get('verified', false);
+        && request.resource.data.get('verified', false) == resource.data.get('verified', false)
+        && request.resource.data.get('premiumUntil', null) == resource.data.get('premiumUntil', null);
+      // VIBE Premium, paid with coins in the same batch: 30 more days from now (or from when it
+      // would have ended), with a day of slack for the phone's clock.
+      allow update: if signedIn() && me() == userId && onlyChanged(['premiumUntil'])
+        && request.resource.data.premiumUntil is timestamp
+        && premiumOk(resource.data.get('premiumUntil', null), request.resource.data.premiumUntil)
+        && getAfter(/databases/$(database)/documents/wallets/$(me())).data.act == 'premium'
+        && getAfter(/databases/$(database)/documents/wallets/$(me())).data.coins == get(/databases/$(database)/documents/wallets/$(me())).data.coins - premiumPrice();
       // App admins hand out (or take back) the blue tick.
       allow update: if isAppAdmin() && onlyChanged(['verified']) && request.resource.data.verified is bool;
       allow delete: if signedIn() && me() == userId;
@@ -806,6 +820,11 @@ service cloud.firestore {
         && getAfter(giftPath(a.gift)).data.from == me()
         && a.coins == b.coins - getAfter(giftPath(a.gift)).data.price && a.coins >= 0;
     }
+    // Premium: its price, with the user's premiumUntil moved on in the same batch.
+    function wPremium(b, a) {
+      return changed().hasOnly(['coins', 'act']) && a.coins == b.coins - premiumPrice() && a.coins >= 0
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.get('premiumUntil', null) != get(/databases/$(database)/documents/users/$(me())).data.get('premiumUntil', null);
+    }
     // Receiving: once per gift, its share (70%) and no more.
     function wClaim(b, a) {
       return changed().hasOnly(['coins', 'act', 'gift', 'earned', 'cashable']) && earnedOk(b, a) && a.gift is string
@@ -926,6 +945,7 @@ service cloud.firestore {
           || (request.resource.data.act == 'buy' && wBuy(resource.data, request.resource.data))
           || (request.resource.data.act == 'gift' && wGift(resource.data, request.resource.data))
           || (request.resource.data.act == 'claim' && wClaim(resource.data, request.resource.data))
+          || (request.resource.data.act == 'premium' && wPremium(resource.data, request.resource.data))
           || (request.resource.data.act == 'withdraw' && wWithdraw(resource.data, request.resource.data))
           || (request.resource.data.act == 'refund' && wRefund(resource.data, request.resource.data)));
     }

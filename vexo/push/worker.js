@@ -68,6 +68,15 @@ export default {
         return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
       }
     }
+    // Files sent in chats and spaces (300 MB, 1 GB with Premium), kept with the reels.
+    if (pathname.startsWith('/files/upload') && (req.method === 'POST' || req.method === 'PUT')) {
+      try {
+        return json(await fileUpload(req, env, pathname));
+      } catch (e) {
+        return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof HttpError ? e.status : 500);
+      }
+    }
+    if (pathname.startsWith('/files/v/') && (req.method === 'GET' || req.method === 'HEAD')) return fileGet(req, env, pathname.slice('/files/v/'.length));
     if (pathname === '/reels/check' && req.method === 'GET') return json(await reelCheck(env));
     if (pathname.startsWith('/reels/v/') && (req.method === 'GET' || req.method === 'HEAD')) return reelGet(req, env, pathname.slice('/reels/v/'.length));
     // Coins for money: the packs on sale, and Lemon Squeezy telling us a payment went through.
@@ -1062,6 +1071,94 @@ export async function reelGet(req, env, key) {
   } else r = await reels(env).get(key);
   if (!r) return json({ error: 'not-found' }, 404);
   const headers = { ...CORS, 'Content-Type': r.httpMetadata?.contentType || 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable' };
+  if (m) {
+    const start = Number(m[1]);
+    const end = start + (r.range?.length ?? r.size - start) - 1;
+    return new Response(req.method === 'HEAD' ? null : r.body, { status: 206, headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${r.size}`, 'Content-Length': String(end - start + 1) } });
+  }
+  return new Response(req.method === 'HEAD' ? null : r.body, { headers: { ...headers, 'Content-Length': String(r.size) } });
+}
+
+
+// ---------- files in chats (same bucket as reels, under files/) ----------
+export const FILE_MAX_BYTES = 300 * 1024 * 1024;
+export const FILE_MAX_PREMIUM = 1024 * 1024 * 1024;
+const FILE_KEY_RE = /^files\/([A-Za-z0-9]{6,40})\/[a-z0-9]{10,40}\.([a-z0-9]{1,8})$/;
+/** Shown in the page (pictures, video, sound); anything else downloads, so no page can run from here. */
+const INLINE_RE = /^(image\/(png|jpe?g|gif|webp|avif|bmp)|video\/[a-z0-9.+-]+|audio\/[a-z0-9.+-]+)$/;
+
+async function isPremium(env, uid) {
+  try {
+    const u = await firestore(env, await accessToken(env)).get(`users/${uid}`);
+    return typeof u?.premiumUntil === 'number' && u.premiumUntil > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+export async function fileUpload(req, env, pathname) {
+  if (!reels(env)) throw new HttpError(503, 'storage-not-configured');
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'sign-in-required');
+  const uid = await verifyIdToken(auth.slice(7), env);
+  const mine = (key) => {
+    const m = FILE_KEY_RE.exec(String(key || ''));
+    if (!m || m[1] !== uid) throw new HttpError(403, 'not-yours');
+    return String(key);
+  };
+  if (pathname === '/files/upload/start') {
+    if (!allowed(uid)) throw new HttpError(429, 'slow-down');
+    const { type, size, name } = await req.json().catch(() => ({}));
+    const max = (await isPremium(env, uid)) ? FILE_MAX_PREMIUM : FILE_MAX_BYTES;
+    if (!(size > 0)) throw new HttpError(400, 'empty');
+    if (size > max) throw new HttpError(413, max === FILE_MAX_BYTES ? 'too-big' : 'too-big-premium');
+    const mime = /^[a-z0-9.+-]{1,40}\/[a-z0-9.+-]{1,80}$/.test(String(type || '').toLowerCase()) ? String(type).toLowerCase() : 'application/octet-stream';
+    const ext = (/\.([a-z0-9]{1,8})$/.exec(String(name || '').toLowerCase()) || [])[1] || 'bin';
+    const key = `files/${uid}/${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}.${ext}`;
+    const up = await reels(env).createMultipartUpload(key, { httpMetadata: { contentType: mime, cacheControl: 'private, max-age=31536000, immutable' } });
+    return { key, uploadId: up.uploadId, partSize: REEL_PART_BYTES };
+  }
+  if (pathname === '/files/upload/part') {
+    const q = new URL(req.url).searchParams;
+    const key = mine(q.get('key'));
+    const n = Number(q.get('n'));
+    if (!Number.isInteger(n) || n < 1 || n > Math.ceil(FILE_MAX_PREMIUM / REEL_PART_BYTES)) throw new HttpError(400, 'bad-part');
+    const body = await req.arrayBuffer();
+    if (!body.byteLength || body.byteLength > REEL_PART_BYTES) throw new HttpError(413, 'too-big');
+    const part = await reels(env).resumeMultipartUpload(key, String(q.get('uploadId') || '')).uploadPart(n, body);
+    return { partNumber: part.partNumber, etag: part.etag };
+  }
+  if (pathname === '/files/upload/done') {
+    const { key, uploadId, parts } = await req.json().catch(() => ({}));
+    const k = mine(key);
+    if (!Array.isArray(parts) || !parts.length) throw new HttpError(400, 'no-parts');
+    await reels(env).resumeMultipartUpload(k, String(uploadId || '')).complete(parts.map((p) => ({ partNumber: Number(p.partNumber), etag: String(p.etag) })));
+    return { key: k };
+  }
+  throw new HttpError(404, 'not-found');
+}
+
+export async function fileGet(req, env, key) {
+  if (!reels(env) || !FILE_KEY_RE.test(key)) return json({ error: 'not-found' }, 404);
+  const range = req.headers.get('Range');
+  let r;
+  const m = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+  if (m) {
+    const offset = Number(m[1]);
+    r = await reels(env).get(key, { range: m[2] ? { offset, length: Number(m[2]) - offset + 1 } : { offset } });
+  } else r = await reels(env).get(key);
+  if (!r) return json({ error: 'not-found' }, 404);
+  const type = r.httpMetadata?.contentType || 'application/octet-stream';
+  const inline = INLINE_RE.test(type);
+  const headers = {
+    ...CORS,
+    'Content-Type': inline ? type : 'application/octet-stream',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    ...(inline ? {} : { 'Content-Disposition': 'attachment' }),
+  };
   if (m) {
     const start = Number(m[1]);
     const end = start + (r.range?.length ?? r.size - start) - 1;

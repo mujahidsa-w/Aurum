@@ -40,7 +40,8 @@ import { dmIdFor, normalizeUsername, randomId, USERNAME_RE } from '../lib/ids';
 import { compressImage, readAsDataUrl } from '../lib/image';
 import { myTimeZone, type FocusMode } from '../lib/focus';
 import { forgetDevice, notifyPush } from '../lib/push';
-import { addReactionCount, recordMessage } from './economy';
+import { addReactionCount, recordMessage, UPLOAD_MAX, UPLOAD_MAX_PREMIUM } from './economy';
+import { BIG_PREFIX, bigUrl, canUploadBig, uploadBig, uploadProgress$ } from '../lib/bigUpload';
 import { evict } from './live';
 import { toChannel, toDm, toServer } from './models';
 import { myUid, profileGate, session } from './session';
@@ -217,7 +218,22 @@ export async function uploadFile(file: File): Promise<Attachment> {
     w = r.width;
     h = r.height;
   } else {
-    if (file.size > MAX_FILE) throw new Error('too-big');
+    if (file.size > MAX_FILE) {
+      if (!canUploadBig()) throw new Error('too-big');
+      // Big files go to the file store (300 MB, 1 GB with Premium), not into the database.
+      const max = session.get().profile?.premium ? UPLOAD_MAX_PREMIUM : UPLOAD_MAX;
+      if (file.size > max) throw new Error(max === UPLOAD_MAX ? 'too-big-free' : 'too-big-premium');
+      uploadProgress$.set(0);
+      try {
+        const bigId = await uploadBig(file, (p) => uploadProgress$.set(p));
+        return { id: bigId, name: file.name.slice(0, 120), mime, size: file.size };
+      } catch (e) {
+        const m = (e as Error).message;
+        throw new Error(m === 'too-big' ? 'too-big-free' : m);
+      } finally {
+        uploadProgress$.set(null);
+      }
+    }
     data = await readAsDataUrl(file);
     if (mime === 'image/gif') {
       const dims = await imageSize(data).catch(() => null);
@@ -242,6 +258,7 @@ function imageSize(src: string) {
 
 const fileCache = new Map<string, Promise<string | null>>();
 export function loadFile(id: string) {
+  if (id.startsWith(BIG_PREFIX)) return Promise.resolve(bigUrl(id));
   let p = fileCache.get(id);
   if (!p) {
     p = getDoc(doc(db, 'files', id))
@@ -745,7 +762,7 @@ export async function editMessage(target: ChatTarget, mid: string, content: stri
 
 export async function deleteMessage(target: ChatTarget, mid: string, attachments: Attachment[], authorId: string) {
   await deleteDoc(doc(db, target.basePath, 'messages', mid));
-  if (authorId === myUid()) for (const a of attachments) deleteDoc(doc(db, 'files', a.id)).catch(() => {});
+  if (authorId === myUid()) for (const a of attachments) if (!a.id.startsWith(BIG_PREFIX)) deleteDoc(doc(db, 'files', a.id)).catch(() => {});
 }
 
 export async function toggleReaction(target: ChatTarget, mid: string, emoji: string, on: boolean) {

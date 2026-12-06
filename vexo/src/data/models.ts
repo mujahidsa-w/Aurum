@@ -18,6 +18,8 @@ export function toUser(id: string, d: DocumentData): UserProfile {
     location: s(d.location),
     website: s(d.website),
     verified: d.verified === true,
+    premiumUntil: toMillis(d.premiumUntil),
+    premium: toMillis(d.premiumUntil) > Date.now(),
     status: (['online', 'idle', 'dnd', 'invisible'].includes(d.status) ? d.status : 'online') as UserProfile['status'],
     customStatus: s(d.customStatus),
     lastActive: toMillis(d.lastActive),

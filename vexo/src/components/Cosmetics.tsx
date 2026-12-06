@@ -27,7 +27,11 @@ export function themeVars(u: UserProfile | null | undefined): CSSProperties | un
 }
 
 /** An animated avatar effect a user bought: its class and colours. */
+// Profile and avatar effects are retired: effects now live only in gifts. Old purchases stay in
+// wallets but no longer show.
+const EFFECTS_ON = false;
 export function effectOf(u: UserProfile | null | undefined): { className: string; style: CSSProperties; legend: Legend | null } | null {
+  if (!EFFECTS_ON) return null;
   const it = itemById(u?.cosmetics?.effect);
   if (!it?.fx || !it.colors) return null;
   const legend = isLegend(it.fx) ? it.fx : null;
@@ -45,6 +49,7 @@ export function BannerArt({ user, image }: { user: UserProfile | null | undefine
 
 /** An animated profile background a user bought. */
 export function auraOf(u: UserProfile | null | undefined): { className: string; style: CSSProperties } | null {
+  if (!EFFECTS_ON) return null;
   const it = itemById(u?.cosmetics?.aura);
   if (!it?.fx || !it.colors) return null;
   return { className: `aura-${it.fx}`, style: { '--pa': it.colors[0], '--pb': it.colors[1] } as CSSProperties };

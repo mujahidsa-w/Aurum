@@ -1,4 +1,3 @@
-import { LiveHost } from './Live';
 import { GiftPickerHost, GiftShowHost } from '../components/Gifts';
 import { BookOpen, Check, ChevronRight, Gamepad2, Hash, Heart, Megaphone, MessagesSquare, Search, Sparkles, Users, Volume2 } from 'lucide-react';
 import { CategorySettings, RoomSettings, TimeoutModal } from './RoomSettings';
@@ -65,7 +64,6 @@ export function Overlays() {
       <BanHost />
       <ProfileSheetHost />
       <GiftPickerHost />
-      <LiveHost />
       <GiftShowHost />
     </>
   );

@@ -1,4 +1,4 @@
-import { Bell, BellRing, Clapperboard, Compass, Home, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
+import { Bell, BellRing, Compass, Home, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
 import { cheerRanks } from '../components/Ranks';
@@ -6,9 +6,8 @@ import { announceReceived } from '../components/Gifts';
 import { watchGifts } from '../data/gifts';
 import { watchMyPayouts } from '../data/payouts';
 import { AdminPayouts } from '../components/Earnings';
-import { LivesPage } from './Live';
-import { NewReelHost, openNewReel, ReelsPage } from './Reels';
 import { ExplorePage } from './Explore';
+import { PremiumPage } from './Premium';
 import { ProfilePage } from './ProfilePage';
 import { ActivityPage, useActivityUnread } from './Activity';
 import { SettingsPage } from './SettingsPage';
@@ -34,7 +33,6 @@ import { HomeSidebar, ServerSidebar } from './Sidebars';
 import { mobile$, openOverlay, overlay$ } from './state';
 import { Notifier } from './Notifier';
 import { ScheduledSender } from './SendLater';
-import { MomentsHost } from './Moments';
 import { CallAudio, IncomingCalls, VoiceBar } from './Call';
 import { useSwipePanes } from './useSwipePanes';
 import { useMedia } from './Community';
@@ -127,10 +125,10 @@ export function Shell({ route }: { route: Route }) {
         <ActivityPage />
       ) : route.dmId === 'explore' ? (
         <ExplorePage />
-      ) : route.dmId === 'reels' ? (
-        <ReelsPage />
-      ) : route.dmId === 'lives' ? (
-        <LivesPage />
+      ) : route.dmId === 'reels' || route.dmId === 'lives' ? (
+        <ExplorePage />
+      ) : route.dmId === 'premium' ? (
+        <PremiumPage />
       ) : route.dmId === 'payouts' ? (
         <AdminPayouts />
       ) : route.dmId ? (
@@ -169,11 +167,9 @@ export function Shell({ route }: { route: Route }) {
       <Overlays />
       <Notifier />
       <ScheduledSender />
-      <MomentsHost />
       <IncomingCalls />
       <CallAudio />
       {tabbar ? <TabBar route={route} pane={mobile} /> : null}
-      <NewReelHost />
       <ReportHost />
     </div>
   );
@@ -181,7 +177,7 @@ export function Shell({ route }: { route: Route }) {
 
 /** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
 /** Pages under /channels/@me that are not conversations. */
-const PAGES = ['settings', 'moderation', 'activity', 'profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you'];
+const PAGES = ['settings', 'moderation', 'activity', 'profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you', 'premium'];
 
 /** The space you were last in, so Home opens there. */
 const SPACE_KEY = 'vibe.lastSpace';
@@ -211,9 +207,6 @@ function HubBar() {
     <div className="hub-bar">
       <Logo size={30} wordmark />
       <span className="hub-bar-tools">
-        <button type="button" className="hub-btn" aria-label={t('tab.reels')} onClick={() => navigate('/channels/@me/reels')}>
-          <Clapperboard size={20} />
-        </button>
         <button type="button" className="hub-btn" aria-label={t('rail.search')} onClick={() => overlay$.set({ kind: 'switcher' })}>
           <Search size={20} />
         </button>
@@ -236,7 +229,7 @@ function TabBar({ route, pane }: { route: Route; pane: string }) {
   const active =
     route.name === 'server' && (pane === 'nav' || route.channelId === 'home')
       ? 'home'
-      : page === 'explore' || page === 'lives' || page === 'spaces' || page === 'reels' || route.name === 'discover'
+      : page === 'explore' || page === 'spaces' || route.name === 'discover'
         ? 'explore'
         : page === 'activity'
           ? 'alerts'
@@ -257,7 +250,7 @@ function TabBar({ route, pane }: { route: Route; pane: string }) {
   const tabs = [
     { id: 'home', label: t('tab.home'), icon: <Home size={22} />, go: home },
     { id: 'explore', label: t('tab.explore'), icon: <Compass size={22} />, go: go('/channels/@me/explore') },
-    { id: 'create', label: t('reel.new'), icon: <Plus size={26} strokeWidth={2.6} />, go: openNewReel },
+    { id: 'create', label: t('nav.addServer'), icon: <Plus size={26} strokeWidth={2.6} />, go: () => overlay$.set({ kind: 'createServer' }) },
     {
       id: 'alerts',
       label: t('tab.alerts'),
@@ -483,7 +476,7 @@ function UserPanel() {
         </span>
       </button>
       <Tip label={t('nav.settings')}>
-        <button type="button" className="icon-btn" aria-label={t('nav.settings')} onClick={() => openOverlay({ kind: 'userSettings' })}>
+        <button type="button" className="icon-btn" aria-label={t('nav.settings')} onClick={() => navigate('/channels/@me/settings')}>
           <Settings size={18} />
         </button>
       </Tip>

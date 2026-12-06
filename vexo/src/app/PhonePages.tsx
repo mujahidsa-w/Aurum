@@ -1,7 +1,6 @@
 // The pages behind the phone tab bar: your spaces, your messages, and you.
-import { MomentsStrip } from './Moments';
 import { useActivityUnread } from './Activity';
-import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign, Radio, Bell } from 'lucide-react';
+import { Bookmark, ChevronRight, Compass, Gamepad2, Moon, PenLine, Plus, Search, Settings, ShoppingBag, Sparkles, Flame, Target, Users, AtSign, Bell } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { LegendScene } from '../components/Legend';
 import { RankList } from '../components/Ranks';
@@ -10,14 +9,13 @@ import { BadgeIcon, BannerArt, legendOf, nameColorOf, nameFxOf } from '../compon
 import { toastError } from '../components/ui';
 import { saveFocus } from '../data/api';
 import { itemById, levelOf, today, useWallet } from '../data/economy';
-import { channelKey, isDmUnread, isUnread, useVisibleChannels, useDms, useInbox, useMoments, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer } from '../data/hooks';
+import { channelKey, isDmUnread, isUnread, useVisibleChannels, useDms, useInbox, useMutedSpaces, useMyServerIds, useReadStates, useRelationships, useServer } from '../data/hooks';
 import { myUid, now$, useMe } from '../data/session';
 import { activeFocus, clockLabel } from '../lib/focus';
 import { useT } from '../lib/i18n';
 import { prefs } from '../lib/prefs';
 import { navigate } from '../lib/router';
 import { DmLine } from './CatchUp';
-import { MOMENT_BGS, openMoments, openNewMoment } from './Moments';
 import { openOverlay } from './state';
 
 function PageHead({ title, children }: { title: string; children?: ReactNode }) {
@@ -154,7 +152,6 @@ export function MessagesPage() {
           <PenLine size={20} />
         </SquareButton>
       </PageHead>
-      <MomentsStrip />
       <MySpacesRow />
       <div className="msg-chips">
         <button type="button" className="msg-chip" onClick={() => navigate('/channels/@me/friends')}>
@@ -164,9 +161,6 @@ export function MessagesPage() {
         <button type="button" className="msg-chip" onClick={() => navigate('/channels/@me/mentions')}>
           <AtSign size={16} aria-hidden /> {t('nav.inbox')}
           {unreadMentions ? <span className="count-badge">{unreadMentions}</span> : null}
-        </button>
-        <button type="button" className="msg-chip" onClick={() => navigate('/channels/@me/lives')}>
-          <Radio size={16} aria-hidden /> {t('live.title')}
         </button>
       </div>
       {dms && !list.length ? (
@@ -193,7 +187,6 @@ export function MePage() {
   const wallet = useWallet();
   const now = now$.use();
   const locale = prefs.use((p) => p.locale);
-  const moments = useMoments().find((g) => g.authorId === me?.id);
   if (!me) return null;
   const { level } = levelOf(me.xp);
   const streak = me.streak >= 2 && me.streakDay >= today() - 1 ? me.streak : 0;
@@ -216,7 +209,7 @@ export function MePage() {
             <i />
           </>
         )}
-        <button type="button" className="sq-btn me-settings" aria-label={t('nav.settings')} onClick={() => openOverlay({ kind: 'userSettings' })}>
+        <button type="button" className="sq-btn me-settings" aria-label={t('nav.settings')} onClick={() => navigate('/channels/@me/settings')}>
           <Settings size={20} />
         </button>
       </div>
@@ -321,27 +314,13 @@ export function MePage() {
             </span>
           </div>
           <RankList user={me} />
-          <div className="me-card me-wide">
-            <span className="me-card-label">{t('pp.myMoments')}</span>
-            <div className="me-moments">
-              {(moments?.items ?? []).slice(-2).map((m) => (
-                <button key={m.id} type="button" className="me-moment" style={m.thumb ? { backgroundImage: `url(${m.thumb})` } : { background: MOMENT_BGS[m.bg] }} onClick={() => openMoments(me.id)} aria-label={t('mo.open')}>
-                  {!m.thumb && m.text ? <span dir="auto">{m.text}</span> : null}
-                </button>
-              ))}
-              <button type="button" className="me-moment is-add" onClick={() => openNewMoment()} aria-label={t('mo.add')}>
-                <Plus size={22} aria-hidden />
-                <span>{t('mo.add')}</span>
-              </button>
-            </div>
-          </div>
         </div>
         <nav className="me-links" aria-label={t('tab.me')}>
           <MeLink icon={<PenLine size={18} />} label={t('pp.editProfile')} onClick={() => openOverlay({ kind: 'userSettings', tab: 'profile' })} />
           <MeLink icon={<ShoppingBag size={18} />} label={t('eco.shop')} onClick={() => navigate('/channels/@me/shop')} />
           <MeLink icon={<Target size={18} />} label={t('eco.quests')} onClick={() => navigate('/channels/@me/quests')} />
           <MeLink icon={<Bookmark size={18} />} label={t('eco.saved')} onClick={() => navigate('/channels/@me/saved')} />
-          <MeLink icon={<Settings size={18} />} label={t('nav.settings')} onClick={() => openOverlay({ kind: 'userSettings' })} />
+          <MeLink icon={<Settings size={18} />} label={t('nav.settings')} onClick={() => navigate('/channels/@me/settings')} />
         </nav>
       </div>
     </div>

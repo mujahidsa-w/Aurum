@@ -18,7 +18,6 @@ import { formatRelative } from '../lib/time';
 import { useDmTitle } from './Sidebars';
 import { useRoomPeers } from './Call';
 import { SquareButton } from './PhonePages';
-import { MomentsStrip } from './Moments';
 import { mobile$, openOverlay } from './state';
 
 const DAY = 86400000;
@@ -71,7 +70,6 @@ export function CatchUp() {
             <Bell size={20} />
           </SquareButton>
         </div>
-        <MomentsStrip />
         <div className="catchup-live">
           {voice.map(({ sid, c }) => (
             <LiveCardIn key={`${sid}:${c.id}`} sid={sid} channel={c} />

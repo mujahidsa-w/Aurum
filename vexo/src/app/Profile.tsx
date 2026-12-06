@@ -1,5 +1,4 @@
-import { ProfileReels } from './Reels';
-import { Crown, Gift as GiftIcon, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
+import { Crown, Gem, Gift as GiftIcon, MessageCircle, Plus, UserCheck, UserPlus, X } from 'lucide-react';
 import { openGiftPicker } from '../components/Gifts';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Avatar } from '../components/Avatar';
@@ -17,7 +16,6 @@ import { formatDate } from '../lib/time';
 import { insertIntoComposer, openOverlay } from './state';
 import { FocusLine } from './Focus';
 import { ProfileExtras } from './ProfilePlus';
-import { ProfileMoments } from './Moments';
 
 function statusLabel(p: string) {
   return tr(p === 'offline' ? 'status.offline' : (`status.${p}` as 'status.online'));
@@ -151,6 +149,7 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
           {name}
           {server?.ownerId === userId ? <Crown size={16} className="owner-crown" aria-label={t('ss.owner')} /> : null}
           <BadgeIcon id={user.cosmetics?.badge} size={17} />
+          {user.premium ? <Gem size={15} className="premium-mark" aria-label={t('pr.title')} /> : null}
         </h3>
         <button type="button" className="profile-username" onClick={() => copyText(user.username)} title={t('pf.copyUsername')}>
           {user.username}
@@ -162,7 +161,6 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
         </p>
         <FocusLine user={user} />
         <ProfileExtras user={user} />
-        <ProfileMoments userId={userId} />
         {user.about ? (
           <section className="profile-section">
             <h4>{t('pf.about')}</h4>
@@ -171,7 +169,6 @@ export function ProfileCard({ userId, serverId, onClose, full, inDm }: { userId:
             </p>
           </section>
         ) : null}
-        <ProfileReels uid={userId} onOpen={onClose} />
         <section className="profile-section profile-dates">
           <div>
             <h4>{t('pf.memberSince')}</h4>

@@ -217,9 +217,6 @@ export function QuestsPage() {
 }
 
 const SECTIONS: { type: ItemType; title: Key; sub?: Key; legendary?: boolean }[] = [
-  { type: 'effect', title: 'eco.legendary', sub: 'eco.legendarySub', legendary: true },
-  { type: 'effect', title: 'eco.effects' },
-  { type: 'aura', title: 'eco.auras' },
   { type: 'frame', title: 'eco.frames' },
   { type: 'theme', title: 'eco.themes' },
   { type: 'name', title: 'eco.names' },

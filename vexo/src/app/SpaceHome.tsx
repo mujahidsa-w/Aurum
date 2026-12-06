@@ -19,7 +19,6 @@ import { formatStamp } from '../lib/time';
 import { db } from '../firebase';
 import { useRoomPeers } from './Call';
 import { mobile$, openOverlay } from './state';
-import { MomentsStrip } from './Moments';
 
 export function SpaceHome({ server, channels, members, users }: { server: Server; channels: Channel[]; members: Member[]; users: Record<string, UserProfile | null | undefined> }) {
   const t = useT();
@@ -88,7 +87,6 @@ export function SpaceHome({ server, channels, members, users }: { server: Server
         </div>
         {tab === 'posts' ? (
           <div className="cm-pane">
-            <MomentsStrip space={server.id} />
             {voice.map((c) => (
               <LiveRoom key={c.id} server={server} channel={c} />
             ))}

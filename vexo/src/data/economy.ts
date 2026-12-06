@@ -6,6 +6,7 @@ import {
   onSnapshot,
   setDoc,
   updateDoc,
+  writeBatch,
   type DocumentReference,
   type WriteBatch,
 } from 'firebase/firestore';
@@ -288,4 +289,23 @@ export function syncStats(w: Wallet, profile: { xp?: number; streak?: number; st
   updateDoc(doc(db, 'users', myUid()), want).catch(() => {
     lastStats = '';
   });
+}
+
+// ---------- VIBE Premium (paid with coins) ----------
+export const PREMIUM_PRICE = 499;
+export const PREMIUM_DAYS = 30;
+/** Bigger uploads: 300 MB for everyone, 1 GB with Premium. */
+export const UPLOAD_MAX = 300 * 1024 * 1024;
+export const UPLOAD_MAX_PREMIUM = 1024 * 1024 * 1024;
+
+/** 30 more days of Premium, from now or from when it would have ended. */
+export async function buyPremium(currentUntil: number) {
+  const w = wallet$.get();
+  if (!w) throw new Error('not-ready');
+  if (w.coins < PREMIUM_PRICE) throw new Error('not-enough');
+  const from = Math.max(Date.now(), currentUntil || 0);
+  const b = writeBatch(db);
+  b.update(walletRef(), { coins: w.coins - PREMIUM_PRICE, act: 'premium' });
+  b.update(doc(db, 'users', myUid()), { premiumUntil: Timestamp.fromMillis(from + PREMIUM_DAYS * 86400000) });
+  await b.commit();
 }

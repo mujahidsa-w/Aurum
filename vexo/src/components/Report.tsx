@@ -159,7 +159,7 @@ function ReportRow({ r }: { r: Report }) {
     }
   };
   const open = () =>
-    r.kind === 'reel' ? navigate(`/channels/@me/reels?r=${r.target}`) : r.kind === 'comment' ? navigate(`/channels/@me/reels?r=${r.path.split('/')[1]}`) : r.kind === 'live' ? navigate('/channels/@me/lives') : navigate(`/channels/@me/profile?u=${r.owner}`);
+    navigate(`/channels/@me/profile?u=${r.owner}`);
   return (
     <li className="mod-row">
       <div className="mod-head">

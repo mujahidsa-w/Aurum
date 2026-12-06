@@ -5,6 +5,9 @@ import { BarChart3, Clock, FileText, Hash, Mic, PlusCircle, SendHorizontal, Slas
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { closePopover, openMenu, openPopover, toast, toastError, useAutoResize } from '../components/ui';
+import { useMe } from '../data/session';
+import { UPLOAD_MAX, UPLOAD_MAX_PREMIUM } from '../data/economy';
+import { canUploadBig, uploadProgress$ } from '../lib/bigUpload';
 import { MAX_FILE, sendMessage, sendTyping, uploadFile, type OutgoingMessage } from '../data/api';
 import type { Attachment, ChatTarget, Message, ServerEmoji, UserProfile } from '../data/types';
 import { replaceShortcodes, searchEmoji } from '../lib/emoji';
@@ -77,6 +80,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
   });
   const [files, setFiles] = useState<Pending[]>([]);
   const [sending, setSending] = useState(false);
+  const progress = uploadProgress$.use();
+  const me = useMe();
   const [suggest, setSuggest] = useState<{ items: Suggest[]; start: number; end: number; index: number } | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -154,8 +159,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
     const next: Pending[] = [];
     for (const f of list.slice(0, 10)) {
       const isImg = /^image\/(png|jpe?g|webp|bmp|avif)$/.test(f.type);
-      if (!isImg && f.size > MAX_FILE) {
-        toast(t('msg.tooBig', { name: f.name }), 'error');
+      const max = !canUploadBig() ? MAX_FILE : me?.premium ? UPLOAD_MAX_PREMIUM : UPLOAD_MAX;
+      if (!isImg && f.size > max) {
+        toast(max === UPLOAD_MAX ? t('msg.tooBigFree', { name: f.name }) : max === UPLOAD_MAX_PREMIUM ? t('msg.tooBigPremium', { name: f.name }) : t('msg.tooBig', { name: f.name }), 'error');
         continue;
       }
       next.push({ key: Math.random().toString(36).slice(2), file: f, preview: f.type.startsWith('image/') ? URL.createObjectURL(f) : null });
@@ -296,7 +302,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
           try {
             attachments.push(await uploadFile(p.file));
           } catch (e) {
-            if ((e as Error).message === 'too-big') toast(t('msg.tooBig', { name: p.file.name }), 'error');
+            const m = (e as Error).message;
+            if (m === 'too-big') toast(t('msg.tooBig', { name: p.file.name }), 'error');
+            else if (m === 'too-big-free') toast(t('msg.tooBigFree', { name: p.file.name }), 'error');
+            else if (m === 'too-big-premium') toast(t('msg.tooBigPremium', { name: p.file.name }), 'error');
             else toastError(e);
           }
         }
@@ -583,7 +592,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         />
       ) : null}
       {left < 300 ? <p className={left < 0 ? 'composer-limit is-over' : 'composer-limit'}>{t('msg.limit', { n: left })}</p> : null}
-      {sending ? <p className="composer-status">{t('msg.uploading')}</p> : props.note ? <p className="composer-status">{props.note}</p> : null}
+      {sending ? <p className="composer-status">{progress !== null ? t('msg.uploadingPct', { n: Math.round(progress * 100) }) : t('msg.uploading')}</p> : props.note ? <p className="composer-status">{props.note}</p> : null}
     </div>
   );
 });

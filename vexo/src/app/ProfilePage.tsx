@@ -1,11 +1,10 @@
 // VIBE profile: cover, picture, name with the blue tick, bio, place and link; following,
-// followers and likes; Follow and Message; and Videos · Liked · Saved.
+// followers; Follow and Message; and Spaces · Followers · Following · About.
 import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
-import { BadgeCheck, Ban, ChevronLeft, ChevronRight, Eye, Flag, Link2, Lock, MoreHorizontal, MapPin, MessageCircle, Settings } from 'lucide-react';
+import { BadgeCheck, Crown, Ban, ChevronLeft, ChevronRight, Flag, Link2, MoreHorizontal, MapPin, MessageCircle, Settings } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Avatar, hueFor, ServerIcon } from '../components/Avatar';
-import { BannerArt, legendOf } from '../components/Cosmetics';
-import { LegendScene } from '../components/Legend';
+import { BannerArt } from '../components/Cosmetics';
 import { Button, closeSheet, openSheet, SheetGroup, SheetItem, toastError } from '../components/ui';
 import { blockPerson, openReport, VerifyButton } from '../components/Report';
 import { openDm } from '../data/api';
@@ -15,7 +14,10 @@ import { db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
 import { openOverlay } from './state';
-import { fmtN, ReelThumb, setFollow, toReel, useFollowing, type Reel } from './Reels';
+import { setFollow, useFollowing } from '../data/follows';
+import type { UserProfile } from '../data/types';
+
+const fmtN = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.max(0, n)));
 
 function useCount(field: 'from' | 'to', uid: string) {
   const [n, setN] = useState(0);
@@ -23,54 +25,62 @@ function useCount(field: 'from' | 'to', uid: string) {
   return n;
 }
 
-function useAuthorReels(uid: string) {
-  const [list, setList] = useState<Reel[]>([]);
-  useEffect(
-    () =>
-      onSnapshot(
-        uid === myUid() ? query(collection(db, 'reels'), where('author', '==', uid)) : query(collection(db, 'reels'), where('author', '==', uid), where('audience', '==', 'all')),
-        (qs) => setList(qs.docs.map(toReel).filter((r) => r.audience !== 'draft').sort((a, b) => b.createdAt - a.createdAt)),
-        () => {},
-      ),
-    [uid],
-  );
-  return list;
-}
-
-/** Reels pointed at by likes/ or saves/ records of one person. */
-function usePointed(coll: 'likes' | 'saves', uid: string, on: boolean) {
-  const [list, setList] = useState<Reel[] | null>(null);
+/** People who follow uid (to) or whom uid follows (from). */
+function useFollowList(uid: string, side: 'from' | 'to', on: boolean) {
+  const [list, setList] = useState<string[] | null>(null);
   useEffect(() => {
     if (!on) return;
     return onSnapshot(
-      query(collection(db, coll), where('uid', '==', uid)),
-      async (qs) => {
-        const ids = qs.docs.map((d) => ({ id: String(d.get('reel')), at: d.get('at')?.toMillis?.() ?? 0 })).sort((a, b) => b.at - a.at).slice(0, 60);
-        const docs = await Promise.all(ids.map((x) => getDoc(doc(db, 'reels', x.id)).catch(() => null)));
-        setList(docs.filter((d) => d?.exists()).map((d) => toReel(d!)));
-      },
+      query(collection(db, 'follows'), where(side, '==', uid)),
+      (qs) => setList(qs.docs.map((d) => String(d.get(side === 'to' ? 'from' : 'to')))),
       () => setList([]),
     );
-  }, [coll, uid, on]);
+  }, [uid, side, on]);
   return list;
 }
 
-function Grid({ list, empty }: { list: Reel[] | null; empty: string }) {
-  if (!list) return null;
+function PersonRow({ uid }: { uid: string }) {
+  const u = useUser(uid);
+  if (!u) return null;
+  return (
+    <li>
+      <button type="button" className="vp-space" onClick={() => navigate(`/channels/@me/profile?u=${uid}`)}>
+        <Avatar user={u} size={46} />
+        <span className="vp-space-text">
+          <strong>{u.displayName}</strong>
+          <small>@{u.username}</small>
+        </span>
+        <ChevronRight size={18} className="flip-rtl" aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+function People({ list, empty }: { list: string[] | null; empty: string }) {
+  if (!list) return <div className="vp-spaces is-loading" />;
   if (!list.length) return <p className="vp-empty">{empty}</p>;
   return (
-    <ul className="vp-grid">
-      {list.map((r) => (
-        <li key={r.id}>
-          <button type="button" className="vp-tile" onClick={() => navigate(`/channels/@me/reels?r=${r.id}`)}>
-            <ReelThumb r={r} />
-            <span>
-              {r.audience === 'me' ? <Lock size={12} aria-label="private" /> : <Eye size={12} aria-hidden />} {fmtN(r.views)}
-            </span>
-          </button>
-        </li>
+    <ul className="vp-spaces">
+      {list.map((id) => (
+        <PersonRow key={id} uid={id} />
       ))}
     </ul>
+  );
+}
+
+function About({ user }: { user: UserProfile }) {
+  const t = useT();
+  return (
+    <div className="vp-about">
+      <section>
+        <h3>{t('pf.about')}</h3>
+        <p dir="auto">{user.about || t('vp.noBio')}</p>
+      </section>
+      <section>
+        <h3>{t('pf.memberSince')}</h3>
+        <p>{new Date(user.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+      </section>
+    </div>
   );
 }
 
@@ -83,20 +93,17 @@ export function ProfilePage() {
   const following = useFollowing();
   const followingN = useCount('from', uid);
   const followersN = useCount('to', uid);
-  const reels = useAuthorReels(uid);
-  const [tab, setTab] = useState<'spaces' | 'videos' | 'liked' | 'saved'>('videos');
-  const liked = usePointed('likes', uid, tab === 'liked');
-  const saved = usePointed('saves', uid, tab === 'saved' && mine);
-  const totalLikes = reels.reduce((s, r) => s + r.likes, 0);
+  const [tab, setTab] = useState<'spaces' | 'followers' | 'following' | 'about'>('spaces');
+  const followers = useFollowList(uid, 'to', tab === 'followers');
+  const followingList = useFollowList(uid, 'from', tab === 'following');
   if (user === undefined) return <div className="phone-page vp is-loading" />;
   if (user === null) return <div className="phone-page vp"><p className="vp-empty">{t('vp.gone')}</p></div>;
   const on = following.has(uid);
-  const legend = legendOf(user);
   const site = user.website ? (user.website.startsWith('http') ? user.website : `https://${user.website}`) : '';
   return (
     <div className="phone-page vp">
       <div className="vp-cover" style={{ '--banner': user.bannerColor, '--hue': hueFor(user.id) } as CSSProperties}>
-        {legend ? <LegendScene fx={legend} /> : <BannerArt user={user} image={user.banner} />}
+        <BannerArt user={user} image={user.banner} />
         <div className="vp-cover-bar">
           {!mine ? (
             <button type="button" className="vp-round" aria-label={t('c.back')} onClick={() => history.back()}>
@@ -119,6 +126,11 @@ export function ProfilePage() {
         <h1 className="vp-name">
           {user.displayName}
           {user.verified ? <BadgeCheck size={22} className="verified" aria-label={t('vp.verified')} /> : null}
+          {user.premium ? (
+            <button type="button" className="premium-mark" aria-label={t('pr.title')} onClick={() => navigate('/channels/@me/premium')}>
+              <Crown size={20} />
+            </button>
+          ) : null}
         </h1>
         <p className="vp-handle">@{user.username}</p>
         {user.about ? (
@@ -141,15 +153,12 @@ export function ProfilePage() {
           </p>
         ) : null}
         <div className="vp-stats">
-          <span>
-            <strong>{fmtN(followingN)}</strong> {t('vp.following')}
-          </span>
-          <span>
+          <button type="button" onClick={() => setTab('followers')}>
             <strong>{fmtN(followersN)}</strong> {t('vp.followers')}
-          </span>
-          <span>
-            <strong>{fmtN(totalLikes)}</strong> {t('vp.likes')}
-          </span>
+          </button>
+          <button type="button" onClick={() => setTab('following')}>
+            <strong>{fmtN(followingN)}</strong> {t('vp.following')}
+          </button>
         </div>
         <div className="vp-actions">
           {mine ? (
@@ -212,13 +221,21 @@ export function ProfilePage() {
           ) : null}
         </div>
         <div className="vp-tabs" role="tablist">
-          {(['videos', 'spaces', 'liked', ...(mine ? ['saved'] : [])] as const).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k as typeof tab)}>
-              {t(`vp.${k}` as 'vp.videos')}
+          {(['spaces', 'followers', 'following', 'about'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
+              {t(`vp.${k}` as 'vp.spaces')}
             </button>
           ))}
         </div>
-        {tab === 'spaces' ? <SpacesList uid={uid} mine={mine} /> : tab === 'videos' ? <Grid list={reels} empty={mine ? t('vp.noneMine') : t('vp.none')} /> : tab === 'liked' ? <Grid list={liked} empty={t('vp.noLikes')} /> : <Grid list={saved} empty={t('vp.noSaved')} />}
+        {tab === 'spaces' ? (
+          <SpacesList uid={uid} mine={mine} />
+        ) : tab === 'followers' ? (
+          <People list={followers} empty={t('vp.noFollowers')} />
+        ) : tab === 'following' ? (
+          <People list={followingList} empty={t('vp.noFollowing')} />
+        ) : (
+          <About user={user} />
+        )}
       </div>
     </div>
   );

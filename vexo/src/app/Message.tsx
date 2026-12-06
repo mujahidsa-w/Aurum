@@ -70,6 +70,26 @@ function FileImage({ a, onOpen }: { a: Attachment; onOpen: (src: string) => void
   );
 }
 
+/** A video sent in the chat: plays right here (big ones stream from the file store). */
+function FileVideo({ a }: { a: Attachment }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadFile(a.id).then((d) => live && setSrc(d));
+    return () => {
+      live = false;
+    };
+  }, [a.id]);
+  return (
+    <div className="att-video">
+      {src ? <video src={src} controls playsInline preload="metadata" /> : <span className="att-image-skel" />}
+      <span className="att-video-meta" dir="auto">
+        {a.name} · {formatBytes(a.size)}
+      </span>
+    </div>
+  );
+}
+
 function FileCard({ a }: { a: Attachment }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -467,9 +487,9 @@ function MessageImpl({
             ))}
           </div>
         ) : null}
-        {files.map((a) => (
-          <FileCard key={a.id} a={a} />
-        ))}
+        {files.map((a) =>
+          /^video\/(mp4|webm|quicktime)$/.test(a.mime) ? <FileVideo key={a.id} a={a} /> : <FileCard key={a.id} a={a} />,
+        )}
         {voices.map((a) => (
           <VoicePlayer key={a.id} a={a} />
         ))}

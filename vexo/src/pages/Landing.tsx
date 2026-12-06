@@ -1,7 +1,7 @@
 // The VIBE website's front page: what VIBE is (spaces, calls with video and screen share,
-// messages, reels and lives), shown with the product itself drawn in HTML, in English or
+// messages and events), shown with the product itself drawn in HTML, in English or
 // Arabic. Phones that open the app go to /welcome instead.
-import { ArrowRight, AtSign, BadgeCheck, CalendarDays, Flag, Gift, Hash, Heart, Link2, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Plus, Radio, Shield, Sparkles, Users, Video, Volume2 } from 'lucide-react';
+import { ArrowRight, AtSign, BadgeCheck, CalendarDays, Flag, Gift, Hash, Link2, Mic, MicOff, MonitorUp, PhoneOff, Plus, Trophy, Shield, Sparkles, Users, Video, Volume2 } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { Logo } from '../components/Avatar';
 import { useSession } from '../data/session';
@@ -10,37 +10,37 @@ import { navigate } from '../lib/router';
 
 const COPY = {
   en: {
-    nav: ['Spaces', 'Calls', 'Reels', 'Live'],
+    nav: ['Spaces', 'Calls', 'Events', 'Gifts'],
     login: 'Log in',
     signup: 'Join VIBE',
     open: 'Open VIBE',
-    chip: 'Spaces · Calls · Messages · Reels · Live',
+    chip: 'Spaces · Voice · Video · Events',
     h1a: 'Your community.',
     h1b: 'Your space.',
     h1c: 'Your VIBE.',
-    sub: 'Spaces for your community, group calls with video and screen sharing, messages, short videos and lives. One app, in Arabic and English, free.',
+    sub: 'Spaces for your community: rooms by topic, voice and video calls with screen sharing, events, roles and messages. One app, in Arabic and English, free.',
     start: 'Create your free account',
     browser: 'Works in any browser · iPhone · Android',
-    marquee: ['Voice rooms', 'Video calls', 'Screen share', 'Spaces', 'Events', 'Reels', 'Lives', 'Gifts', 'Arabic & English', 'Roles', 'Invite links'],
+    marquee: ['Voice rooms', 'Video calls', 'Screen share', 'Spaces', 'Events', 'Forums', 'Gifts', 'Arabic & English', 'Roles', 'Invite links'],
     bentoH: 'Everything your community does, in one place',
-    bentoP: 'No more one app for chat, one for calls and another for videos. VIBE brings them together, and they work together.',
+    bentoP: 'No more one app for chat, one for calls and another for events. VIBE brings them together, and they work together.',
     spacesH: 'Spaces',
     spacesP: 'Rooms by topic, roles with their own permissions, events and one invite link. A home page shows newcomers what is going on.',
     callsH: 'Calls & screen share',
     callsP: 'Hop into a voice room, turn on your camera or share your screen. Everyone sees it live.',
     msgH: 'Messages',
     msgP: 'Replies, reactions, mentions, photos and voice notes, with friends or the whole space.',
-    reelsH: 'Reels',
-    reelsP: 'Short videos that learn what you love. Double-tap to like.',
-    liveH: 'Live & gifts',
-    liveP: 'Go live to your followers. Fans send gifts, creators earn.',
+    reelsH: 'Events',
+    reelsP: 'Tournaments, movie nights and meetups. Members tap Interested and get a reminder.',
+    liveH: 'Gifts',
+    liveP: 'Send a rose or a lion: it plays full screen, and the person gets real coins.',
     arH: 'Arabic first',
     arP: 'Every screen in Arabic and English. Mixed chats read the right way round.',
     stepsH: 'Up and running in a minute',
     steps: [
       ['Make a space', 'Pick a template for gaming, study or a club, or start empty.'],
       ['Send one link', 'Friends tap the invite and land right in your space.'],
-      ['Talk, call, share', 'Text, jump into a voice room, share your screen, go live.'],
+      ['Talk, call, share', 'Text, jump into a voice room, turn on your camera, share your screen.'],
     ],
     safeH: 'Safe by design',
     safe: ['Report any post, comment or person', 'Block in one tap', 'Admins and moderators for every space', 'Verified creators'],
@@ -53,37 +53,37 @@ const COPY = {
     plan: 'Match plan',
   },
   ar: {
-    nav: ['المساحات', 'المكالمات', 'الريلز', 'البث'],
+    nav: ['المساحات', 'المكالمات', 'الفعاليات', 'الهدايا'],
     login: 'تسجيل الدخول',
     signup: 'انضم لـ VIBE',
     open: 'افتح VIBE',
-    chip: 'مساحات · مكالمات · رسائل · ريلز · بث مباشر',
+    chip: 'مساحات · صوت · فيديو · فعاليات',
     h1a: 'مجتمعك.',
     h1b: 'مساحتك.',
     h1c: 'ڤايبك.',
-    sub: 'مساحات لمجتمعك، مكالمات جماعية بالفيديو ومشاركة الشاشة، رسائل، فيديوهات قصيرة وبث مباشر. تطبيق واحد، بالعربي والإنجليزي، ومجاناً.',
+    sub: 'مساحات لمجتمعك: غرف حسب الموضوع، مكالمات صوت وفيديو مع مشاركة الشاشة، فعاليات، أدوار ورسائل. تطبيق واحد، بالعربي والإنجليزي، ومجاناً.',
     start: 'أنشئ حسابك مجاناً',
     browser: 'يعمل بأي متصفح · آيفون · أندرويد',
-    marquee: ['غرف صوتية', 'مكالمات فيديو', 'مشاركة الشاشة', 'مساحات', 'فعاليات', 'ريلز', 'بث مباشر', 'هدايا', 'عربي وإنجليزي', 'أدوار', 'روابط دعوة'],
+    marquee: ['غرف صوتية', 'مكالمات فيديو', 'مشاركة الشاشة', 'مساحات', 'فعاليات', 'منتديات', 'هدايا', 'عربي وإنجليزي', 'أدوار', 'روابط دعوة'],
     bentoH: 'كل شي بيعمله مجتمعك، بمكان واحد',
-    bentoP: 'خلص من تطبيق للدردشة وتطبيق للمكالمات وتطبيق للفيديوهات. VIBE بيجمعهم، وبيشتغلوا مع بعض.',
+    bentoP: 'خلص من تطبيق للدردشة وتطبيق للمكالمات وتطبيق للفعاليات. VIBE بيجمعهم، وبيشتغلوا مع بعض.',
     spacesH: 'المساحات',
     spacesP: 'غرف حسب الموضوع، أدوار بصلاحيات خاصة، فعاليات ورابط دعوة واحد. وصفحة رئيسية بتعرّف الجديد على اللي صاير.',
     callsH: 'مكالمات ومشاركة شاشة',
     callsP: 'ادخل غرفة صوتية، شغّل الكاميرا أو شارك شاشتك. الكل بيشوفها مباشرة.',
     msgH: 'الرسائل',
     msgP: 'ردود وتفاعلات وإشارات وصور ورسائل صوتية، مع أصحابك أو المساحة كلها.',
-    reelsH: 'ريلز',
-    reelsP: 'فيديوهات قصيرة بتتعلّم شو بتحب. كبستين للايك.',
-    liveH: 'بث وهدايا',
-    liveP: 'اعمل بث لمتابعينك. المعجبين بيبعتوا هدايا، وصانع المحتوى بيربح.',
+    reelsH: 'الفعاليات',
+    reelsP: 'بطولات وسهرات أفلام ولقاءات. الأعضاء بيكبسوا مهتم وبيوصلهم تذكير.',
+    liveH: 'الهدايا',
+    liveP: 'ابعت وردة أو أسد: بتشتغل على كامل الشاشة، والشخص بياخد عملات حقيقية.',
     arH: 'العربي أولاً',
     arP: 'كل شاشة بالعربي والإنجليزي. والمحادثات المختلطة بتنقرأ بالاتجاه الصح.',
     stepsH: 'جاهز خلال دقيقة',
     steps: [
       ['اعمل مساحة', 'اختار قالب للألعاب أو الدراسة أو نادي، أو ابدأ فاضي.'],
       ['ابعت رابط واحد', 'أصحابك بيكبسوا الدعوة وبيوصلوا لمساحتك مباشرة.'],
-      ['احكوا، اتصلوا، شاركوا', 'اكتب، ادخل غرفة صوتية، شارك شاشتك، اعمل بث.'],
+      ['احكوا، اتصلوا، شاركوا', 'اكتب، ادخل غرفة صوتية، شغّل الكاميرا، شارك شاشتك.'],
     ],
     safeH: 'آمن من الأساس',
     safe: ['بلّغ عن أي منشور أو تعليق أو شخص', 'حظر بكبسة وحدة', 'مشرفين ومسؤولين لكل مساحة', 'صناع محتوى موثّقين'],
@@ -206,35 +206,66 @@ function CallWindow({ c, ar }: { c: Copy; ar: boolean }) {
   );
 }
 
-/** A phone playing a reel. */
-function Phone({ clip, ar, small }: { clip: string; ar: boolean; small?: boolean }) {
+/** A phone showing a space: its banner, rooms with unread counts, and a voice room in use. */
+function Phone({ ar }: { ar: boolean }) {
+  const rooms: [string, string, number?][] = ar
+    ? [['#', 'الإعلانات', 2], ['#', 'الدردشة-العامة', 99], ['#', 'الألعاب']]
+    : [['#', 'announcements', 2], ['#', 'general-chat', 99], ['#', 'gaming-talk']];
   return (
-    <div className={small ? 'v-phone is-small' : 'v-phone'} dir={ar ? 'rtl' : 'ltr'} aria-hidden>
-      <video src={`/fx/${clip}.mp4`} poster={`/fx/${clip}.jpg`} autoPlay muted loop playsInline />
-      <span className="v-phone-tabs">
-        <b>{ar ? 'لك' : 'For you'}</b>
+    <div className="v-phone is-space" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
+      <div className="v-sp-banner">
+        <video src="/fx/storm.mp4" poster="/fx/storm.jpg" autoPlay muted loop playsInline />
+        <span className="v-sp-icon">
+          <Logo size={34} bare />
+        </span>
+      </div>
+      <div className="v-sp-body">
+        <b className="v-sp-name">{ar ? 'ڤايب جيمنغ' : 'VIBE Gaming'}</b>
+        <span className="v-sp-meta">
+          <i className="v-dot" /> {ar ? '٤٢٨ ألف عضو · ١٢٫٥ ألف متصل' : '428K members · 12.5K online'}
+        </span>
+        <span className="v-sp-join">{ar ? 'انضم للمساحة' : 'Join Space'}</span>
+        <span className="v-sp-cat">{ar ? 'غرف نصية' : 'TEXT ROOMS'}</span>
+        {rooms.map(([h, n, u]) => (
+          <span key={n} className={u ? 'v-sp-room is-unread' : 'v-sp-room'}>
+            <i>{h}</i> {n} {u ? <b>{u > 98 ? '99+' : u}</b> : null}
+          </span>
+        ))}
+        <span className="v-sp-cat">{ar ? 'غرف صوتية' : 'VOICE ROOMS'}</span>
+        <span className="v-sp-room is-voice">
+          <Volume2 size={13} /> {ar ? 'لوبي' : 'Lobby'}
+          <span className="v-sp-faces">
+            <Av h={24} t="M" s={20} ring />
+            <Av h={196} t="S" s={20} />
+            <Av h={270} t="A" s={20} />
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** An event card: tournament with who is going. */
+function EventCard({ ar }: { ar: boolean }) {
+  return (
+    <div className="v-event" dir={ar ? 'rtl' : 'ltr'} aria-hidden>
+      <div className="v-event-art">
+        <Trophy size={44} />
+      </div>
+      <b>{ar ? 'بطولة VIBE' : 'VIBE Tournament'}</b>
+      <span>{ar ? 'ألعاب · رياضات إلكترونية' : 'Gaming · Esports'}</span>
+      <span className="v-event-when">
+        <CalendarDays size={13} /> {ar ? 'السبت ١٤ كانون الأول · ٨ مساءً' : 'Sat, Dec 14 · 8:00 PM'}
       </span>
-      <span className="v-phone-acts">
-        <i className="is-like">
-          <Heart size={20} fill="currentColor" strokeWidth={0} />
-          <small>12.4K</small>
-        </i>
-        <i>
-          <MessageCircle size={20} fill="currentColor" strokeWidth={0} />
-          <small>318</small>
-        </i>
-        <i className="is-gift">
-          <Gift size={16} />
-        </i>
+      <span className="v-event-foot">
+        <span className="v-sp-faces">
+          <Av h={24} t="M" s={22} />
+          <Av h={196} t="S" s={22} />
+          <Av h={150} t="O" s={22} />
+        </span>
+        <small>{ar ? '٢٫٤ ألف رايحين' : '2.4K going'}</small>
+        <em>{ar ? 'مهتم' : 'Interested'}</em>
       </span>
-      <span className="v-phone-cap">
-        <b>@layla.travels</b>
-        <span dir="auto">{ar ? 'أجمل لحظة بالرحلة 🦁 #برية' : 'Best moment of the trip 🦁 #wild'}</span>
-      </span>
-      <span className="v-heart">
-        <Heart size={56} fill="currentColor" strokeWidth={0} />
-      </span>
-      <span className="v-phone-line" />
     </div>
   );
 }
@@ -337,7 +368,7 @@ export function Landing() {
       {c.start} <ArrowRight size={18} className="flip-rtl" />
     </Btn>
   );
-  const ids = ['spaces', 'calls', 'reels', 'live'];
+  const ids = ['spaces', 'calls', 'events', 'gifts'];
 
   return (
     <div className="vl" ref={root}>
@@ -394,7 +425,7 @@ export function Landing() {
               <CallWindow c={c} ar={ar} />
             </div>
             <div className="vl-stage-phone">
-              <Phone clip="lion" ar={ar} />
+              <Phone ar={ar} />
             </div>
             <div className="vl-stage-chat">
               <ChatCard ar={ar} />
@@ -477,23 +508,20 @@ export function Landing() {
               <ChatCard ar={ar} />
             </article>
 
-            <article className="vl-card is-reels" id="reels" data-reveal>
-              <Phone clip="eagle" ar={ar} small />
+            <article className="vl-card is-reels" id="events" data-reveal>
+              <EventCard ar={ar} />
               <div className="vl-card-text">
                 <span className="vl-ic">
-                  <Heart size={20} />
+                  <CalendarDays size={20} />
                 </span>
                 <h3>{c.reelsH}</h3>
                 <p>{c.reelsP}</p>
               </div>
             </article>
 
-            <article className="vl-card is-live" id="live" data-reveal>
+            <article className="vl-card is-live" id="gifts" data-reveal>
               <div className="vl-live" aria-hidden>
                 <video src="/fx/storm.mp4" poster="/fx/storm.jpg" autoPlay muted loop playsInline />
-                <span className="vl-live-tag">
-                  <Radio size={12} /> LIVE · 1.2K
-                </span>
                 <span className="vl-gift">🌹</span>
                 <span className="vl-gift is-2">💎</span>
                 <span className="vl-gift is-3">🚀</span>

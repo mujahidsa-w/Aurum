@@ -2,29 +2,25 @@
 // and who you follow is live now. Likes and follows on the same day are grouped into one row
 // ("Sara and 3 others liked your video"). Built from the records themselves, so nothing extra
 // has to be written when someone likes or follows.
-import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
-import { AtSign, Bell, ChevronLeft, Gift, Heart, MessageCircle, Radio, UserPlus } from 'lucide-react';
+import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { AtSign, Bell, ChevronLeft, Gift, UserPlus } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
 import { giftById } from '../data/gifts';
-import { useInbox, useUser } from '../data/hooks';
-import { toMessage } from '../data/models';
+import { useInbox, useRelationships, useUser } from '../data/hooks';
 import { myUid } from '../data/session';
-import type { Message } from '../data/types';
 import { db } from '../firebase';
 import { useT } from '../lib/i18n';
 import { navigate } from '../lib/router';
 import { prefs } from '../lib/prefs';
 import { createStore } from '../lib/store';
-import { ReelThumb, toReel, useFollowing, type Reel } from './Reels';
 
-type Kind = 'like' | 'comment' | 'gift' | 'follow' | 'mention' | 'live';
+type Kind = 'gift' | 'follow' | 'mention' | 'request';
 interface Item {
   key: string;
   kind: Kind;
   actors: string[];
   at: number;
-  reel?: Reel;
   text?: string;
   go: () => void;
 }
@@ -54,49 +50,18 @@ const giftLabel = (id: string) => {
 const day = (ms: number) => Math.floor(ms / 86400000);
 const at = (v: unknown) => (v as { toMillis?: () => number })?.toMillis?.() ?? 0;
 
-function useMyReels() {
-  const [list, setList] = useState<Reel[]>([]);
+function useGiftsToMe() {
+  const [list, setList] = useState<{ id: string; from: string; item: string; at: number }[]>([]);
   useEffect(() => {
     const me = myUid();
     if (!me) return;
     return onSnapshot(
-      query(collection(db, 'reels'), where('author', '==', me)),
-      (qs) => setList(qs.docs.map(toReel).filter((r) => r.audience !== 'draft').sort((a, b) => b.createdAt - a.createdAt)),
+      query(collection(db, 'gifts'), where('to', '==', me), limit(50)),
+      (qs) => setList(qs.docs.map((d) => ({ id: d.id, from: String(d.get('from')), item: String(d.get('item')), at: at(d.get('at')) }))),
       () => {},
     );
   }, []);
   return list;
-}
-
-function useLikesOn(ids: string[]) {
-  const [list, setList] = useState<{ uid: string; reel: string; at: number }[]>([]);
-  const k = ids.slice(0, 30).join(',');
-  useEffect(() => {
-    if (!k) return setList([]);
-    return onSnapshot(
-      query(collection(db, 'likes'), where('reel', 'in', k.split(','))),
-      (qs) => setList(qs.docs.map((d) => ({ uid: String(d.get('uid')), reel: String(d.get('reel')), at: at(d.get('at')) }))),
-      () => {},
-    );
-  }, [k]);
-  return list;
-}
-
-function useCommentsOn(ids: string[]) {
-  const [map, setMap] = useState<Record<string, Message[]>>({});
-  const k = ids.slice(0, 12).join(',');
-  useEffect(() => {
-    if (!k) return;
-    const offs = k.split(',').map((id) =>
-      onSnapshot(
-        query(collection(db, 'reels', id, 'messages'), orderBy('createdAt', 'desc'), limit(15)),
-        (qs) => setMap((m) => ({ ...m, [id]: qs.docs.map((d) => toMessage(d.id, d.data())) })),
-        () => {},
-      ),
-    );
-    return () => offs.forEach((f) => f());
-  }, [k]);
-  return map;
 }
 
 function useFollowers() {
@@ -113,32 +78,12 @@ function useFollowers() {
   return list;
 }
 
-function useLivesOf(people: Set<string>) {
-  const [list, setList] = useState<{ id: string; host: string; at: number; title: string }[]>([]);
-  useEffect(
-    () =>
-      onSnapshot(
-        query(collection(db, 'lives'), where('on', '==', true)),
-        (qs) => setList(qs.docs.map((d) => ({ id: d.id, host: String(d.get('host')), at: at(d.get('startedAt')), title: String(d.get('title') ?? '') }))),
-        () => {},
-      ),
-    [],
-  );
-  return list.filter((l) => people.has(l.host));
-}
-
 export function useActivity(): Item[] {
-  const me = myUid();
-  const reels = useMyReels();
-  const ids = reels.map((r) => r.id);
-  const likes = useLikesOn(ids);
-  const comments = useCommentsOn(ids);
   const followers = useFollowers();
-  const following = useFollowing();
-  const lives = useLivesOf(following);
+  const gifts = useGiftsToMe();
+  const rels = useRelationships();
   const inbox = useInbox() ?? [];
   return useMemo(() => {
-    const byId = new Map(reels.map((r) => [r.id, r]));
     const out: Item[] = [];
     const groups = new Map<string, Item>();
     const group = (key: string, base: Omit<Item, 'actors' | 'key'>, actor: string) => {
@@ -152,32 +97,13 @@ export function useActivity(): Item[] {
         out.push(it);
       }
     };
-    for (const l of [...likes].sort((a, b) => b.at - a.at)) {
-      if (l.uid === me || !byId.has(l.reel)) continue;
-      const r = byId.get(l.reel)!;
-      group(`like:${l.reel}:${day(l.at)}`, { kind: 'like', at: l.at, reel: r, go: () => navigate(`/channels/@me/reels?r=${r.id}`) }, l.uid);
-    }
-    for (const [rid, list] of Object.entries(comments)) {
-      const r = byId.get(rid);
-      if (!r) continue;
-      for (const m of list) {
-        if (m.authorId === me) continue;
-        out.push({
-          key: `c:${m.id}`,
-          kind: m.gift ? 'gift' : 'comment',
-          actors: [m.authorId],
-          at: m.createdAt,
-          reel: r,
-          text: m.gift ? giftLabel(m.gift.id) : m.content,
-          go: () => navigate(`/channels/@me/reels?r=${r.id}`),
-        });
-      }
-    }
     for (const f of [...followers].sort((a, b) => b.at - a.at)) {
       group(`follow:${day(f.at)}`, { kind: 'follow', at: f.at, go: () => navigate(`/channels/@me/profile?u=${f.from}`) }, f.from);
     }
     // One follower opens their profile; several open yours.
     for (const g of groups.values()) if (g.kind === 'follow' && g.actors.length > 1) g.go = () => navigate('/channels/@me/profile');
+    for (const g of gifts) out.push({ key: `g:${g.id}`, kind: 'gift', actors: [g.from], at: g.at, text: giftLabel(g.item), go: () => navigate(`/channels/@me/profile?u=${g.from}`) });
+    for (const r of rels ?? []) if (r.type === 'incoming') out.push({ key: `r:${r.id}`, kind: 'request', actors: [r.id], at: r.since, go: () => navigate('/channels/@me/friends') });
     for (const i of inbox) {
       out.push({
         key: `m:${i.id}`,
@@ -188,9 +114,8 @@ export function useActivity(): Item[] {
         go: () => (i.serverId ? navigate(`/channels/${i.serverId}/${i.channelId}${i.threadId ? `/t/${i.threadId}` : ''}?m=${i.messageId}`) : navigate(`/channels/@me/${i.channelId}`)),
       });
     }
-    for (const l of lives) out.push({ key: `l:${l.id}`, kind: 'live', actors: [l.host], at: l.at, text: l.title, go: () => navigate('/channels/@me/lives') });
     return out.sort((a, b) => b.at - a.at);
-  }, [me, reels, likes, comments, followers, inbox, lives]);
+  }, [followers, gifts, rels, inbox]);
 }
 
 /** How many things happened since you last opened Activity. */
@@ -201,12 +126,10 @@ export function useActivityUnread() {
 }
 
 const ICON: Record<Kind, ReactNode> = {
-  like: <Heart size={13} fill="currentColor" strokeWidth={0} />,
-  comment: <MessageCircle size={13} fill="currentColor" strokeWidth={0} />,
   gift: <Gift size={13} />,
   follow: <UserPlus size={13} />,
   mention: <AtSign size={13} />,
-  live: <Radio size={13} />,
+  request: <UserPlus size={13} />,
 };
 
 function ago(ms: number, t: ReturnType<typeof useT>) {
@@ -226,12 +149,10 @@ function Row({ it, unread }: { it: Item; unread: boolean }) {
   const more = it.actors.length - 1;
   const who = more <= 0 ? name : more === 1 ? t('act.two', { a: name, b: second?.displayName ?? '…' }) : t('act.many', { a: name, n: more });
   const what = {
-    like: t(it.reel?.kind === 'photo' ? 'act.likedPhoto' : 'act.likedVideo'),
-    comment: t('act.commented'),
     gift: t('act.gift', { gift: it.text ?? '' }),
     follow: t('act.followed'),
     mention: t('act.mentioned'),
-    live: t('act.live'),
+    request: t('act.request'),
   }[it.kind];
   return (
     <li>
@@ -255,19 +176,12 @@ function Row({ it, unread }: { it: Item; unread: boolean }) {
             </span>
           ) : null}
         </span>
-        {it.reel ? (
-          <span className="act-thumb">
-            <ReelThumb r={it.reel} />
-          </span>
-        ) : it.kind === 'live' ? (
-          <span className="live-pill">LIVE</span>
-        ) : null}
       </button>
     </li>
   );
 }
 
-const TABS = ['all', 'like', 'comment', 'follow', 'mention'] as const;
+const TABS = ['all', 'mention', 'follow', 'request', 'gift'] as const;
 
 export function ActivityPage() {
   const t = useT();
@@ -279,7 +193,7 @@ export function ActivityPage() {
     markSeen();
     return () => markSeen();
   }, []);
-  const shown = items.filter((i) => tab === 'all' || i.kind === tab || (tab === 'comment' && i.kind === 'gift'));
+  const shown = items.filter((i) => tab === 'all' || i.kind === tab || false);
   const today = day(Date.now());
   const sections: [string, Item[]][] = [
     [t('act.today'), shown.filter((i) => day(i.at) === today)],

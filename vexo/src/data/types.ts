@@ -17,6 +17,9 @@ export interface UserProfile {
   website: string;
   /** The blue tick, given by an admin. */
   verified: boolean;
+  /** VIBE Premium: until when (ms, 0 = never had it), and whether it is on now. */
+  premiumUntil: number;
+  premium: boolean;
   status: Status;
   customStatus: string;
   lastActive: number;

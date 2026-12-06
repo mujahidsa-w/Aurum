@@ -21,19 +21,22 @@ export function SettingsFrame({
   onNav,
   children,
   footer,
+  direct = false,
 }: {
   nav: { id: string; label: string; danger?: boolean; group?: string; onSelect?: () => void }[];
   active: string;
   onNav: (id: string) => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** One page only (opened from the Settings center): no list of sections, Back closes it. */
+  direct?: boolean;
 }) {
   const t = useT();
-  const [mobileList, setMobileList] = useState(true);
+  const [mobileList, setMobileList] = useState(!direct);
   let lastGroup: string | undefined;
   return (
     <Modal open onClose={closeOverlay} bare size="full" className="settings-modal">
-      <div className={mobileList ? 'settings is-list' : 'settings is-content'}>
+      <div className={[mobileList ? 'settings is-list' : 'settings is-content', direct && 'is-direct'].filter(Boolean).join(' ')}>
         <nav className="settings-nav" aria-label={t('us.title')}>
           <div className="settings-nav-inner">
             {nav.map((n) => {
@@ -61,7 +64,7 @@ export function SettingsFrame({
         </nav>
         <main className="settings-main">
           <div className="settings-content">
-            <button type="button" className="btn btn-ghost btn-sm mobile-only settings-back" onClick={() => setMobileList(true)}>
+            <button type="button" className={direct ? 'btn btn-ghost btn-sm settings-back' : 'btn btn-ghost btn-sm mobile-only settings-back'} onClick={() => (direct ? closeOverlay() : setMobileList(true))}>
               {t('c.back')}
             </button>
             {children}
@@ -125,7 +128,7 @@ export function UserSettings({ tab }: { tab?: string }) {
     },
   ];
   return (
-    <SettingsFrame nav={nav} active={active} onNav={setActive}>
+    <SettingsFrame nav={nav} active={active} onNav={setActive} direct>
       {active === 'account' ? <AccountTab onEditProfile={() => setActive('profile')} /> : null}
       {active === 'profile' ? <ProfileTab /> : null}
       {active === 'appearance' ? <AppearanceTab /> : null}
