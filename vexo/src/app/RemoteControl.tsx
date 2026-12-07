@@ -155,6 +155,7 @@ function HelperHelp({ onClose }: { onClose: () => void }) {
         <li>{t('rc.step1')}</li>
         <li>{t('rc.step2')}</li>
         <li>{t('rc.step3')}</li>
+        {/Windows/.test(navigator.userAgent) ? <li>{t('rc.stepWin')}</li> : null}
         <li>{t('rc.step4')}</li>
       </ol>
     </Modal>

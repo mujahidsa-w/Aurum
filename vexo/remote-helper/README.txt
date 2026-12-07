@@ -15,6 +15,14 @@ only after you press Allow. You can stop it at any time.
 4. When someone asks to control it, press Allow. Press Stop, stop sharing, or close
    the VIBE Remote window to end it.
 
+Windows "Smart App Control" blocks the Start file?
+  It blocks files from the internet that are not signed. Either:
+  a) Right-click vibe-remote.zip > Properties > tick "Unblock" > OK, then unzip it
+     again and open the Start file; or
+  b) Open the "VIBE Remote" folder, type  cmd  in the address bar, press Enter, then run:
+       npm install --omit=dev
+       node helper.mjs
+
 Use Chrome or Edge on the computer that shares. Chrome may ask to let VIBE reach
 "apps on this device": allow it, that is VIBE Remote.
 With more than one monitor, share your main monitor.
@@ -34,4 +42,9 @@ VIBE Remote (بالعربي)
    أول مرة بيثبت حاله (دقيقة تقريباً). خلي الشباك مفتوح.
    عالماك: اسمح لـ Terminal من System Settings > Privacy & Security > Accessibility.
 ٣. بـ VIBE شارك الشاشة كاملة (مش نافذة ولا تبويب).
+إذا ويندوز (Smart App Control) منع ملف Start:
+   أ) كبسة يمين على vibe-remote.zip ← خصائص (Properties) ← علّم «إلغاء الحظر / Unblock» ← موافق، وبعدها فك الضغط من جديد وافتح ملف Start.
+   ب) أو افتح مجلد "VIBE Remote"، اكتب cmd بشريط العنوان واكبس Enter، وبعدها اكتب:
+        npm install --omit=dev
+        node helper.mjs
 ٤. لما حدا يطلب التحكم اكبس «اسمح». بتقدر توقفه بأي وقت من زر «إيقاف» أو بإيقاف المشاركة أو بسكر الشباك.
