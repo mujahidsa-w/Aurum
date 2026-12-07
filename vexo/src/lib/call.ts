@@ -117,6 +117,32 @@ async function iceServers(): Promise<RTCIceServer[]> {
   return servers;
 }
 
+// ---------- remote control channel ----------
+let ctlHandler: ((uid: string, data: string) => void) | null = null;
+let ctlGone: ((uid: string) => void) | null = null;
+/** Messages for screen control, and who left. */
+export function onControlChannel(onMessage: (uid: string, data: string) => void, onGone: (uid: string) => void) {
+  ctlHandler = onMessage;
+  ctlGone = onGone;
+}
+/** Send a control message to one person in the call. False when there is no open channel. */
+export function sendControl(uid: string, msg: unknown) {
+  const ch = conns.get(uid)?.ctl;
+  if (!ch || ch.readyState !== 'open') return false;
+  try {
+    ch.send(JSON.stringify(msg));
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** What the screen share is: only a whole monitor can be controlled. */
+export function screenSurface(): string | null {
+  if (!call$.get().screen || !videoTrack) return null;
+  const s = videoTrack.getSettings() as MediaTrackSettings & { displaySurface?: string };
+  return s.displaySurface ?? 'unknown';
+}
+
 // ---------- engine state ----------
 interface Conn {
   uid: string;
@@ -135,6 +161,8 @@ interface Conn {
   watchdog: ReturnType<typeof setInterval> | null;
   retry: ReturnType<typeof setTimeout> | null;
   remote: MediaStream;
+  /** Remote control messages (screen control), straight between the two of them. */
+  ctl: RTCDataChannel | null;
 }
 
 let me = '';
@@ -179,6 +207,7 @@ function closeConn(uid: string) {
   const c = conns.get(uid);
   if (!c) return;
   conns.delete(uid);
+  ctlGone?.(uid);
   if (c.watchdog) clearInterval(c.watchdog);
   if (c.retry) clearTimeout(c.retry);
   c.retry = null;
@@ -215,8 +244,19 @@ function openConn(uid: string, peerSession: string): Conn {
     watchdog: null,
     retry: null,
     remote: new MediaStream(),
+    ctl: null,
   };
   conns.set(uid, conn);
+  // Agreed on both sides (same id), so neither has to announce it.
+  try {
+    const ctl = pc.createDataChannel('ctl', { negotiated: true, id: 7, ordered: true });
+    ctl.onmessage = (e) => {
+      if (typeof e.data === 'string' && e.data.length < 8192) ctlHandler?.(uid, e.data);
+    };
+    conn.ctl = ctl;
+  } catch {
+    /* no data channels here: no remote control */
+  }
   // An offer that got lost (the other side was not ready yet): send it again until answered.
   conn.watchdog = setInterval(() => {
     if (pc.connectionState === 'connected' || pc.connectionState === 'closed') {

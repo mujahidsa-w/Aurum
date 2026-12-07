@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:emu": "VITE_USE_EMULATORS=1 vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "python3 scripts/zip-remote.py && tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

@@ -1,0 +1,18 @@
+{
+  "name": "vibe-remote",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VIBE Remote: lets someone you allow in a VIBE call move your mouse and type while you share your screen.",
+  "type": "module",
+  "main": "helper.mjs",
+  "scripts": {
+    "start": "node helper.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "4.2.6",
+    "ws": "8.18.3"
+  }
+}

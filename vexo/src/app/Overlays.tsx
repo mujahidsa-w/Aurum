@@ -39,11 +39,13 @@ import { ServerSettings } from './ServerSettings';
 import { orderChannels } from './Sidebars';
 import { closeOverlay, overlay$ } from './state';
 import { UserSettings } from './UserSettings';
+import { RemoteHost } from './RemoteControl';
 
 export function Overlays() {
   const o = overlay$.use();
   return (
     <>
+      <RemoteHost />
       {o?.kind === 'createServer' ? <CreateServer /> : null}
       {o?.kind === 'joinServer' ? <JoinServer code={o.code} /> : null}
       {o?.kind === 'invite' ? <InviteModal serverId={o.serverId} /> : null}

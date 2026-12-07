@@ -48,6 +48,8 @@ import { useT, t as tr } from '../lib/i18n';
 import { isNative } from '../lib/native';
 import { navigate } from '../lib/router';
 import { haptic } from '../lib/haptics';
+import { RemoteTileButton } from './RemoteControl';
+import { remoteView$ } from '../lib/remote';
 
 /** Who is in a room right now (also when you are not in it). */
 export function useRoomPeers(basePath: string | null) {
@@ -160,6 +162,7 @@ function Tile({ d, focused, onFocus }: { d: TileData; focused?: boolean; onFocus
         {d.screen ? <span className="tile-tag">{t('call.screenTag')}</span> : null}
       </div>
       {connecting ? <span className="tile-connecting">{t('call.connecting')}</span> : null}
+      {d.screen && !d.self && showVideo ? <RemoteTileButton uid={d.uid} onOpen={() => remoteView$.set(true)} /> : null}
     </div>
   );
 }
