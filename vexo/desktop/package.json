@@ -22,11 +22,29 @@
     "appId": "app.vibe.desktop",
     "productName": "VIBE",
     "copyright": "VIBE",
-    "directories": { "output": "release", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "picker.html", "picker-preload.js", "package.json"],
-    "asarUnpack": ["node_modules/@nut-tree-fork/**"],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "picker.html",
+      "picker-preload.js",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@nut-tree-fork/**"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png",
       "artifactName": "VIBE-Setup.${ext}"
     },
@@ -42,9 +60,23 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "multiLanguageInstaller": true,
-      "installerLanguages": ["en_US", "ar_SA"],
+      "installerLanguages": [
+        "en_US",
+        "ar_SA"
+      ],
       "license": "build/license.txt"
     },
-    "linux": { "target": "dir", "icon": "build/icon.png", "category": "Network" }
-  }
+    "linux": {
+      "target": "dir",
+      "icon": "build/icon.png",
+      "category": "Network"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/mujahidsa-w/Aurum/releases/download/vibe-windows/"
+      }
+    ]
+  },
+  "repository": "https://github.com/mujahidsa-w/Aurum"
 }
