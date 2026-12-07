@@ -1,0 +1,67 @@
+name: VIBE for Windows (installer)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/kind-thompson-8px446]
+    paths:
+      - 'vexo/desktop/**'
+      - '.github/workflows/vexo-windows.yml'
+
+concurrency:
+  group: vexo-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: vexo/desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: vexo/desktop
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      - name: Version
+        run: npm pkg set version=1.0.${{ github.run_number }}
+
+      # Signing: add the repository secrets WIN_CSC_LINK (the .pfx certificate, base64) and
+      # WIN_CSC_KEY_PASSWORD. Without them the installer is built unsigned, and Windows
+      # SmartScreen / Smart App Control will warn about it or block it.
+      - name: Build the installer
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK CSC_KEY_PASSWORD; echo "Building unsigned."; fi
+          npx electron-builder --win nsis --publish never
+          ls -la release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIBE-Setup
+          path: vexo/desktop/release/VIBE-Setup.exe
+          if-no-files-found: error
+
+      # A fixed download link: https://github.com/<repo>/releases/download/vibe-windows/VIBE-Setup.exe
+      - name: Publish to the "vibe-windows" release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view vibe-windows >/dev/null 2>&1 || gh release create vibe-windows --title "VIBE for Windows" --notes "The newest VIBE for Windows installer. Download VIBE-Setup.exe and run it." --prerelease --target "${{ github.sha }}"
+          gh release upload vibe-windows release/VIBE-Setup.exe --clobber

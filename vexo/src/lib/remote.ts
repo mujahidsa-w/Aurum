@@ -13,6 +13,8 @@ import { createStore } from './store';
 
 export const HELPER_URL = 'ws://127.0.0.1:47811';
 export const HELPER_DOWNLOAD = '/vibe-remote.zip';
+/** VIBE for Windows: the installer (control works in it with nothing else to run). */
+export const WINDOWS_APP = 'https://github.com/mujahidsa-w/Aurum/releases/download/vibe-windows/VIBE-Setup.exe';
 
 export type DenyWhy = 'no' | 'off' | 'busy';
 export interface RemoteState {
@@ -40,13 +42,41 @@ const event = (kind: NonNullable<RemoteState['event']>['kind'], uid: string, why
 
 const INPUT = new Set(['move', 'down', 'up', 'click', 'wheel', 'key', 'type']);
 
+// ---------- VIBE for Windows/Mac (the desktop app does it itself) ----------
+interface DesktopBridge {
+  platform: string;
+  remoteHello: () => Promise<{ v: number } | null>;
+  remoteSend: (m: unknown) => void;
+  remoteShared: () => Promise<{ kind: 'screen' | 'window'; displayId: string } | null>;
+}
+const desk = typeof window !== 'undefined' ? (window as unknown as { vibeDesktop?: DesktopBridge }).vibeDesktop : undefined;
+/** Running inside the VIBE desktop app. */
+export const inDesktopApp = !!desk;
+let deskWhole = false;
+/** Shared the whole screen (not a window or tab)? */
+function wholeScreen() {
+  return desk ? deskWhole && call$.get().screen : screenSurface() === 'monitor';
+}
+
 // ---------- VIBE Remote (the program on the sharer's computer) ----------
 let ws: WebSocket | null = null;
 function helperSend(msg: unknown) {
+  if (desk) {
+    if (remote$.get().helper === 'on') desk.remoteSend(msg);
+    return;
+  }
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
 /** Connect to VIBE Remote on this computer. Resolves false if it is not running. */
-export function connectHelper(timeout = 2500): Promise<boolean> {
+export async function connectHelper(timeout = 2500): Promise<boolean> {
+  if (desk) {
+    const ok = !!(await desk.remoteHello().catch(() => null));
+    patch({ helper: ok ? 'on' : 'off' });
+    return ok;
+  }
+  return connectSocket(timeout);
+}
+function connectSocket(timeout: number): Promise<boolean> {
   if (ws?.readyState === WebSocket.OPEN && remote$.get().helper === 'on') return Promise.resolve(true);
   return new Promise((done) => {
     let settled = false;
@@ -96,6 +126,10 @@ export function connectHelper(timeout = 2500): Promise<boolean> {
 function closeHelper() {
   helperSend({ t: 'release' });
   helperSend({ t: 'who' });
+  if (desk) {
+    patch({ helper: 'off' });
+    return;
+  }
   ws?.close();
   ws = null;
   patch({ helper: 'off' });
@@ -105,7 +139,8 @@ function closeHelper() {
 export type AllowError = 'surface' | 'helper' | 'gone';
 /** Let uid control my screen. Needs a whole-screen share and VIBE Remote running. */
 export async function allowControl(uid: string, name: string): Promise<AllowError | null> {
-  if (screenSurface() !== 'monitor') return 'surface';
+  if (desk) deskWhole = (await desk.remoteShared().catch(() => null))?.kind === 'screen';
+  if (!wholeScreen()) return 'surface';
   if (!(await connectHelper())) return 'helper';
   const s = remote$.get();
   if (!s.requests.includes(uid)) return 'gone';
@@ -195,7 +230,7 @@ function onMessage(uid: string, data: string) {
       return;
     default:
       // Input counts only from the person I allowed, while my whole screen is shared.
-      if (typeof m.t === 'string' && INPUT.has(m.t) && s.controller === uid && screenSurface() === 'monitor') helperSend(m);
+      if (typeof m.t === 'string' && INPUT.has(m.t) && s.controller === uid && wholeScreen()) helperSend(m);
   }
 }
 function onGone(uid: string) {

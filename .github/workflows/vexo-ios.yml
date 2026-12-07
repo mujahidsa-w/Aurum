@@ -8,6 +8,8 @@ on:
       - 'vexo/**'
       - '!vexo/**/*.md'
       - '!vexo/push/**'
+      - '!vexo/desktop/**'
+      - '!vexo/remote-helper/**'
       - '.github/workflows/vexo-ios.yml'
 
 concurrency:

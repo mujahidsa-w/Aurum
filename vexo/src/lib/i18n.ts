@@ -1431,6 +1431,8 @@ const en = {
   'rc.hide': 'Back to call',
   'rc.full': 'Full screen',
   'rc.stepWin': 'If Windows Smart App Control blocks the Start file: right-click the downloaded zip › Properties › tick Unblock › OK, then unzip it again. Or open the folder, type cmd in the address bar, and run: npm install --omit=dev, then node helper.mjs',
+  'rc.winApp': 'Easier: get VIBE for Windows',
+  'rc.winAppSub': 'Install it once, share from the app, and control works with nothing else to run.',
 };
 
 export type Key = keyof typeof en;
@@ -2846,6 +2848,8 @@ const ar: Record<Key, string> = {
   'rc.hide': 'رجوع للمكالمة',
   'rc.full': 'ملء الشاشة',
   'rc.stepWin': 'إذا ويندوز (Smart App Control) منع ملف Start: كبسة يمين على ملف الـzip اللي نزّلته › خصائص › علّم «إلغاء الحظر» › موافق، وفك الضغط من جديد. أو افتح المجلد، اكتب cmd بشريط العنوان، وشغّل: npm install --omit=dev وبعدها node helper.mjs',
+  'rc.winApp': 'أسهل: نزّل VIBE للويندوز',
+  'rc.winAppSub': 'ثبّته مرة وحدة، اعمل شير من التطبيق، والتحكم بيشتغل بدون أي برنامج ثاني.',
 };
 
 const dicts = { en, ar };

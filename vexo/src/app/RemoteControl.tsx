@@ -8,7 +8,7 @@ import { useUser } from '../data/hooks';
 import { useCall } from '../lib/call';
 import { useT, t as tr } from '../lib/i18n';
 import { haptic } from '../lib/haptics';
-import { allowControl, cancelRequest, denyControl, HELPER_DOWNLOAD, remote$, remoteView$, requestControl, revokeControl, sendInput, stopControlling } from '../lib/remote';
+import { allowControl, cancelRequest, denyControl, HELPER_DOWNLOAD, remote$, WINDOWS_APP, remoteView$, requestControl, revokeControl, sendInput, stopControlling } from '../lib/remote';
 
 /** On someone's screen share: ask to control it, wait, or open the control view. */
 export function RemoteTileButton({ uid, onOpen }: { uid: string; onOpen: () => void }) {
@@ -151,6 +151,15 @@ function HelperHelp({ onClose }: { onClose: () => void }) {
       }
     >
       <p className="remote-help-lead">{t('rc.helperWhy')}</p>
+      {/Windows/.test(navigator.userAgent) ? (
+        <a className="remote-win-app" href={WINDOWS_APP} target="_blank" rel="noopener noreferrer">
+          <Download size={18} />
+          <span>
+            <b>{t('rc.winApp')}</b>
+            <small>{t('rc.winAppSub')}</small>
+          </span>
+        </a>
+      ) : null}
       <ol className="remote-steps">
         <li>{t('rc.step1')}</li>
         <li>{t('rc.step2')}</li>

@@ -1,0 +1,21 @@
+﻿VIBE for Windows
+
+By installing VIBE you agree to use it responsibly.
+
+Screen control: someone in your call can control your computer only after you press
+Allow, and only while you share your entire screen. Press Stop, stop sharing or close
+VIBE to end it at any time.
+
+VIBE stores your sign-in on this computer so you stay signed in. Uninstalling VIBE
+from Settings > Apps removes the program.
+
+---
+
+VIBE لويندوز
+
+بتثبيتك لـ VIBE بتوافق إنك تستعمله بمسؤولية.
+
+التحكم بالشاشة: حدا معك بالمكالمة بيقدر يتحكم بكمبيوترك بس بعد ما تكبس «اسمح»، وبس وقت
+انت مشارك الشاشة كاملة. اكبس «إيقاف» أو وقّف المشاركة أو سكّر VIBE لتوقفه بأي وقت.
+
+VIBE بيحفظ تسجيل دخولك على هالكمبيوتر لتضل مسجّل. بتقدر تشيله من الإعدادات > التطبيقات.

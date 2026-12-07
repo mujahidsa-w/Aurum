@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Choose what to share</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: #fff; font: 14px/1.4 system-ui, "Segoe UI", Tahoma, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 18px 20px 6px; }
+  h1 { margin: 0; font-size: 18px; }
+  p { margin: 4px 0 0; color: #a0a0a0; font-size: 13px; }
+  .tabs { display: flex; gap: 6px; padding: 12px 20px 0; }
+  .tabs button { flex: 1; padding: 9px; border-radius: 10px; border: 0; background: #181818; color: #a0a0a0; font: inherit; font-weight: 600; cursor: pointer; }
+  .tabs button.on { background: linear-gradient(135deg, #ff8a00, #ff3d00); color: #fff; }
+  .grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; padding: 14px 20px; align-content: start; }
+  .src { border: 2px solid transparent; border-radius: 12px; background: #181818; padding: 8px; cursor: pointer; text-align: start; color: inherit; font: inherit; }
+  .src:hover { border-color: rgba(255, 106, 0, 0.5); }
+  .src.on { border-color: #ff6a00; background: rgba(255, 106, 0, 0.1); }
+  .src img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: 8px; display: block; }
+  .src span { display: block; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  footer small { color: #a0a0a0; font-size: 12px; }
+  footer div { display: flex; gap: 8px; }
+  footer button { padding: 9px 18px; border-radius: 10px; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+  .cancel { background: #222; color: #fff; }
+  .share { background: linear-gradient(135deg, #ff8a00, #ff3d00); color: #fff; }
+  .share:disabled { opacity: 0.4; cursor: default; }
+</style>
+</head>
+<body>
+<header><h1 id="t"></h1><p id="s"></p></header>
+<div class="tabs"><button id="tabScreen" class="on"></button><button id="tabWindow"></button></div>
+<div class="grid" id="grid"></div>
+<footer><small id="hint"></small><div><button class="cancel" id="cancel"></button><button class="share" id="share" disabled></button></div></footer>
+<script>
+  const ar = new URLSearchParams(location.search).get('lang') === 'ar';
+  const T = ar
+    ? { t: 'اختر شو بدك تشارك', s: 'الناس بالمكالمة رح يشوفوا اللي بتختاره.', screen: 'الشاشة كاملة', window: 'نافذة', hint: 'للتحكم عن بعد اختار الشاشة كاملة.', cancel: 'إلغاء', share: 'مشاركة' }
+    : { t: 'Choose what to share', s: 'People in the call will see what you pick.', screen: 'Entire screen', window: 'Window', hint: 'For remote control, pick an entire screen.', cancel: 'Cancel', share: 'Share' };
+  if (ar) document.documentElement.dir = 'rtl';
+  for (const k of ['t', 's', 'hint', 'cancel', 'share']) document.getElementById(k).textContent = T[k];
+  document.getElementById('tabScreen').textContent = T.screen;
+  document.getElementById('tabWindow').textContent = T.window;
+  let all = [], kind = 'screen', picked = null;
+  const grid = document.getElementById('grid');
+  const share = document.getElementById('share');
+  function draw() {
+    grid.textContent = '';
+    for (const s of all.filter((x) => x.kind === kind)) {
+      const b = document.createElement('button');
+      b.className = 'src' + (picked === s.id ? ' on' : '');
+      b.setAttribute('aria-label', s.name);
+      const img = document.createElement('img');
+      img.src = s.thumb;
+      img.alt = '';
+      const n = document.createElement('span');
+      n.textContent = s.kind === 'screen' ? (all.filter((x) => x.kind === 'screen').length > 1 ? T.screen + ' ' + (all.filter((x) => x.kind === 'screen').indexOf(s) + 1) : T.screen) : s.name;
+      b.append(img, n);
+      b.onclick = () => { picked = s.id; share.disabled = false; draw(); };
+      b.ondblclick = () => window.picker.choose(s.id);
+      grid.append(b);
+    }
+  }
+  for (const [id, k] of [['tabScreen', 'screen'], ['tabWindow', 'window']])
+    document.getElementById(id).onclick = () => {
+      kind = k;
+      document.getElementById('tabScreen').classList.toggle('on', k === 'screen');
+      document.getElementById('tabWindow').classList.toggle('on', k === 'window');
+      draw();
+    };
+  document.getElementById('cancel').onclick = () => window.picker.choose(null);
+  share.onclick = () => picked && window.picker.choose(picked);
+  addEventListener('keydown', (e) => e.key === 'Escape' && window.picker.choose(null));
+  window.picker.onList((list) => {
+    all = list;
+    const first = all.find((x) => x.kind === 'screen');
+    if (first) { picked = first.id; share.disabled = false; }
+    draw();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+{
+  "name": "vibe-desktop",
+  "productName": "VIBE",
+  "version": "1.0.0",
+  "description": "VIBE for your computer: spaces, chats, calls, and control of a shared screen.",
+  "author": "VIBE",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:linux": "electron-builder --linux dir --publish never"
+  },
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "4.2.6"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "app.vibe.desktop",
+    "productName": "VIBE",
+    "copyright": "VIBE",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "picker.html", "picker-preload.js", "package.json"],
+    "asarUnpack": ["node_modules/@nut-tree-fork/**"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "VIBE-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "VIBE",
+      "uninstallDisplayName": "VIBE",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "multiLanguageInstaller": true,
+      "installerLanguages": ["en_US", "ar_SA"],
+      "license": "build/license.txt"
+    },
+    "linux": { "target": "dir", "icon": "build/icon.png", "category": "Network" }
+  }
+}
