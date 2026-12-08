@@ -112,7 +112,7 @@ jobs:
           echo "### VIBE server kit: https://github.com/${{ github.repository }}/releases/download/vibe-site/vibe-server.zip" >> "$GITHUB_STEP_SUMMARY"
 
   vibe-mujahid:
-    name: Second address (vibe-mujahid.web.app)
+    name: More addresses (vibe.web.app, vibe-mujahid.web.app)
     needs: firebase
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -130,7 +130,7 @@ jobs:
         working-directory: vexo
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          SITE: vibe-mujahid
+          SITES: vibe vibe-mujahid
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "::warning::Not published: the FIREBASE_SERVICE_ACCOUNT secret is missing."
@@ -140,15 +140,17 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
           mkdir -p ~/.config/configstore
           echo '{"apiEnablementCache":{"vexo-3d60f":{"firebasehosting.googleapis.com":true,"firebase.googleapis.com":true,"cloudresourcemanager.googleapis.com":true}}}' > ~/.config/configstore/firebase-tools.json
-          # The same site settings, published to a second Hosting site of the same project.
-          node -e 'const c=require("./firebase.json");const h={...c.hosting,site:process.env.SITE};require("fs").writeFileSync("firebase.site2.json",JSON.stringify({hosting:h}))'
+          # The same site settings, published to more Hosting sites of the same project.
           FB="npx -y firebase-tools@14 --project vexo-3d60f --non-interactive"
-          if ! $FB hosting:sites:get "$SITE" >/dev/null 2>&1; then
-            $FB hosting:sites:create "$SITE"
-          fi
-          $FB deploy --only hosting --config firebase.site2.json
+          for SITE in $SITES; do
+            if ! $FB hosting:sites:get "$SITE" >/dev/null 2>&1; then
+              $FB hosting:sites:create "$SITE" || { echo "::warning::Could not get $SITE.web.app (taken or not allowed)."; continue; }
+            fi
+            node -e 'const c=require("./firebase.json");require("fs").writeFileSync("firebase.site2.json",JSON.stringify({hosting:{...c.hosting,site:process.argv[1]}}))' "$SITE"
+            $FB deploy --only hosting --config firebase.site2.json
+            echo "### Published to https://$SITE.web.app" >> "$GITHUB_STEP_SUMMARY"
+          done
           rm -f "$RUNNER_TEMP/firebase-key.json"
-          echo "### Published to https://$SITE.web.app" >> "$GITHUB_STEP_SUMMARY"
 
   worker:
     name: Push sender (Cloudflare)
