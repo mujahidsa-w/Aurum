@@ -1,0 +1,3 @@
+[submodule "PUBG_BP_Project/ThirdParty/JoltPhysics"]
+	path = PUBG_BP_Project/ThirdParty/JoltPhysics
+	url = https://github.com/jrouwe/JoltPhysics.git
