@@ -11,17 +11,10 @@ name: VIBE website on GitHub Pages (vibe.mujahid.com)
 #   3. Back in Settings > Pages, tick "Enforce HTTPS" once the certificate is ready.
 #   4. Firebase console > Authentication > Settings > Authorized domains > add vibe.mujahid.com
 
+# Only run by hand: it needs a real domain you own (vibe.mujahid is not one).
+# Only run by hand: it needs a real domain you own.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, claude/kind-thompson-8px446]
-    paths:
-      - 'vexo/**'
-      - '!vexo/desktop/**'
-      - '!vexo/selfhost/**'
-      - '!vexo/push/**'
-      - '!vexo/**/*.md'
-      - '.github/workflows/vexo-pages.yml'
 
 concurrency:
   group: vexo-pages
