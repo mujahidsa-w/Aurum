@@ -15,6 +15,10 @@ var _status: Label
 var _count: Label
 var _menu: Control
 var _mouse_captured: bool = false
+var heist_hud: HeistHud
+var _markers := {}          ## role -> Array[Label3D] only that side sees
+var _alarm_time: float = 0.0
+var _door_open: bool = false
 
 
 func _ready() -> void:
@@ -28,11 +32,19 @@ func _ready() -> void:
 	Net.player_added.connect(_spawn)
 	Net.player_removed.connect(_despawn)
 	Net.disconnected.connect(_on_disconnected)
+	Game.teleported.connect(func(pos: Vector3) -> void:
+		if local_player: local_player.teleport(pos))
+	Game.player_changed.connect(_on_player_changed)
+	Game.vault_changed.connect(_show_vault)
 	if not Net.dedicated and Net.players.is_empty():
 		Net.play_offline()  # opened without a connection: practice alone
 	for id in Net.players:
 		_spawn(id)
 	_refresh_status()
+	_build_markers()
+	_show_vault()
+	if local_player and str(Net.players[Net.local_id].role) == "":
+		heist_hud.show_role_picker()
 
 
 func _exit_tree() -> void:
@@ -122,6 +134,8 @@ func _physics_process(_delta: float) -> void:
 		sprint = touch.running
 	if _menu.visible:
 		move = Vector2.ZERO
+	if _menu.visible or heist_hud.picker_open():
+		move = Vector2.ZERO
 	local_player.move_input = move
 	local_player.sprint = sprint
 	local_player.camera_yaw = cam.yaw
@@ -136,7 +150,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _menu.visible or local_player == null:
 		return
-	if event.is_action_pressed("jump"):
+	if event.is_action_pressed("interact"):
+		Game.start_action()
+	elif event.is_action_released("interact"):
+		Game.stop_action()
+	elif event.is_action_pressed("jump"):
 		local_player.jump_requested = true
 	elif event.is_action_pressed("dance"):
 		local_player.dancing = not local_player.dancing
@@ -168,6 +186,8 @@ func _build_hud() -> void:
 			if local_player: local_player.jump_requested = true)
 		touch.dance_pressed.connect(func() -> void:
 			if local_player: local_player.dancing = not local_player.dancing)
+		touch.action_down.connect(Game.start_action)
+		touch.action_up.connect(Game.stop_action)
 
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -198,13 +218,19 @@ func _build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
 	if touch == null:
-		var hint := UiTheme.label("WASD move · Shift run · Space jump · G dance · Esc menu", "SmallLabel")
+		var hint := UiTheme.label("WASD move · Shift run · Space jump · E action · G dance · Esc menu", "SmallLabel")
 		hint.modulate.a = 0.75
 		bar.add_child(hint)
 	var menu_button := UiTheme.button("Menu", "GhostButton", func() -> void: _toggle_menu(true))
 	menu_button.name = "MenuButton"
 	menu_button.focus_mode = Control.FOCUS_NONE
 	bar.add_child(menu_button)
+
+	heist_hud = HeistHud.new()
+	heist_hud.name = "HeistHud"
+	_hud.add_child(heist_hud)
+	if touch:
+		_hud.move_child(touch, -1)  # stick and buttons above the HUD labels
 
 	_menu = _build_menu()
 	_hud.add_child(_menu)
@@ -229,6 +255,9 @@ func _build_menu() -> Control:
 	v.add_child(UiTheme.label("AURUM CITY", "TitleLabel", HORIZONTAL_ALIGNMENT_CENTER))
 	var items := [
 		["Resume", "PrimaryButton", func() -> void: _toggle_menu(false)],
+		["Change side", "", func() -> void:
+			_toggle_menu(false)
+			heist_hud.show_role_picker()],
 		["Settings", "", _open_settings],
 		["Leave city", "GhostButton", _leave],
 	]
@@ -255,6 +284,74 @@ func _open_settings() -> void:
 		Account.sign_out()
 		SceneLoader.go_to(LOGIN))
 	_hud.add_child(d)
+
+
+# --- Heist -------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if heist_hud and local_player:
+		heist_hud.update(delta, touch)
+	# Spinning red lights in the vault while the alarm rings.
+	_alarm_time += delta
+	var on := Game.alarm()
+	for i in builder.alarm_lights.size():
+		builder.alarm_lights[i].light_energy = (2.5 * maxf(0.0, sin(_alarm_time * 7.0 + i * PI))) if on else 0.0
+
+
+func _on_player_changed(id: int) -> void:
+	var node := _players.get_node_or_null("Player_%d" % id) as CityPlayer
+	if node and Net.players.has(id):
+		node.refresh_role(Net.players[id])
+	if id == Net.local_id:
+		_show_markers()
+
+
+func _show_vault() -> void:
+	var open: bool = Game.vault.state == Heist.Vault.OPEN or Game.vault.state == Heist.Vault.EMPTY
+	for i in builder.gold_stacks.size():
+		builder.gold_stacks[i].visible = i < int(Game.vault.gold)
+	if open == _door_open:
+		return
+	_door_open = open
+	var closed_pos := Heist.vault_door() + Vector3(0, 2.0, 0)
+	var target := closed_pos + (Vector3(0, 0, 4.2) if open else Vector3.ZERO)
+	create_tween().tween_property(builder.vault_door, "position", target, 1.6) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## Floating signs that keep their size on screen: robbers see the vault and
+## their hideout (the jail has its own sign for everyone).
+func _build_markers() -> void:
+	var list := [
+		["robber", "VAULT", Heist.vault_door() + Vector3(1.5, 3.2, 0), Color(1.0, 0.8, 0.3)],
+		["robber", "HIDEOUT", Heist.hideout_drop() + Vector3(0, 3.5, 0), Color(1.0, 0.68, 0.3)],
+	]
+	for m in list:
+		var l := Label3D.new()
+		l.text = m[1]
+		l.font = UiTheme.font_bold
+		l.font_size = 64
+		l.pixel_size = 0.0007
+		l.fixed_size = true
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.modulate = m[3]
+		l.outline_size = 12
+		l.outline_modulate = Color(0, 0, 0, 0.7)
+		l.position = m[2]
+		l.name = "Marker_" + m[1].capitalize()
+		add_child(l)
+		if not _markers.has(m[0]):
+			_markers[m[0]] = []
+		_markers[m[0]].append(l)
+	_show_markers()
+
+
+func _show_markers() -> void:
+	var role: String = Net.players.get(Net.local_id, {}).get("role", "")
+	for r in _markers:
+		for l in _markers[r]:
+			l.visible = r == role
 
 
 func _leave() -> void:

@@ -7,12 +7,15 @@ extends Control
 signal look_dragged(delta_px: Vector2)
 signal jump_pressed
 signal dance_pressed
+signal action_down
+signal action_up
 
 const STICK_RADIUS := 130.0
 const RUN_AT := 0.85              ## stick pushed past this runs
 
 var move := Vector2.ZERO          ## x right, y forward
 var running := false
+var action_button: Button
 
 var _stick_finger: int = -1
 var _stick_origin := Vector2.ZERO
@@ -46,6 +49,16 @@ func _ready() -> void:
 	buttons.offset_bottom = -60
 	buttons.add_theme_constant_override("separation", 22)
 	add_child(buttons)
+	# Held while cracking, grabbing, arresting; shown only when there is
+	# something to do (see set_action).
+	action_button = UiTheme.button("Action", "PrimaryButton")
+	action_button.name = "TouchAction"
+	action_button.custom_minimum_size = Vector2(190, 120)
+	action_button.focus_mode = Control.FOCUS_NONE
+	action_button.visible = false
+	action_button.button_down.connect(func() -> void: action_down.emit())
+	action_button.button_up.connect(func() -> void: action_up.emit())
+	buttons.add_child(action_button)
 	for item in [["Dance", dance_pressed], ["Jump", jump_pressed]]:
 		var b := UiTheme.button(item[0], "GhostButton" if item[0] == "Dance" else "PrimaryButton")
 		b.name = "Touch" + item[0]
@@ -85,6 +98,12 @@ func _gui_input(event: InputEvent) -> void:
 			look_dragged.emit(d.position - _look_last)
 			_look_last = d.position
 		accept_event()
+
+
+func set_action(text: String) -> void:
+	action_button.visible = text != ""
+	if text != "":
+		action_button.text = text
 
 
 func _update_stick(pos: Vector2) -> void:

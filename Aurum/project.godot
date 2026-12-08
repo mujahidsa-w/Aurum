@@ -19,6 +19,7 @@ Settings="*res://autoload/settings.gd"
 Account="*res://autoload/account.gd"
 SceneLoader="*res://autoload/scene_loader.gd"
 Net="*res://autoload/net.gd"
+Game="*res://autoload/game.gd"
 
 [display]
 

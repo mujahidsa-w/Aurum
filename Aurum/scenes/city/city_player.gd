@@ -63,15 +63,46 @@ func setup(id: int, info: Dictionary, local: bool) -> void:
 	_tag.modulate = UiTheme.GOLD if local else Color(1, 1, 1, 0.95)
 	_tag.outline_size = 10
 	_tag.outline_modulate = Color(0, 0, 0, 0.7)
-	_tag.position.y = 1.75 * height + 0.35
+	_tag.position.y = 1.75 * height + 0.3
+	_tag.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM  # extra lines grow upwards
 	_tag.visible = not local
 	add_child(_tag)
+	refresh_role(info)
 
 	position = info.pos
 	_facing = info.yaw
 	model.rotation.y = _facing
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(50)
+
+
+## Name tag colour and line by side: blue for police, orange for robbers,
+## red WANTED for robbers the police are after.
+func refresh_role(info: Dictionary) -> void:
+	var role: String = info.get("role", "")
+	var line: String = info.name
+	var color := Color(1, 1, 1, 0.95)
+	match role:
+		"cop":
+			line = "POLICE\n" + info.name
+			color = Color(0.55, 0.72, 1.0)
+		"robber":
+			if info.get("jailed", false):
+				line = "IN JAIL\n" + info.name
+				color = Color(0.7, 0.7, 0.7)
+			elif info.get("wanted", false):
+				line = "WANTED\n" + info.name
+				color = Color(1.0, 0.3, 0.25)
+			else:
+				color = Color(1.0, 0.68, 0.3)
+	_tag.text = line
+	_tag.modulate = UiTheme.GOLD if is_local else color
+
+
+## The server moved us (new role, jail): go there at once.
+func teleport(pos: Vector3) -> void:
+	position = pos
+	velocity = Vector3.ZERO
 
 
 func _physics_process(delta: float) -> void:
@@ -92,7 +123,8 @@ func _move_local(delta: float) -> void:
 	var input := move_input.limit_length(1.0)
 	if input.length() > 0.05:
 		dancing = false
-	var speed := RUN_SPEED if sprint else WALK_SPEED
+	var bags: int = Net.players[peer_id].bags if Net.players.has(peer_id) else 0
+	var speed := (RUN_SPEED if sprint else WALK_SPEED) * Heist.speed_factor(bags)
 	# Input is relative to where the camera looks.
 	var forward := Vector3(sin(camera_yaw), 0, cos(camera_yaw))
 	var right := Vector3(-forward.z, 0, forward.x)

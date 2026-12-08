@@ -126,6 +126,7 @@ func leave() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
 	_last_state_time.clear()
+	Game.reset()
 	local_id = 0
 	dedicated = false
 	_hello_sent = false
@@ -224,8 +225,7 @@ func _hello(protocol: int, player_name: String, look: Dictionary) -> void:
 	for other in players:
 		if other != id and other != 1:
 			_player_joined.rpc_id(other, id, _public(players[id]))
-	if not dedicated:
-		player_added.emit(id)
+	player_added.emit(id)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -264,11 +264,12 @@ func _state(pos: Vector3, yaw: float, anim: int) -> void:
 	var p: Dictionary = players[id]
 	var now := Time.get_ticks_msec()
 	var dt := maxf((now - int(_last_state_time.get(id, now - 1000))) / 1000.0, 0.05)
-	_last_state_time[id] = now
-	# Refuse impossible jumps: keep the last good spot. Falling is allowed.
+	# Refuse impossible jumps: keep the last good spot. The clock only moves
+	# on accepted reports, so someone who lags or is held back is never stuck.
 	var moved := Vector2(pos.x - p.pos.x, pos.z - p.pos.z).length()
 	if moved > MAX_SPEED * dt + 1.0:
 		return
+	_last_state_time[id] = now
 	p.pos = pos
 	p.yaw = wrapf(yaw, -PI, PI)
 	p.anim = clampi(anim, 0, Anim.size() - 1)
@@ -309,6 +310,12 @@ func _add_player(id: int, info: Dictionary) -> void:
 		"pos": info.get("pos", spawn.origin) if info.get("pos") is Vector3 else spawn.origin,
 		"yaw": float(info.get("yaw", spawn.basis.get_euler().y)),
 		"anim": int(info.get("anim", Anim.IDLE)),
+		# Heist state; only the server changes it (see the Game autoload).
+		"role": str(info.get("role", "")),
+		"bags": int(info.get("bags", 0)),
+		"wanted": bool(info.get("wanted", false)),
+		"jailed": bool(info.get("jailed", false)),
+		"cash": int(info.get("cash", 0)),
 	}
 
 
@@ -319,7 +326,16 @@ func _remove_player(id: int) -> void:
 
 
 func _public(p: Dictionary) -> Dictionary:
-	return {"name": p.name, "look": p.look, "pos": p.pos, "yaw": p.yaw, "anim": p.anim}
+	var out := p.duplicate()
+	return out
+
+
+## After the server moves a player itself (teleport), accept their next
+## position report as fresh instead of as an impossible jump.
+func moved_by_server(id: int, pos: Vector3) -> void:
+	if players.has(id):
+		players[id].pos = pos
+	_last_state_time[id] = Time.get_ticks_msec()
 
 
 func _kick_later(id: int) -> void:

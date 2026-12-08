@@ -85,7 +85,7 @@ func _run() -> void:
 	_check(Account.coins == Account.START_COINS + Account.DAILY_REWARD, "daily reward adds coins")
 	_check(daily.disabled, "daily reward cannot be claimed twice")
 	_check((_node("Mode_ranked") as Button).disabled, "ranked is locked at level 1")
-	_check((_node("Mode_heist") as Button).disabled, "bank heist is shown as coming soon")
+	_check((_node("Mode_heist") as Button).disabled, "clan wars is shown as coming soon")
 	_press("Mode_city")
 	_check(Account.selected_mode == "city", "mode selection is saved")
 	_press("SettingsButton")
@@ -93,8 +93,6 @@ func _run() -> void:
 	_press("CloseButton")
 	await get_tree().process_frame
 	_check(_node("SettingsDialog") == null, "settings dialog closes")
-
-	var coins_now := Account.coins
 
 	# Play -> practice in the city -> walk -> leave
 	_press("PlayButton")
@@ -105,11 +103,13 @@ func _run() -> void:
 	_press("PracticeButton")
 	_check(await _wait_for("City"), "practice opens the city")
 	await _check_city()
+	await _check_heist()
 	_press("MenuButton")
 	_check(_node("PauseMenu").visible, "menu opens")
 	_press("LeavecityButton")
 	_check(await _wait_for("Lobby"), "leave city returns to lobby")
 	_check(Net.players.is_empty(), "leaving clears the player list")
+	var coins_now := Account.coins
 
 	# Sign out, then sign in again: progress kept
 	_press("SettingsButton")
@@ -209,6 +209,81 @@ func _check_city() -> void:
 	me.move_input = Vector2.ZERO
 	me.sprint = false
 	city.set_physics_process(true)
+
+
+## A whole robbery in practice mode, then an arrest as a cop.
+func _check_heist() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	_check(city.heist_hud.picker_open(), "the city asks which side to play")
+	_press("Role_robber")
+	await _frames(3)
+	var mine: Dictionary = Net.players[Net.local_id]
+	_check(mine.role == "robber", "we are a robber")
+	_check(Heist.at_hideout(me.global_position) or me.global_position.distance_to(Heist.hideout_drop()) < 12.0,
+			"robbers start at the hideout")
+	_check(city.find_child("Marker_Vault", true, false).visible, "robbers see the vault marker")
+
+	# Crack the vault.
+	me.global_position = Heist.vault_door() + Vector3(1.6, 0.05, 0)
+	await _frames(5)
+	_check(Heist.available(Net.local_id, Net.players, Game.vault).get("kind") == "crack", "at the vault door we can crack it")
+	Game.start_action()
+	_check(Game.vault.state == Heist.Vault.CRACKING and Game.alarm(), "cracking sets off the alarm")
+	_check(mine.wanted, "the robber is wanted")
+	for i in 2:
+		await get_tree().process_frame  # the signal comes before nodes process
+	_check(city.find_child("AlarmBanner", true, false).visible, "the alarm banner shows")
+	_check(city.find_child("PromptLabel", true, false).text.begins_with("Crack"), "the prompt shows the action")
+	await get_tree().create_timer(Heist.CRACK_TIME + 0.4).timeout
+	_check(Game.vault.state == Heist.Vault.OPEN, "the vault opens after %d s" % Heist.CRACK_TIME)
+	await get_tree().create_timer(1.8).timeout
+	_check(city.builder.vault_door.position.z > Heist.vault_door().z + 3.0, "the vault door slides open")
+
+	# Grab two bags.
+	me.global_position = Heist.bank_center() + Vector3(-11.0, Heist.bank_floor() + 0.05, 0)
+	for i in 2:
+		await _frames(3)
+		Game.start_action()
+		await get_tree().create_timer(Heist.GRAB_TIME + 0.3).timeout
+	_check(mine.bags == 2 and Game.vault.gold == Heist.GOLD_MAX - 2, "two gold bags grabbed")
+	_check(city.builder.gold_stacks[Heist.GOLD_MAX - 1].visible == false, "taken gold disappears from the vault")
+
+	# Stash at the hideout.
+	var coins_before := Account.coins
+	me.global_position = Heist.hideout_drop() + Vector3(0, 0.05, 0)
+	await _frames(3)
+	Game.start_action()
+	await get_tree().create_timer(Heist.DELIVER_TIME + 0.3).timeout
+	_check(mine.bags == 0 and mine.cash == 2 * Heist.BAG_VALUE, "gold stashed for $%d" % mine.cash)
+	_check(not mine.wanted, "no longer wanted after stashing")
+	_check(Account.coins == coins_before + 2 * Heist.COINS_PER_BAG, "stashing gold pays lobby coins")
+
+	# Switch to police and arrest a (pretend) wanted robber.
+	Game.request_role("cop")
+	_check(mine.role == "cop", "we can switch to police")
+	Net.players[999] = {"name": "Thief", "look": Characters.sanitize({}), "pos": me.global_position + Vector3(1.2, 0, 0),
+			"yaw": 0.0, "anim": 0, "role": "robber", "bags": 1, "wanted": true, "jailed": false, "cash": 0}
+	Net.player_added.emit(999)
+	await _frames(3)
+	me.global_position = Net.players[999].pos + Vector3(-1.2, 0, 0)
+	await _frames(3)
+	var can := Heist.available(Net.local_id, Net.players, Game.vault)
+	_check(can.get("kind") == "arrest" and can.get("target") == 999, "a cop next to a wanted robber can arrest")
+	coins_before = Account.coins
+	Game.start_action()
+	await get_tree().create_timer(Heist.ARREST_TIME + 0.3).timeout
+	var thief: Dictionary = Net.players[999]
+	_check(thief.jailed and thief.bags == 0 and not thief.wanted, "the robber is arrested and loses the gold")
+	_check(Heist.in_jail(thief.pos), "the robber is taken to jail")
+	_check(Account.coins > coins_before, "arrests pay lobby coins")
+	_check(Heist.can_take_role(999, "cop", Net.players) != "", "a jailed robber cannot switch sides")
+	Net._remove_player(999)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
 
 
 func _check(ok: bool, what: String) -> void:

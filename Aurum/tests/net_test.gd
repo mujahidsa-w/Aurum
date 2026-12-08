@@ -41,7 +41,7 @@ func _dedicated_server_round() -> void:
 	await _sleep(2.0)
 	var seen_file := OS.get_user_data_dir().path_join("net_bot_a.json")
 	DirAccess.remove_absolute(seen_file)
-	var bot := _launch(["res://tests/net_bot.tscn", "--", "--port", str(PORT_SERVER), "--out", seen_file, "--seconds", "12"])
+	var bot := _launch(["res://tests/net_bot.tscn", "--", "--port", str(PORT_SERVER), "--out", seen_file, "--seconds", "16", "--role", "robber"])
 	_pids.append(bot)
 	await _sleep(2.0)
 
@@ -81,6 +81,21 @@ func _dedicated_server_round() -> void:
 	if not mine.is_empty():
 		var d := Vector2(mine.x - me.global_position.x, mine.z - me.global_position.z).length()
 		_check(d < 1.0, "the bot sees us where we really are (%.2f m off)" % d)
+
+	# Sides: the bot chose robber when it joined; we join the police.
+	_check(Net.players[bot_id].role == "robber", "the bot's side reaches us")
+	_check(await _until(func() -> bool:
+		return Net.players[bot_id].pos.distance_to(Heist.spawn_for("robber", bot_id)) < 6.0, 3.0),
+			"the server sent the robber to the hideout")
+	Game.request_role("cop")
+	_check(await _until(func() -> bool: return Net.players[Net.local_id].role == "cop", 3.0), "the server lets us join the police")
+	await _sleep(0.3)
+	_check(me.global_position.distance_to(Heist.spawn_for("cop", Net.local_id)) < 1.0, "the server moved us to the police station")
+	_check((bot_node.find_children("*", "Label3D", false, false)[0] as Label3D).text == Net.players[bot_id].name,
+			"a robber who is not wanted shows only their name")
+	Game.start_action()
+	await _sleep(0.3)
+	_check(Game.my_action.is_empty(), "the server refuses an action with nothing to do")
 
 	# The bot leaves: it disappears for us.
 	_check(await _until(func() -> bool: return not Net.players.has(bot_id), 15.0), "the bot leaving is noticed")

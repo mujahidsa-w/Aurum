@@ -22,6 +22,8 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `world/city_builder.gd` | Builds the city: streets, buildings with lit windows, the bank, plaza, police station, hideout, park |
 | `data/city_layout.gd` | The city plan (same seed on every device) and where players spawn |
 | `autoload/net.gd` | Online play: host, join, dedicated server, player list and movement sync |
+| `autoload/game.gd` | Cops and robbers, decided by the server: sides, vault, gold, arrests, jail, rewards |
+| `data/heist.gd` | The heist rules and places, shared by server and players |
 | `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings, play window, touch controls |
 | `tests/` | Automated checks |
 
@@ -41,9 +43,20 @@ Players send their own movement 20 times a second; the server checks it (no
 impossible speeds) and sends everyone's positions back. Playing over the internet
 needs the server's UDP port open; a hosted server and online accounts come later.
 
+## Cops and robbers
+Entering the city you choose a side (change it from the menu when you are not wanted).
+- **Robbers** start at the hideout. Hold **E** at the bank's vault door to crack it (8 s):
+  the alarm rings and you are **wanted**. Inside the open vault, hold E to grab gold
+  bags (up to 4, each one slows you down). Carry them to the glowing circle at the
+  hideout and hold E to stash them: city cash plus lobby coins and XP.
+- **Police** start at the station. Get next to a wanted robber and hold E to arrest:
+  the robber loses the gold and spends 20 s in the jail next to the station.
+- The vault holds 12 bags and refills 90 s after it is emptied.
+The server decides everything (who can do what, where, and when); players only ask.
+
 Controls: WASD or a gamepad stick to move, Shift to run, Space to jump, G to dance,
-mouse to look, Esc for the menu. On phones: drag on the left half to move (push
-far to run), drag on the right half to look, plus Jump and Dance buttons.
+E (hold) for actions, mouse to look, Esc for the menu. On phones: drag on the left half to move (push
+far to run), drag on the right half to look, plus Jump, Dance and a held Action button.
 
 ## Accounts
 Accounts are stored **on the device only** for now (passwords are salted and hashed).

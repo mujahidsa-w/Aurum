@@ -17,6 +17,11 @@ var _multi_mesh := {}   ## same key -> Mesh
 
 var _shape_count: int = 0
 
+## Parts the city changes during play.
+var vault_door: AnimatableBody3D
+var gold_stacks: Array[Node3D] = []
+var alarm_lights: Array[OmniLight3D] = []
+
 
 func build() -> void:
 	_rng.seed = CityLayout.SEED
@@ -236,27 +241,128 @@ func _building(lot: AABB, floors: int, rng: RandomNumberGenerator) -> void:
 
 # --- Landmarks ---------------------------------------------------------------
 
-## The bank faces the plaza (+x). It is the heart of the game to come.
+## The bank faces the plaza (+x): steps, a portico, a hall with a counter,
+## and at the back the vault behind a heavy sliding door.
 func _build_bank(c: Vector3) -> void:
 	var y := CityLayout.CURB
-	# Stepped stone base.
-	for i in 3:
-		var grow := (2 - i) * 1.0
-		_box(AABB(c + Vector3(-15 - grow, y + i * 0.35, -17 - grow), Vector3(30 + grow * 2, 0.35, 34 + grow * 2)), "stone")
-	y += 1.05
-	# Hall behind the portico.
-	_box(AABB(c + Vector3(-15, y, -15), Vector3(24, 13, 30)), "stone_wall", "roof")
+	# Stepped stone base; each step is low enough to walk up.
+	var step := (Heist.bank_floor() - CityLayout.CURB) / 4.0
+	for i in 4:
+		var grow := (3 - i) * 0.9
+		_box(AABB(c + Vector3(-15 - grow, y + i * step, -17 - grow), Vector3(30 + grow * 2, step, 34 + grow * 2)), "stone")
+	y = Heist.bank_floor()
+	const H := 13.0
+	const T := 0.6
+	var x0 := c.x - 15.0
+	var x1 := c.x + 9.0
+	var z0 := c.z - 15.0
+	var z1 := c.z + 15.0
+	# Hall walls, with a 5 m wide entrance facing the plaza.
+	_box(AABB(Vector3(x0, y, z0), Vector3(x1 - x0, H, T)), "stone_wall")
+	_box(AABB(Vector3(x0, y, z1 - T), Vector3(x1 - x0, H, T)), "stone_wall")
+	_box(AABB(Vector3(x0, y, z0 + T), Vector3(T, H, z1 - z0 - T * 2)), "stone_wall")
+	var door := 2.5
+	_box(AABB(Vector3(x1 - T, y, z0 + T), Vector3(T, H, c.z - door - z0 - T)), "stone_wall")
+	_box(AABB(Vector3(x1 - T, y, c.z + door), Vector3(T, H, z1 - T - c.z - door)), "stone_wall")
+	_box(AABB(Vector3(x1 - T, y + 5.5, c.z - door), Vector3(T, H - 5.5, door * 2)), "stone_wall")
+	_box(AABB(Vector3(x0, y + H, z0), Vector3(x1 - x0, 0.6, z1 - z0)), "roof_edge", "roof", true, "ceiling")
+	_box(AABB(Vector3(x0 + T, y, z0 + T), Vector3(x1 - x0 - T * 2, 0.02, z1 - z0 - T * 2)), "marble", "", false)
+	# Counter.
+	_box(AABB(Vector3(c.x + 1.0, y, c.z - 9.0), Vector3(1.2, 1.1, 18.0)), "wood")
+	_box(AABB(Vector3(c.x + 0.9, y + 1.1, c.z - 9.1), Vector3(1.4, 0.08, 18.2)), "marble", "", false)
+	# Vault wall with a 4 m opening for the door.
+	var vx := c.x - 8.6
+	_box(AABB(Vector3(vx, y, z0 + T), Vector3(0.6, H, c.z - 2.0 - z0 - T)), "vault_wall")
+	_box(AABB(Vector3(vx, y, c.z + 2.0), Vector3(0.6, H, z1 - T - c.z - 2.0)), "vault_wall")
+	_box(AABB(Vector3(vx, y + 4.0, c.z - 2.0), Vector3(0.6, H - 4.0, 4.0)), "vault_wall")
+	for z in [c.z - 2.25, c.z + 2.0]:
+		_box(AABB(Vector3(vx + 0.6, y, z), Vector3(0.08, 4.25, 0.25)), "gold", "", false)
+	_box(AABB(Vector3(vx + 0.6, y + 4.0, c.z - 2.25), Vector3(0.08, 0.25, 4.5)), "gold", "", false)
+	_build_vault_door()
+	_zone_ring(Heist.vault_door() + Vector3(1.6, 0.03, 0), 2.4, Color(1.0, 0.75, 0.25))
+	_build_gold(c, y)
+	# Warm light in the hall, red alarm lights in the vault room.
+	for z in [-6.0, 6.0]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(c.x - 1.0, y + 9.0, c.z + z)
+		lamp.light_color = Color(1.0, 0.85, 0.65)
+		lamp.light_energy = 1.4
+		lamp.omni_range = 16.0
+		add_child(lamp)
+	var vault_lamp := OmniLight3D.new()
+	vault_lamp.position = Vector3(c.x - 11.5, y + 6.0, c.z)
+	vault_lamp.light_color = Color(1.0, 0.9, 0.75)
+	vault_lamp.light_energy = 0.9
+	vault_lamp.omni_range = 14.0
+	add_child(vault_lamp)
+	for z in [-8.0, 8.0]:
+		var red := OmniLight3D.new()
+		red.position = Vector3(c.x - 11.5, y + 5.0, c.z + z)
+		red.light_color = Color(1.0, 0.12, 0.08)
+		red.light_energy = 0.0
+		red.omni_range = 12.0
+		add_child(red)
+		alarm_lights.append(red)
 	# Portico: columns, beam, gold trim.
 	var front_x := c.x + 13.5
+	y = Heist.bank_floor()
 	for i in 6:
 		var z := c.z - 12.5 + i * 5.0
 		_box(AABB(Vector3(front_x - 0.7, y, z - 0.7), Vector3(1.4, 10.5, 1.4)), "stone")
-	_box(AABB(Vector3(c.x + 9, y + 10.5, c.z - 15), Vector3(6, 2.5, 30)), "stone", "roof")
+	_box(AABB(Vector3(c.x + 9, y + 10.5, c.z - 15), Vector3(6, 2.5, 30)), "stone", "roof", true, "ceiling")
 	_box(AABB(Vector3(c.x + 14.95, y + 10.9, c.z - 15), Vector3(0.12, 0.35, 30)), "gold", "", false)
 	_box(AABB(Vector3(c.x + 14.95, y + 12.15, c.z - 15), Vector3(0.12, 0.2, 30)), "gold", "", false)
-	# Entrance doors.
-	_box(AABB(Vector3(c.x + 8.9, y, c.z - 3), Vector3(0.2, 6, 6)), "glass_dark", "", false)
 	_sign("AURUM BANK", Vector3(c.x + 15.1, y + 11.55, c.z), Basis(Vector3.UP, PI * 0.5), 260, Color("f5c542"))
+
+
+## The vault door slides into the wall when the vault is cracked.
+func _build_vault_door() -> void:
+	var door := AnimatableBody3D.new()
+	door.name = "VaultDoor"
+	door.sync_to_physics = false
+	door.position = Heist.vault_door() + Vector3(0.0, 2.0, 0.0)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.45, 4.0, 4.0)
+	cs.shape = shape
+	door.add_child(cs)
+	var slab := MeshInstance3D.new()
+	slab.mesh = _box_mesh(shape.size)
+	slab.material_override = _mats["steel"]
+	door.add_child(slab)
+	var wheel := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.55
+	torus.outer_radius = 0.7
+	wheel.mesh = torus
+	wheel.material_override = _mats["gold"]
+	wheel.rotation = Vector3(0, 0, PI * 0.5)
+	wheel.position = Vector3(0.3, 0, 0)
+	door.add_child(wheel)
+	add_child(door)
+	vault_door = door
+
+
+## Gold bags on pallets in the vault; the city shows as many as are left.
+func _build_gold(c: Vector3, y: float) -> void:
+	var bar := _box_mesh(Vector3(1.0, 0.55, 0.7))
+	var pallet := _box_mesh(Vector3(1.2, 0.15, 0.9))
+	for i in Heist.GOLD_MAX:
+		var stack := Node3D.new()
+		stack.name = "Gold_%d" % i
+		stack.position = Vector3(c.x - 13.4 + (i % 3) * 1.6, y, c.z - 5.0 + (i / 3) * 3.2)
+		var base := MeshInstance3D.new()
+		base.mesh = pallet
+		base.material_override = _mats["wood"]
+		base.position.y = 0.075
+		stack.add_child(base)
+		var g := MeshInstance3D.new()
+		g.mesh = bar
+		g.material_override = _mats["gold"]
+		g.position.y = 0.43
+		stack.add_child(g)
+		add_child(stack)
+		gold_stacks.append(stack)
 
 
 func _build_plaza(c: Vector3) -> void:
@@ -300,6 +406,26 @@ func _build_police(c: Vector3, rng: RandomNumberGenerator) -> void:
 	_multi_mesh["bay_line|paint"] = _box_mesh(Vector3(9, 0.02, 0.15))
 	if rng.randf() < 0.5:
 		_box(AABB(c + Vector3(16, y, 15), Vector3(2.5, 2.6, 2.5)), "police_blue")  # guard post
+	_build_jail()
+
+
+## A barred cell next to the police station.
+func _build_jail() -> void:
+	var j := Heist.jail_center()
+	const HALF := 3.0
+	const H := 3.2
+	_box(AABB(j + Vector3(-HALF, 0, -HALF), Vector3(HALF * 2, 0.05, HALF * 2)), "roof_edge", "", false)
+	_box(AABB(j + Vector3(-HALF - 0.1, H, -HALF - 0.1), Vector3(HALF * 2 + 0.2, 0.12, HALF * 2 + 0.2)), "metal", "", true, "metal")
+	for side in 4:
+		var b := Basis(Vector3.UP, side * PI * 0.5)
+		var t := -HALF
+		while t < HALF:
+			_instance("bar", "metal", Transform3D(Basis(), j + b * Vector3(t, H * 0.5, HALF)))
+			t += 0.3
+		var wall := BoxShape3D.new()
+		wall.size = (b * Vector3(HALF * 2 + 0.2, H, 0.2)).abs()
+		_add_shape(wall, j + b * Vector3(0, H * 0.5, HALF))
+	_sign("JAIL", j + Vector3(0, H + 0.6, HALF + 0.2), Basis(), 120, Color("dfe8ff"))
 
 
 func _build_hideout(c: Vector3) -> void:
@@ -307,9 +433,10 @@ func _build_hideout(c: Vector3) -> void:
 	var shed := AABB(c + Vector3(-14, y, -12), Vector3(28, 9, 24))
 	_box(shed, "warehouse", "roof")
 	_box(AABB(Vector3(shed.position.x + 9, y, shed.end.z - 0.05), Vector3(10, 6, 0.2)), "shutter", "", false)
+	_zone_ring(Heist.hideout_drop() + Vector3(0, 0.03, 0), 3.4, Color(1.0, 0.55, 0.2))
 	# Crates in the yard.
 	for i in 5:
-		var p := c + Vector3(-12 + i * 2.6, y, 15.5)
+		var p := c + Vector3(-13 + i * 2.2, y, 15.5)
 		_box(AABB(p, Vector3(1.8, 1.4 + (i % 2) * 1.4, 1.8)), "crate")
 
 
@@ -324,6 +451,25 @@ func _build_park(c: Vector3, rng: RandomNumberGenerator) -> void:
 
 
 # --- Pieces ------------------------------------------------------------------
+
+## A softly glowing circle on the ground marking where an action happens.
+func _zone_ring(pos: Vector3, radius: float, color: Color) -> void:
+	var disc := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = 0.02
+	cyl.radial_segments = 48
+	disc.mesh = cyl
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(color, 0.28)
+	disc.material_override = m
+	disc.position = pos
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(disc)
+
 
 func _sign(text: String, pos: Vector3, facing: Basis, font_size: int, color: Color) -> void:
 	var l := Label3D.new()
@@ -375,7 +521,7 @@ func _add_shape(shape: Shape3D, pos: Vector3) -> void:
 
 
 ## Adds a box to the merged mesh of its material (top face can differ).
-func _box(b: AABB, mat: String, top_mat: String = "", collide: bool = true) -> void:
+func _box(b: AABB, mat: String, top_mat: String = "", collide: bool = true, bottom_mat: String = "") -> void:
 	if b.size.x <= 0.0 or b.size.y <= 0.0 or b.size.z <= 0.0:
 		return
 	var p := b.position
@@ -390,6 +536,9 @@ func _box(b: AABB, mat: String, top_mat: String = "", collide: bool = true) -> v
 	var top := top_mat if top_mat != "" else mat
 	_quad(top, Vector3(0, 1, 0), [Vector3(p.x, e.y, e.z), Vector3(e.x, e.y, e.z), Vector3(e.x, e.y, p.z), Vector3(p.x, e.y, p.z)], s.x, s.z,
 			Vector2(p.x, p.z))
+	if bottom_mat != "":  # ceilings seen from inside
+		_quad(bottom_mat, Vector3(0, -1, 0), [Vector3(p.x, p.y, p.z), Vector3(e.x, p.y, p.z), Vector3(e.x, p.y, e.z), Vector3(p.x, p.y, e.z)], s.x, s.z,
+				Vector2(p.x, p.z))
 	if collide:
 		var shape := BoxShape3D.new()
 		shape.size = s
@@ -437,6 +586,7 @@ func _flush() -> void:
 		"lamp_head": _box_mesh(Vector3(0.35, 0.18, 1.3)),
 		"trunk": _cyl_mesh(0.16, 3.0),
 		"canopy": _sphere_mesh(1.9),
+		"bar": _cyl_mesh(0.035, 3.2),
 	}
 	for key in _multi:
 		var parts: PackedStringArray = key.split("|")
@@ -507,12 +657,20 @@ func _make_materials() -> void:
 	_mats["warehouse"] = _mat(Color(0.33, 0.35, 0.33), 0.7, _stripes(), 1.0 / 2.0, 0.3)
 	_mats["shutter"] = _mat(Color(0.5, 0.36, 0.2), 0.6, _stripes(), 1.0 / 2.0, 0.4)
 	_mats["crate"] = _mat(Color(0.55, 0.42, 0.26), 0.9)
+	_mats["wood"] = _mat(Color(0.3, 0.17, 0.09), 0.55)
+	_mats["marble"] = _mat(Color(0.88, 0.85, 0.8), 0.25, _paving(64, 2), 0.5)
+	_mats["ceiling"] = _mat(Color(0.75, 0.7, 0.62), 0.9)
+	_mats["vault_wall"] = _mat(Color(0.32, 0.33, 0.35), 0.5, null, 1.0, 0.4)
+	_mats["steel"] = _mat(Color(0.55, 0.57, 0.6), 0.3, null, 1.0, 0.9)
 	var lamp := _mat(Color(1, 0.92, 0.75), 0.5)
 	lamp.emission_enabled = true
 	lamp.emission = Color(1.0, 0.82, 0.55)
 	lamp.emission_energy_multiplier = 4.0
 	_mats["lamp"] = lamp
-	var gold := _mat(Color(1.0, 0.77, 0.3), 0.25, null, 1.0, 1.0)
+	var gold := _mat(Color(1.0, 0.77, 0.3), 0.3, null, 1.0, 0.85)
+	gold.emission_enabled = true  # stays golden even in a dark vault
+	gold.emission = Color(1.0, 0.7, 0.25)
+	gold.emission_energy_multiplier = 0.35
 	_mats["gold"] = gold
 
 	_mats["shop"] = _windows_mat(Color(0.3, 0.27, 0.25), Color(0.32, 0.36, 0.38), true, 1)

@@ -106,7 +106,10 @@ func _city_shots() -> void:
 	city.cam.yaw = me._facing + 0.5
 	city.cam.pitch = deg_to_rad(-8)
 	await _frames(90)
-	await _shot("8a_city_plaza")
+	await _shot("8a_choose_side")
+	city.heist_hud._picker.visible = false
+	await _frames(5)
+	await _shot("8b_city_plaza")
 
 	# Walk out of the plaza toward the bank.
 	city.set_physics_process(false)
@@ -119,7 +122,7 @@ func _city_shots() -> void:
 	me.move_input = Vector2.ZERO
 	me.sprint = false
 	await _frames(40)
-	await _shot("8b_city_bank")
+	await _shot("8c_city_bank")
 
 	# Down a street.
 	var c := CityLayout.block_center(Vector2i(1, 3))
@@ -132,7 +135,7 @@ func _city_shots() -> void:
 		me.move_input = Vector2(0, 1)
 		await get_tree().physics_frame
 	await _frames(30)
-	await _shot("8c_city_street")
+	await _shot("8d_city_street")
 
 	# From above.
 	var top := Camera3D.new()
@@ -141,12 +144,63 @@ func _city_shots() -> void:
 	top.look_at_from_position(Vector3(-170, 140, 210), Vector3(10, 0, -10))
 	top.current = true
 	await _frames(30)
-	await _shot("8d_city_overview")
+	await _shot("8e_city_overview")
 	top.queue_free()
 	city.cam.camera.current = true
 	_find("MenuButton").pressed.emit()
 	await _frames(20)
-	await _shot("8e_city_menu")
+	await _shot("8f_city_menu")
+	_find("ResumeButton").pressed.emit()
+	await _heist_shots(city, me)
+
+
+## Robber at the vault: cracking with the alarm on, then inside the open
+## vault; and the jail seen as a cop.
+func _heist_shots(city: Node, me: CityPlayer) -> void:
+	_find("Role_robber").pressed.emit()
+	await _frames(5)
+	var face_vault := -PI * 0.5
+	me.global_position = Heist.vault_door() + Vector3(1.6, 0.05, 0.6)
+	me._facing = face_vault
+	me.camera_yaw = face_vault
+	city.cam.yaw = face_vault + 0.35
+	city.cam.pitch = deg_to_rad(-10)
+	await _frames(10)
+	Game.start_action()
+	await get_tree().create_timer(3.0).timeout
+	await _shot("9a_heist_cracking")
+	await get_tree().create_timer(Heist.CRACK_TIME).timeout
+	me.global_position = Heist.bank_center() + Vector3(-10.2, Heist.bank_floor() + 0.05, 1.5)
+	city.cam.yaw = face_vault - 0.3
+	await _frames(10)
+	Game.start_action()
+	await get_tree().create_timer(1.2).timeout
+	await _shot("9b_heist_vault")
+	await get_tree().create_timer(Heist.GRAB_TIME).timeout
+	me.global_position = Heist.hideout_drop() + Vector3(1.0, 0.05, 2.0)
+	me._facing = PI
+	city.cam.yaw = PI + 0.3
+	city.cam.pitch = deg_to_rad(-14)
+	await _frames(40)
+	await _shot("9c_heist_hideout")
+	Game.start_action()
+	await get_tree().create_timer(Heist.DELIVER_TIME + 0.5).timeout
+	Game.request_role("cop")
+	var j := Heist.jail_center()
+	Net.players[998] = {"name": "Thief", "look": Characters.sanitize({"base": "eric"}), "pos": j + Vector3(0, 0.05, 0),
+			"yaw": 0.0, "anim": 0, "role": "robber", "bags": 0, "wanted": false, "jailed": true, "cash": 0}
+	Net.player_added.emit(998)
+	me.global_position = j + Vector3(1.2, 0.05, 4.6)
+	me._facing = PI
+	await _frames(40)
+	var view := Camera3D.new()
+	city.add_child(view)
+	view.look_at_from_position(j + Vector3(5.5, 3.2, 10.5), j + Vector3(0, 1.2, 0))
+	view.current = true
+	await _frames(20)
+	await _shot("9d_cop_jail")
+	view.queue_free()
+	city.cam.camera.current = true
 
 
 func _shot(file: String) -> void:

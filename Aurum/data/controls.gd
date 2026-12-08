@@ -10,6 +10,7 @@ const ACTIONS := {
 	"sprint": [KEY_SHIFT],
 	"jump": [KEY_SPACE],
 	"dance": [KEY_G],
+	"interact": [KEY_E],
 	"menu": [KEY_ESCAPE],
 }
 
@@ -24,6 +25,7 @@ const PAD_BUTTONS := {
 	"jump": JOY_BUTTON_A,
 	"sprint": JOY_BUTTON_LEFT_STICK,
 	"dance": JOY_BUTTON_Y,
+	"interact": JOY_BUTTON_X,
 	"menu": JOY_BUTTON_START,
 }
 

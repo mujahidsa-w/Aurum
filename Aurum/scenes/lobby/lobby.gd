@@ -6,8 +6,8 @@ const LOGIN := "res://scenes/login/login.tscn"
 
 ## "soon": shown but not playable yet.
 const MODES := [
-	{"id": "city", "name": "Open City", "desc": "Explore with other players.", "unlock": 1},
-	{"id": "heist", "name": "Bank Heist", "desc": "Cops vs robbers.", "unlock": 1, "soon": true},
+	{"id": "city", "name": "Cops & Robbers", "desc": "Rob the bank or catch robbers.", "unlock": 1},
+	{"id": "heist", "name": "Clan Wars", "desc": "Crews fight for the city.", "unlock": 1, "soon": true},
 	{"id": "ranked", "name": "Ranked", "desc": "Climb the leaderboard.", "unlock": 5},
 ]
 
@@ -172,8 +172,8 @@ func _build_side_cards() -> VBoxContainer:
 	nv.add_theme_constant_override("separation", 8)
 	news.add_child(nv)
 	nv.add_child(UiTheme.label("NEWS", "MutedLabel"))
-	nv.add_child(UiTheme.label("The city is open", "GoldLabel"))
-	var body := UiTheme.label("Host a city or join a friend. Cops, robbers and the bank heist are next.", "SmallLabel")
+	nv.add_child(UiTheme.label("The bank is open", "GoldLabel"))
+	var body := UiTheme.label("Cops and robbers are here: rob the Aurum Bank or put robbers in jail.", "SmallLabel")
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nv.add_child(body)
 	v.add_child(news)
