@@ -107,6 +107,7 @@ func _run() -> void:
 	await _check_city()
 	await _check_heist()
 	await _check_cars()
+	await _check_guns()
 	await _check_social()
 	_press("MenuButton")
 	_check(_node("PauseMenu").visible, "menu opens")
@@ -387,6 +388,96 @@ func _check_cars() -> void:
 	_check(Heist.available(1, ps, Game.vault, cars).get("target") == 2, "a stopped driver can be arrested")
 	ps[1].car = 0
 	_check(Heist.available(1, ps, Game.vault, cars).is_empty(), "a cop must be on foot to arrest")
+
+
+## Guns: who may shoot whom, damage, going down, getting up, healing,
+## ammo and reloading; and the aiming pose.
+func _check_guns() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	var mine: Dictionary = Net.players[Net.local_id]
+	var cop := {"role": "cop"}
+	_check(Weapons.can_hit(cop, {"role": "robber"}) != "", "cops can't shoot robbers who did nothing")
+	_check(Weapons.can_hit(cop, {"role": "robber", "wanted": true}) == "", "cops may shoot wanted robbers")
+	_check(Weapons.can_hit(cop, {"role": "robber", "bags": 1}) == "", "cops may shoot robbers carrying gold")
+	_check(Weapons.can_hit({"role": "robber"}, cop) == "", "robbers may shoot cops")
+	_check(Weapons.can_hit(cop, {"role": "cop"}) != "", "no shooting your own side")
+	_check(Weapons.can_hit(cop, {"role": "robber", "wanted": true, "car": 2}) != "", "no shooting people in cars")
+	_check(Weapons.hits(Vector3(0, 1.35, 0), Vector3(0, 0, 1), Vector3(0.2, 0, 10)), "a shot at the body hits")
+	_check(not Weapons.hits(Vector3(0, 1.35, 0), Vector3(0, 0, 1), Vector3(1.5, 0, 10)), "a shot beside the body misses")
+
+	Game._set_role(Net.local_id, "cop")
+	await _frames(5)
+	_check(int(mine.hp) == Weapons.MAX_HEALTH and not mine.down, "a new cop has full health")
+	city._toggle_gun()
+	await _frames(10)
+	_check(me.armed and me._gun.visible, "Q draws the pistol")
+	_check(me._pose != null and me._pose.amount > 0.0, "the arms come up to aim")
+	var sk := me.model.skeleton
+	var hip := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(HumanModel._bone_keys(sk).hip)).origin
+	_check(Vector2(hip.x - me.global_position.x, hip.z - me.global_position.z).length() < 0.15,
+			"the body stands over the player's feet")
+
+	var spot: Vector3 = mine.pos
+	var target := spot + Vector3(0, 0, 4.0)
+	Net.players[997] = {"name": "Dana", "look": Characters.sanitize({"base": "carla"}), "pos": target,
+			"yaw": 0.0, "anim": 0, "role": "robber", "bags": 1, "wanted": true, "jailed": false, "cash": 0,
+			"car": -1, "clan": "", "hp": 100, "down": false}
+	Net.player_added.emit(997)
+	var chest := spot + Vector3(0, Weapons.CHEST, 0)
+	var dir := (target + Vector3(0, 1.1, 0) - chest).normalized()
+	var hits := []
+	Game.hit_confirmed.connect(func(t: int) -> void: hits.append(t))
+	var shoot := func() -> bool:
+		Game._next_shot_ms = 0
+		if Game._guns.has(Net.local_id):
+			Game._guns[Net.local_id].next = 0
+		return Game.shoot(chest, dir, 997)
+	_check(shoot.call() and int(Net.players[997].hp) == 75, "a hit takes %d health" % Weapons.DAMAGE)
+	_check(hits == [997], "we are told our shot landed")
+	_check(not Game.shoot(chest, dir, 997), "the pistol can't fire again at once")
+	for i in 3:
+		shoot.call()
+	var dana: Dictionary = Net.players[997]
+	_check(int(dana.hp) == 0 and dana.down, "four hits put a robber down")
+	_check(not Weapons.can_shoot(dana), "a downed player can't shoot")
+	_check(Heist.available(997, Net.players, Game.vault, Game.cars).is_empty(), "a downed robber can't act")
+	_check(Vehicles.can_enter(dana, Game.cars[0]) != "", "a downed robber can't drive away")
+	_check(Game.ammo == Weapons.MAG - 4, "four bullets used")
+	var down_tag := (city.find_child("Player_997", true, false) as CityPlayer)._tag.text
+	_check(down_tag.begins_with("DOWN"), "others see DOWN over a downed player")
+	Game._process_health(Weapons.ROBBER_DOWN_TIME + 0.5)
+	_check(not dana.down and int(dana.hp) == Weapons.GET_UP_HEALTH, "a robber gets up again with %d health" % Weapons.GET_UP_HEALTH)
+	Game._last_hit[997] = Time.get_ticks_msec() - int(Weapons.REGEN_DELAY * 1000) - 1000
+	Game._process_health(1.0)
+	_check(int(dana.hp) > Weapons.GET_UP_HEALTH, "health comes back after a while")
+
+	# Shots can't go through walls.
+	var floor_hit := Game._world_hit(chest, chest + Vector3(0, -5, 0))
+	_check(floor_hit != Vector3.INF and floor_hit.y < chest.y, "the server sees the city to block shots")
+	var before := int(dana.hp)
+	Game._shoot(Net.local_id, chest, Vector3.DOWN, 997)
+	_check(int(dana.hp) == before, "a shot into the ground hits nobody")
+
+	# Empty the magazine: it reloads.
+	for i in 12:
+		shoot.call()
+	_check(Game.reloading(), "an empty pistol reloads")
+	Game.reload_until_ms = 0
+	Game._guns.erase(Net.local_id)
+
+	# A cop going down gets back up at the station.
+	Game._damage(Net.local_id, 100, 997)
+	await _frames(3)
+	_check(mine.down and me.down, "we can be shot down")
+	_check(not me.armed, "going down drops the gun")
+	_check(Game.down_end_ms > Time.get_ticks_msec(), "we see how long we stay down")
+	Game._process_health(Weapons.COP_DOWN_TIME + 0.5)
+	await _frames(3)
+	_check(not mine.down and int(mine.hp) == Weapons.MAX_HEALTH, "a downed cop is back on their feet")
+	_check((mine.pos as Vector3).distance_to(Heist.spawn_for("cop", Net.local_id)) < 1.5, "back at the station")
+	Net._remove_player(997)
+	await _frames(3)
 
 
 ## Chat and clans in practice mode (this device is the server).

@@ -369,6 +369,12 @@ func _gun_shots() -> void:
 	await _shot("12c_robber_bag")
 	view.queue_free()
 	city.cam.camera.current = true
+	# Put the crosshair on the robber's chest.
+	for i in 4:
+		var to: Vector3 = robber_pos + Vector3(0, 1.3, 0) - city.cam.camera.global_position
+		city.cam.yaw = atan2(to.x, to.z)
+		city.cam.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+		await _frames(3)
 	for i in 4:
 		Game._next_shot_ms = 0
 		Game._guns.erase(Net.local_id)

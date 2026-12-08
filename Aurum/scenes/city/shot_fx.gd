@@ -41,8 +41,8 @@ static func _tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 		_tracer_mat.emission = Color(1.0, 0.75, 0.35)
 		_tracer_mat.emission_energy_multiplier = 3.0
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.008
-	mesh.bottom_radius = 0.008
+	mesh.top_radius = 0.013
+	mesh.bottom_radius = 0.013
 	mesh.height = length
 	mesh.radial_segments = 4
 	mesh.rings = 1

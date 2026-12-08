@@ -125,6 +125,9 @@ func refresh_role(info: Dictionary) -> void:
 				color = Color(1.0, 0.3, 0.25)
 			else:
 				color = Color(1.0, 0.68, 0.3)
+	if info.get("down", false):
+		line = "DOWN\n" + who
+		color = Color(0.75, 0.75, 0.75)
 	_tag.text = line
 	_tag.modulate = UiTheme.GOLD if is_local else color
 	in_car = int(info.get("car", -1)) >= 0
