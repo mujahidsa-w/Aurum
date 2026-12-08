@@ -25,6 +25,8 @@ var coins: int = 0
 var gems: int = 0
 var last_daily: String = ""
 var selected_mode: String = "solo"
+var owned_runners: Array[String] = [Runners.DEFAULT]
+var selected_runner: String = Runners.DEFAULT
 
 var _key: String = ""  # lower-case user name, or "guest"
 var _cfg := ConfigFile.new()
@@ -149,6 +151,46 @@ func select_mode(mode_id: String) -> void:
 	_changed()
 
 
+# --- Runners -----------------------------------------------------------------
+
+func owns_runner(id: String) -> bool:
+	return id in owned_runners
+
+
+func balance(currency: String) -> int:
+	return gems if currency == "gems" else coins
+
+
+## Returns "" on success, otherwise a message to show the player.
+func buy_runner(id: String) -> String:
+	if not Runners.exists(id):
+		return "Unknown runner."
+	if owns_runner(id):
+		return "You already own this runner."
+	var r := Runners.get_runner(id)
+	if level < int(r.level):
+		return "Reach level %d to unlock %s." % [r.level, r.name]
+	var price := int(r.price)
+	if balance(r.currency) < price:
+		return "Not enough %s." % r.currency
+	if r.currency == "gems":
+		gems -= price
+	else:
+		coins -= price
+	owned_runners.append(id)
+	selected_runner = id
+	_changed()
+	return ""
+
+
+func equip_runner(id: String) -> bool:
+	if not owns_runner(id):
+		return false
+	selected_runner = id
+	_changed()
+	return true
+
+
 # --- Storage -----------------------------------------------------------------
 
 func _new_profile(user_name: String, salt: String, pw_hash: String) -> Dictionary:
@@ -156,6 +198,7 @@ func _new_profile(user_name: String, salt: String, pw_hash: String) -> Dictionar
 		"name": user_name, "salt": salt, "hash": pw_hash,
 		"level": 1, "xp": 0, "coins": START_COINS, "gems": START_GEMS,
 		"last_daily": "", "mode": "solo",
+		"runners": [Runners.DEFAULT], "runner": Runners.DEFAULT,
 	}
 
 
@@ -178,6 +221,15 @@ func _load_profile(key: String) -> void:
 	gems = int(d.get("gems", 0))
 	last_daily = str(d.get("last_daily", ""))
 	selected_mode = str(d.get("mode", "solo"))
+	owned_runners.clear()
+	for id in d.get("runners", [Runners.DEFAULT]):
+		if Runners.exists(str(id)) and not owned_runners.has(str(id)):
+			owned_runners.append(str(id))
+	if not owned_runners.has(Runners.DEFAULT):
+		owned_runners.insert(0, Runners.DEFAULT)
+	selected_runner = str(d.get("runner", Runners.DEFAULT))
+	if not owned_runners.has(selected_runner):
+		selected_runner = Runners.DEFAULT
 
 
 func _save_profile() -> void:
@@ -190,6 +242,8 @@ func _save_profile() -> void:
 	d["gems"] = gems
 	d["last_daily"] = last_daily
 	d["mode"] = selected_mode
+	d["runners"] = owned_runners.duplicate()
+	d["runner"] = selected_runner
 	_cfg.set_value("users", _key, d)
 	_cfg.save(_path)
 

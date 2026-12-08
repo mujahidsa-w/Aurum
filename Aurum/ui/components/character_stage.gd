@@ -1,10 +1,10 @@
 class_name CharacterStage
 extends SubViewportContainer
-## 3D preview of the player's character on a glowing pedestal.
-## Drag to turn it. The figure is a placeholder until the real model exists.
+## 3D preview of a runner on a glowing pedestal. Drag to turn it.
 
+var runner_id: String = Runners.DEFAULT
 var _pivot: Node3D
-var _figure: Node3D
+var _figure: RunnerModel
 var _time: float = 0.0
 var _spin: float = 0.5
 var _dragging: bool = false
@@ -34,8 +34,8 @@ func _ready() -> void:
 
 	var cam := Camera3D.new()
 	cam.fov = 34.0
-	cam.position = Vector3(0, 1.45, 5.2)
-	cam.rotation_degrees = Vector3(-7, 0, 0)
+	cam.position = Vector3(0, 1.55, 6.3)
+	cam.rotation_degrees = Vector3(-6, 0, 0)
 	vp.add_child(cam)
 
 	var key := DirectionalLight3D.new()
@@ -65,26 +65,23 @@ func _ready() -> void:
 	glow.emission_energy_multiplier = 1.6
 	_mesh(_pivot, ring, glow, Vector3(0, 0.22, 0))
 
-	_figure = Node3D.new()
+	_figure = RunnerModel.new()
 	_pivot.add_child(_figure)
-	var gold := _metal(UiTheme.GOLD, 0.55, 0.32)
-	gold.emission_enabled = true
-	gold.emission = UiTheme.GOLD_DARK
-	gold.emission_energy_multiplier = 0.25
-	var body := CapsuleMesh.new()
-	body.radius = 0.36
-	body.height = 1.4
-	_mesh(_figure, body, gold, Vector3(0, 0.95, 0))
-	var head := SphereMesh.new()
-	head.radius = 0.27
-	head.height = 0.54
-	_mesh(_figure, head, gold, Vector3(0, 1.92, 0))
-	var visor := BoxMesh.new()
-	visor.size = Vector3(0.38, 0.12, 0.16)
-	_mesh(_figure, visor, _metal(Color("101018"), 0.2, 0.1), Vector3(0, 1.95, 0.2))
-	var bag := BoxMesh.new()
-	bag.size = Vector3(0.5, 0.55, 0.26)
-	_mesh(_figure, bag, _metal(Color("3a2a18"), 0.1, 0.7), Vector3(0, 1.1, -0.38))
+	_figure.build(runner_id)
+
+
+## Swap the runner on the pedestal, with a small pop.
+func show_runner(id: String) -> void:
+	runner_id = id
+	if _figure == null:
+		return
+	if _figure.runner_id == id:
+		return
+	_figure.build(id)
+	var base := _figure.scale
+	_figure.scale = base * 0.85
+	create_tween().tween_property(_figure, "scale", base, 0.25) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _process(delta: float) -> void:

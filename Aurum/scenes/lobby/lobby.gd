@@ -4,6 +4,7 @@ extends Control
 
 const LOGIN := "res://scenes/login/login.tscn"
 const RUN := "res://scenes/run/run.tscn"
+const RUNNERS := "res://scenes/runners/runners.tscn"
 
 const MODES := [
 	{"id": "solo", "name": "Solo Run", "desc": "Grab the gold and escape.", "unlock": 1},
@@ -14,8 +15,11 @@ const MODES := [
 var _name_label: Label
 var _level_label: Label
 var _xp_bar: ProgressBar
-var _coins: Label
-var _gems: Label
+var _coins: CurrencyChip
+var _gems: CurrencyChip
+var _stage: CharacterStage
+var _runner_name: Label
+var _runner_rarity: Label
 var _avatar_letter: Label
 var _daily_button: Button
 var _play: Button
@@ -41,11 +45,7 @@ func _ready() -> void:
 	middle.add_theme_constant_override("separation", 28)
 	root.add_child(middle)
 	middle.add_child(_build_modes())
-	var stage := CharacterStage.new()
-	stage.name = "CharacterStage"
-	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage.size_flags_stretch_ratio = 1.6
-	middle.add_child(stage)
+	middle.add_child(_build_stage())
 	middle.add_child(_build_side_cards())
 
 	root.add_child(_build_bottom_bar())
@@ -97,8 +97,10 @@ func _build_top_bar() -> HBoxContainer:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(spacer)
 
-	_coins = _currency_chip(bar, CurrencyIcon.Kind.COIN)
-	_gems = _currency_chip(bar, CurrencyIcon.Kind.GEM)
+	_coins = CurrencyChip.new(CurrencyIcon.Kind.COIN)
+	bar.add_child(_coins)
+	_gems = CurrencyChip.new(CurrencyIcon.Kind.GEM)
+	bar.add_child(_gems)
 
 	var settings := UiTheme.button("Settings", "", _open_settings)
 	settings.name = "SettingsButton"
@@ -185,7 +187,8 @@ func _build_bottom_bar() -> HBoxContainer:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 16)
 	for item in ["Shop", "Runners", "Missions", "Friends"]:
-		var b := UiTheme.button(item, "", _coming_soon.bind(item))
+		var action := _open_runners if item == "Runners" else _coming_soon.bind(item)
+		var b := UiTheme.button(item, "", action)
 		b.name = item + "Button"
 		b.custom_minimum_size = Vector2(170, 84)
 		bar.add_child(b)
@@ -200,21 +203,26 @@ func _build_bottom_bar() -> HBoxContainer:
 	return bar
 
 
-func _currency_chip(parent: Control, kind: CurrencyIcon.Kind) -> Label:
-	var chip := PanelContainer.new()
-	chip.theme_type_variation = &"ChipPanel"
-	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	chip.add_child(h)
-	h.add_child(CurrencyIcon.new(kind, 36))
-	var l := UiTheme.label("0", "GoldLabel")
-	l.custom_minimum_size = Vector2(110, 0)
-	if kind == CurrencyIcon.Kind.GEM:
-		l.add_theme_color_override("font_color", UiTheme.GEM)
-	h.add_child(l)
-	parent.add_child(chip)
-	return l
+## 3D runner on its pedestal, with the runner's name underneath.
+func _build_stage() -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_stretch_ratio = 1.6
+	_stage = CharacterStage.new()
+	_stage.name = "CharacterStage"
+	_stage.runner_id = Account.selected_runner
+	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_stage)
+	var names := HBoxContainer.new()
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	names.add_theme_constant_override("separation", 14)
+	_runner_name = UiTheme.label("", "HeaderLabel")
+	_runner_name.name = "RunnerName"
+	names.add_child(_runner_name)
+	_runner_rarity = UiTheme.label("", "SmallLabel")
+	names.add_child(_runner_rarity)
+	v.add_child(names)
+	return v
 
 
 # --- State -------------------------------------------------------------------
@@ -225,8 +233,13 @@ func _refresh() -> void:
 	_level_label.text = "Lv. %d" % Account.level
 	_xp_bar.max_value = Account.xp_to_next_level()
 	_xp_bar.value = Account.xp
-	_coins.text = _format_number(Account.coins)
-	_gems.text = _format_number(Account.gems)
+	_coins.set_amount(Account.coins)
+	_gems.set_amount(Account.gems)
+	var runner := Runners.get_runner(Account.selected_runner)
+	_stage.show_runner(runner.id)
+	_runner_name.text = runner.name
+	_runner_rarity.text = Runners.RARITY_NAMES[runner.rarity]
+	_runner_rarity.add_theme_color_override("font_color", Runners.RARITY_COLORS[runner.rarity])
 
 	var can_claim := Account.can_claim_daily()
 	_daily_button.disabled = not can_claim
@@ -252,15 +265,6 @@ func _current_mode() -> Dictionary:
 	return MODES[0]
 
 
-static func _format_number(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.right(3) + out
-		s = s.left(s.length() - 3)
-	return s + out
-
-
 # --- Actions -----------------------------------------------------------------
 
 func _on_mode_pressed(mode: Dictionary) -> void:
@@ -278,6 +282,10 @@ func _on_play() -> void:
 	Settings.vibrate(40)
 	Account.select_mode(_current_mode().id)
 	SceneLoader.go_to(RUN)
+
+
+func _open_runners() -> void:
+	SceneLoader.swap_to(RUNNERS)
 
 
 func _coming_soon(item: String) -> void:

@@ -59,6 +59,37 @@ func _run() -> void:
 	await get_tree().process_frame
 	_check(_node("SettingsDialog") == null, "settings dialog closes")
 
+	# Runners: can't afford, confirm step, buy, level lock, equip
+	_check((_node("RunnerName") as Label).text == "Goldie", "lobby shows starter runner")
+	_press("RunnersButton")
+	_check(await _wait_for("Runners"), "runners screen opens")
+	_press("Card_shade")
+	var action := _node("ActionButton") as Button
+	_check(action.text.begins_with("BUY"), "unowned runner shows buy")
+	action.pressed.emit()
+	_check(not Account.owns_runner("shade"), "cannot buy without enough coins")
+	Account.add_coins(2000)
+	var before := Account.coins
+	action.pressed.emit()
+	_check(not Account.owns_runner("shade") and action.text.begins_with("CONFIRM"), "first tap asks to confirm")
+	action.pressed.emit()
+	_check(Account.owns_runner("shade") and Account.selected_runner == "shade", "second tap buys and equips")
+	_check(Account.coins == before - 1500, "price is taken")
+	_check(action.disabled and action.text == "EQUIPPED", "equipped runner button is disabled")
+	_press("Card_dash")
+	_check(action.disabled and action.text == "LOCKED", "level-locked runner cannot be bought")
+	_press("Card_goldie")
+	action.pressed.emit()
+	_check(Account.selected_runner == "goldie", "owned runner can be equipped")
+	_press("Card_shade")
+	action.pressed.emit()
+	_check(Account.selected_runner == "shade", "switch back to bought runner")
+	_check(Account.buy_runner("shade") != "", "cannot buy the same runner twice")
+	_press("BackButton")
+	_check(await _wait_for("Lobby"), "back from runners to lobby")
+	_check((_node("RunnerName") as Label).text == "Shade", "lobby shows equipped runner")
+	var coins_now := Account.coins
+
 	# Play -> run -> back
 	_press("PlayButton")
 	_check(await _wait_for("Run"), "play goes through loading to the run")
@@ -74,7 +105,8 @@ func _run() -> void:
 	_type("PasswordField", PASS)
 	_press("SubmitButton")
 	_check(await _wait_for("Lobby"), "sign in leads to lobby")
-	_check(Account.coins == Account.START_COINS + Account.DAILY_REWARD, "coins kept after sign in")
+	_check(Account.coins == coins_now, "coins kept after sign in")
+	_check(Account.owns_runner("shade") and Account.selected_runner == "shade", "runners kept after sign in")
 	_check(Account.selected_mode == "daily", "mode kept after sign in")
 
 	# Session is remembered across restarts
@@ -88,6 +120,7 @@ func _run() -> void:
 	_press("GuestButton")
 	_check(await _wait_for("Lobby"), "guest reaches lobby")
 	_check(Account.is_guest and Account.display_name.begins_with("Guest"), "guest profile")
+	_check(Account.owned_runners.size() == 1 and Account.owned_runners[0] == Runners.DEFAULT, "guest starts with only the starter runner")
 
 	# Name rules
 	_check(Account.validate_name("ab") != "", "too-short name rejected")

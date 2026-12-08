@@ -14,7 +14,9 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `scenes/boot` | Logo splash |
 | `scenes/loading` | Loading screen with progress and tips |
 | `scenes/login` | Sign in, create account, play as guest |
-| `scenes/lobby` | Main lobby: profile, coins and gems, game modes, 3D character, daily reward, settings |
+| `scenes/lobby` | Main lobby: profile, coins and gems, game modes, equipped runner in 3D, daily reward, settings |
+| `scenes/runners` | Runner roster: browse, see stats, buy with coins or gems, equip |
+| `data/runners.gd` | Every runner: look, stats, price, unlock level. Add new runners here |
 | `scenes/run` | Placeholder for the gameplay |
 | `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings window |
 | `tests/` | Automated checks |

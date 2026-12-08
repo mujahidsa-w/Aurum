@@ -18,6 +18,8 @@ func _ready() -> void:
 
 	var mode_name := Account.selected_mode.capitalize()
 	v.add_child(UiTheme.label(mode_name.to_upper(), "TitleLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	var runner := Runners.get_runner(Account.selected_runner)
+	v.add_child(UiTheme.label("Runner: %s" % runner.name, "GoldLabel", HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(UiTheme.label("Gameplay goes here. It is the next thing we build.", "MutedLabel",
 			HORIZONTAL_ALIGNMENT_CENTER))
 	var back := UiTheme.button("Back to lobby", "PrimaryButton", func() -> void: SceneLoader.go_to(LOBBY))
