@@ -211,6 +211,8 @@ func _complete(id: int, kind: String, target: int) -> void:
 			_sync_player(id)
 			_reward(id, bags * Heist.COINS_PER_BAG, bags * Heist.XP_PER_BAG)
 			Social.add_clan_cash(id, bags * Heist.BAG_VALUE)
+			Net.save_progress(id, "stashed", bags * Heist.BAG_VALUE)
+			Net.save_progress(id, "heists", 1)
 			_broadcast_event("%s got away with $%s!" % [p.name, CurrencyChip.format_number(bags * Heist.BAG_VALUE)], "deliver")
 		"arrest":
 			_exit_car(target, false)
@@ -224,6 +226,7 @@ func _complete(id: int, kind: String, target: int) -> void:
 			_sync_player(target)
 			_teleport(target, Heist.jail_center() + Vector3(0, 0.05, 0))
 			_reward(id, Heist.COINS_PER_ARREST + lost * 10, Heist.XP_PER_ARREST)
+			Net.save_progress(id, "arrests", 1)
 			_broadcast_event("%s arrested %s" % [p.name, r.name], "arrest")
 
 

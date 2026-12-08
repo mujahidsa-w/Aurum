@@ -14,7 +14,7 @@ signal player_added(id: int)
 signal player_removed(id: int)
 
 ## Bumped whenever messages change, so old builds are turned away politely.
-const PROTOCOL := 3
+const PROTOCOL := 4
 const DEFAULT_PORT := 24680
 const MAX_PLAYERS := 32
 const SEND_RATE := 20.0            ## state messages per second, each way
@@ -34,6 +34,15 @@ var _send_timer: float = 0.0
 var _hello_sent: bool = false
 var _connecting: float = -1.0
 var _last_state_time := {}         ## peer id -> ticks msec of last accepted state
+var _pending := {}                 ## server: peer id -> hello waiting for its proof
+const PROOF_TIMEOUT := 10000       ## msec to answer the challenge
+
+## Server: the players this server knows (names, keys, saved cash and record).
+var accounts := ServerAccounts.new()
+## Where a dedicated server keeps them (`--accounts <file>`).
+var accounts_path: String = "user://server_accounts.json"
+
+signal top_received(list: Array)   ## the server's best players, when asked
 
 
 func _ready() -> void:
@@ -69,7 +78,7 @@ func host(on_port: int = DEFAULT_PORT) -> String:
 	address = ""
 	local_id = 1
 	Social.load_clans()
-	_add_player(1, {"name": Account.display_name, "look": Account.character})
+	_add_player(1, _own_entry())
 	_hello_sent = true
 	joined.emit.call_deferred()
 	return ""
@@ -85,6 +94,7 @@ func start_dedicated(on_port: int = DEFAULT_PORT) -> String:
 	dedicated = true
 	port = on_port
 	local_id = 1
+	accounts.load_file(accounts_path)
 	Social.load_clans()
 	print("Aurum server listening on port %d" % on_port)
 	return ""
@@ -95,7 +105,7 @@ func play_offline() -> void:
 	leave()
 	local_id = 1
 	Social.load_clans()
-	_add_player(1, {"name": Account.display_name, "look": Account.character})
+	_add_player(1, _own_entry())
 	joined.emit.call_deferred()
 
 
@@ -129,6 +139,7 @@ func leave() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
 	_last_state_time.clear()
+	_pending.clear()
 	Game.reset()
 	Social.reset()
 	local_id = 0
@@ -191,6 +202,12 @@ func _process(delta: float) -> void:
 		if _connecting <= 0.0:
 			leave()
 			join_failed.emit("The server did not answer.")
+	# Hellos that never answered their challenge.
+	if is_server() and not _pending.is_empty():
+		var now := Time.get_ticks_msec()
+		for id in _pending.keys():
+			if now - int(_pending[id].since) > PROOF_TIMEOUT:
+				_turn_away(id, "Signing in took too long.")
 	# A dedicated server has no player of its own to drive the snapshots.
 	if dedicated and is_server():
 		_send_timer -= delta
@@ -204,7 +221,7 @@ func _process(delta: float) -> void:
 func _on_connected() -> void:
 	_connecting = -1.0
 	local_id = multiplayer.get_unique_id()
-	_hello.rpc_id(1, PROTOCOL, Account.display_name, Account.character)
+	_hello.rpc_id(1, PROTOCOL, Account.display_name, Account.character, Account.online_key == "")
 	_hello_sent = true
 
 
@@ -223,6 +240,7 @@ func _on_peer_connected(_id: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	_pending.erase(id)
 	if not multiplayer.is_server() or not players.has(id):
 		return
 	_remove_player(id)
@@ -231,32 +249,110 @@ func _on_peer_disconnected(id: int) -> void:
 
 # --- Messages ----------------------------------------------------------------
 
-## Client -> server, once: who I am. The server checks everything.
+## Client -> server, once: who I am. The server checks everything, then
+## asks a signed-in player to prove the name is theirs (see ServerAccounts).
 @rpc("any_peer", "call_remote", "reliable")
-func _hello(protocol: int, player_name: String, look: Dictionary) -> void:
+func _hello(protocol: int, player_name: String, look: Dictionary, guest: bool) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if players.has(id):
+	if players.has(id) or _pending.has(id):
 		return
 	if protocol != PROTOCOL:
-		_refuse.rpc_id(id, "Update the game to play on this server.")
-		_kick_later(id)
+		_turn_away(id, "Update the game to play on this server.")
 		return
-	if players.size() >= MAX_PLAYERS:
-		_refuse.rpc_id(id, "The server is full.")
-		_kick_later(id)
+	if players.size() + _pending.size() >= MAX_PLAYERS:
+		_turn_away(id, "The server is full.")
 		return
 	var clean_name := player_name.strip_edges().left(Account.MAX_NAME)
 	if Account.validate_name(clean_name) != "":
 		clean_name = "Player%d" % (id % 10000)
-	_add_player(id, {"name": clean_name, "look": look})
+	if _name_in_use(clean_name):
+		_turn_away(id, "Someone called %s is already in this city." % clean_name)
+		return
+	var pend := {"name": clean_name, "look": look, "guest": guest, "since": Time.get_ticks_msec()}
+	if guest:
+		if accounts.has(clean_name):
+			_turn_away(id, "%s belongs to a player on this server. Sign in to use that name." % clean_name)
+			return
+		_accept(id, pend)
+	elif accounts.has(clean_name):
+		pend.nonce = ServerAccounts.challenge()
+		_pending[id] = pend
+		_challenge.rpc_id(id, pend.nonce)
+	else:
+		_pending[id] = pend
+		_claim_request.rpc_id(id)
+
+
+## Server -> client: prove you are this player.
+@rpc("authority", "call_remote", "reliable")
+func _challenge(nonce: String) -> void:
+	_proof.rpc_id(1, ServerAccounts.proof(Account.online_key, nonce))
+
+
+## Server -> client: first visit here; send the key to remember you by.
+@rpc("authority", "call_remote", "reliable")
+func _claim_request() -> void:
+	_claim.rpc_id(1, Account.online_key)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _proof(answer: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not _pending.has(id) or not _pending[id].has("nonce"):
+		return
+	var pend: Dictionary = _pending[id]
+	_pending.erase(id)
+	if not accounts.check_proof(pend.name, pend.nonce, answer):
+		_turn_away(id, "Wrong password for %s on this server." % pend.name)
+		return
+	_accept(id, pend)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _claim(key: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not _pending.has(id) or _pending[id].has("nonce"):
+		return
+	var pend: Dictionary = _pending[id]
+	_pending.erase(id)
+	if accounts.has(pend.name) or not ServerAccounts.valid_key(key):
+		_turn_away(id, "Could not sign you in. Try again.")
+		return
+	accounts.create(pend.name, key)
+	_accept(id, pend)
+
+
+## The player is who they say: into the city, with their saved cash.
+func _accept(id: int, pend: Dictionary) -> void:
+	var rec := {} if pend.guest else accounts.get_record(pend.name)
+	accounts.touch(pend.name)
+	_add_player(id, {"name": pend.name, "look": pend.look if pend.look is Dictionary else {},
+			"guest": pend.guest, "cash": int(rec.get("cash", 0))})
 	# Tell the newcomer about everyone, and everyone about the newcomer.
 	_welcome.rpc_id(id, players)
 	for other in players:
 		if other != id and other != 1:
 			_player_joined.rpc_id(other, id, _public(players[id]))
 	player_added.emit(id)
+
+
+func _turn_away(id: int, reason: String) -> void:
+	_pending.erase(id)
+	_refuse.rpc_id(id, reason)
+	_kick_later(id)
+
+
+func _name_in_use(player_name: String) -> bool:
+	var low := player_name.to_lower()
+	for id in players:
+		if str(players[id].name).to_lower() == low:
+			return true
+	for id in _pending:
+		if str(_pending[id].name).to_lower() == low:
+			return true
+	return false
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -392,10 +488,53 @@ func _add_player(id: int, info: Dictionary) -> void:
 		"cash": int(info.get("cash", 0)),
 		"car": int(info.get("car", -1)),     ## car being driven, -1 on foot
 		"clan": str(info.get("clan", "")),   ## clan tag, "" for none (see Social)
+		"guest": bool(info.get("guest", false)),  ## not signed in: nothing is kept
 	}
 	# The server knows the clans: a returning member gets their tag back.
 	if players[id].clan == "" and multiplayer.is_server():
 		players[id].clan = Social.clan_for_name(players[id].name)
+
+
+## Our own entry when this device is the server (hosting or practice): we
+## trust ourselves, and keep our record in this device's server file.
+func _own_entry() -> Dictionary:
+	accounts.load_file(accounts_path)
+	var entry := {"name": Account.display_name, "look": Account.character, "guest": Account.online_key == ""}
+	if not entry.guest:
+		var rec := accounts.get_record(Account.display_name)
+		if rec.is_empty():
+			rec = accounts.create(Account.display_name, Account.online_key)
+		entry.cash = int(rec.cash)
+	return entry
+
+
+## Server: keep a player's city cash, and add to their record.
+func save_progress(id: int, stat: String = "", amount: int = 0) -> void:
+	var p: Dictionary = players.get(id, {})
+	if p.is_empty() or p.get("guest", false) or not accounts.has(p.name):
+		return
+	if stat != "":
+		accounts.add_stat(p.name, stat, amount)
+	accounts.set_cash(p.name, int(p.cash))
+
+
+## Ask the server for its best players (answer: top_received).
+func request_top() -> void:
+	if multiplayer.is_server():
+		top_received.emit(accounts.top())
+	elif is_online():
+		_rpc_top_request.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_top_request() -> void:
+	if multiplayer.is_server():
+		_rpc_top.rpc_id(multiplayer.get_remote_sender_id(), accounts.top())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_top(list: Array) -> void:
+	top_received.emit(list)
 
 
 func _remove_player(id: int) -> void:

@@ -24,6 +24,7 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `autoload/net.gd` | Online play: host, join, dedicated server, player list and movement sync |
 | `autoload/game.gd` | Cops and robbers, decided by the server: sides, vault, gold, arrests, jail, rewards |
 | `data/heist.gd` | The heist rules and places, shared by server and players |
+| `data/server_accounts.gd` | The players a server knows: sign-in check, saved city cash and record, top players |
 | `autoload/social.gd` | Chat and clans, run and saved by the server |
 | `ui/components/chat_box.gd`, `clan_dialog.gd` | The chat in the city and the clans window |
 | `data/vehicles.gd` | Car kinds, where each car is parked, who may drive what |
@@ -85,10 +86,28 @@ and the window ranks the city's clans by it. The leader can remove members; if
 the leader leaves, the longest-standing member takes over.
 The server keeps the clans in `user://clans.json` (a dedicated server can use
 another file with `--clans <file>`), so they survive a restart. Members are known
-by player name until online accounts arrive.
+by their name, which the server protects (see below). Guests can't make or join clans.
+
+## Signing in to a server
+Every server keeps its own list of players (`user://server_accounts.json`, or
+`--accounts <file>` for a dedicated server):
+- The first time a signed-in player joins, the server keeps their **online key**,
+  a hash made from their name and password. The password never leaves the device,
+  and the same name and password give the same key on any phone or PC.
+- After that, the server sends a random challenge and the player answers with a
+  hash of key + challenge, so the key is not sent again. A wrong password is
+  turned away, and so is a guest trying to use a player's name or anyone using
+  a name already in the city.
+- The server keeps each player's city cash and record (gold stashed, robberies,
+  arrests). **Menu → Clans and top players → Top players** ranks them.
+
+Two limits for now: the first visit sends the key in plain text (fine on your own
+Wi-Fi; an encrypted connection comes with the hosted server), and each server has
+its own players, so a shared account server is the next step.
 
 ## Accounts
-Accounts are stored **on the device only** for now (passwords are salted and hashed).
+The lobby account (coins, XP, look) is stored **on the device** (passwords are salted
+and hashed); game servers check who you are as described above.
 Online accounts need a backend; only `autoload/account.gd` will change when it is added.
 
 ## Tests

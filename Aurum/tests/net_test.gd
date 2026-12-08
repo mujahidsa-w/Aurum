@@ -42,7 +42,9 @@ func _run() -> void:
 func _dedicated_server_round() -> void:
 	var clans_file := OS.get_user_data_dir().path_join("net_test_clans.json")
 	DirAccess.remove_absolute(clans_file)
-	_pids.append(_launch(["--", "--server", "--port", str(PORT_SERVER), "--clans", clans_file]))
+	var accounts_file := OS.get_user_data_dir().path_join("net_test_accounts.json")
+	DirAccess.remove_absolute(accounts_file)
+	_pids.append(_launch(["--", "--server", "--port", str(PORT_SERVER), "--clans", clans_file, "--accounts", accounts_file]))
 	await _sleep(2.0)
 	var seen_file := OS.get_user_data_dir().path_join("net_bot_a.json")
 	DirAccess.remove_absolute(seen_file)
@@ -129,6 +131,23 @@ func _dedicated_server_round() -> void:
 	_check(await _until(func() -> bool: return not Net.players.has(bot_id), 15.0), "the bot leaving is noticed")
 	await get_tree().process_frame
 	_check(city.get_node_or_null("Players/Player_%d" % bot_id) == null, "the bot is removed from the city")
+	var saved := _read_json(accounts_file)
+	_check(saved.has("robobot") and saved.robobot.key == "robo-secret".sha256_text(), "the server remembers the bot's account")
+	_check(not str(saved).contains(Account.display_name), "guests are not kept")
+
+	# Names are protected: wrong password, a guest taking the name, then the
+	# real owner coming back.
+	var r := await _bot_try(["--key", "wrong-secret"])
+	_check(str(r.get("failed", "")).begins_with("Wrong password for RoboBot"), "a wrong password is turned away (%s)" % r.get("failed", "joined!"))
+	r = await _bot_try(["--guest"])
+	_check(str(r.get("failed", "")).contains("belongs to a player"), "a guest can't take a player's name")
+	r = await _bot_try([])
+	_check(not r.has("failed") and not r.is_empty(), "the owner signs back in")
+	_check(await _until(func() -> bool:
+		for id in Net.players:
+			if Net.players[id].name == "RoboBot":
+				return Net.players[id].clan == "ROBO"
+		return false, 5.0), "the owner gets the clan tag back")
 	Net.leave()
 	get_tree().unload_current_scene()
 	await _sleep(0.3)
@@ -159,6 +178,19 @@ func _launch(args: Array) -> int:
 	var full: PackedStringArray = ["--headless", "--path", ProjectSettings.globalize_path("res://")]
 	full.append_array(args)
 	return OS.create_process(OS.get_executable_path(), full)
+
+
+## Start a short bot that tries to join as RoboBot; what it saw or why it
+## was turned away.
+func _bot_try(extra: Array) -> Dictionary:
+	var out := OS.get_user_data_dir().path_join("net_bot_try.json")
+	DirAccess.remove_absolute(out)
+	var args := ["res://tests/net_bot.tscn", "--", "--port", str(PORT_SERVER), "--out", out, "--seconds", "3"]
+	args.append_array(extra)
+	_pids.append(_launch(args))
+	await _until(func() -> bool: return FileAccess.file_exists(out), 15.0)
+	await _sleep(0.2)
+	return _read_json(out)
 
 
 func _wait_other() -> int:

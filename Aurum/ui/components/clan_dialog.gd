@@ -1,12 +1,16 @@
 class_name ClanDialog
 extends Control
 ## Clans in this city: your own (members, gold stashed, leave or remove
-## members), making a new one, and every clan ranked by gold stashed.
+## members), making a new one, and every clan ranked by gold stashed. A second
+## page ranks the players this server knows.
 
 signal closed
 
 var _body: VBoxContainer
 var _status: Label
+var _page: String = "clans"         ## or "players"
+var _top: Array = []
+var _tabs: Array[Button] = []
 
 
 func _ready() -> void:
@@ -28,7 +32,13 @@ func _ready() -> void:
 	card.add_child(v)
 
 	var head := HBoxContainer.new()
-	head.add_child(UiTheme.label("Clans", "HeaderLabel"))
+	head.add_theme_constant_override("separation", 12)
+	for page in [["clans", "Clans"], ["players", "Top players"]]:
+		var b := UiTheme.button(page[1], "", func() -> void: _show_page(page[0]))
+		b.name = "Tab_" + page[0]
+		b.toggle_mode = true
+		_tabs.append(b)
+		head.add_child(b)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
@@ -46,6 +56,9 @@ func _ready() -> void:
 	v.add_child(_status)
 
 	Social.clans_changed.connect(_rebuild)
+	Net.top_received.connect(func(list: Array) -> void:
+		_top = list
+		_rebuild())
 	Social.clan_refused.connect(func(why: String) -> void: _status.text = why)
 	Game.player_changed.connect(func(id: int) -> void:
 		if id == Net.local_id: _rebuild())
@@ -63,10 +76,24 @@ func close() -> void:
 	queue_free()
 
 
+func _show_page(page: String) -> void:
+	_page = page
+	_status.text = ""
+	if page == "players":
+		Net.request_top()
+	_rebuild()
+
+
 func _rebuild() -> void:
 	for c in _body.get_children():
 		_body.remove_child(c)   # frees the names for the new rows now
 		c.queue_free()
+	for b in _tabs:
+		b.set_pressed_no_signal(b.name == "Tab_" + _page)
+		b.theme_type_variation = &"PrimaryButton" if b.button_pressed else &"GhostButton"
+	if _page == "players":
+		_build_top()
+		return
 	var mine := Social.my_clan()
 	if mine.is_empty():
 		_build_create()
@@ -166,6 +193,30 @@ func _build_list(mine: Dictionary) -> void:
 			join.disabled = c.members.size() >= Social.CLAN_MAX_MEMBERS
 			row.add_child(join)
 		_body.add_child(row)
+
+
+func _build_top() -> void:
+	_body.add_child(UiTheme.label("Best players on this server, by gold stashed", "MutedLabel"))
+	if _top.is_empty():
+		_body.add_child(UiTheme.label("Nobody has stashed gold or made an arrest yet.", "MutedLabel"))
+		return
+	var grid := GridContainer.new()
+	grid.name = "TopPlayers"
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 34)
+	grid.add_theme_constant_override("v_separation", 8)
+	for h in ["Player", "Gold stashed", "Robberies", "Arrests"]:
+		grid.add_child(UiTheme.label(h, "MutedLabel"))
+	var rank := 0
+	for r in _top:
+		rank += 1
+		var who := UiTheme.label("%d.  %s" % [rank, r.name], "GoldLabel" if r.name == Net.players.get(Net.local_id, {}).get("name", "") else "")
+		who.custom_minimum_size.x = 330
+		grid.add_child(who)
+		grid.add_child(UiTheme.label("$" + CurrencyChip.format_number(int(r.stashed)), "GoldLabel"))
+		grid.add_child(UiTheme.label(str(int(r.heists))))
+		grid.add_child(UiTheme.label(str(int(r.arrests))))
+	_body.add_child(grid)
 
 
 func _online(member: String) -> bool:

@@ -353,7 +353,7 @@ func _build_menu() -> Control:
 		["Change side", "", func() -> void:
 			_toggle_menu(false)
 			heist_hud.show_role_picker()],
-		["Clan", "", _open_clans],
+		["Clans and top players", "", _open_clans],
 		["Settings", "", _open_settings],
 		["Leave city", "GhostButton", _leave],
 	]

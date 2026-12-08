@@ -20,6 +20,8 @@ func _run() -> void:
 	get_tree().current_scene = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	Account.reload(TEST_SAVE)
+	Net.accounts_path = "user://shots_server_accounts.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Net.accounts_path))
 	if OS.get_cmdline_user_args().has("--social"):
 		Account.register("Mojo", "secret123", "secret123")
 		Account.save_character({"base": "nathan", "height": 1.0})
@@ -310,6 +312,19 @@ func _social_shots() -> void:
 	city._open_clans()
 	await _frames(20)
 	await _shot("11b_clans")
+	var k := "x".sha256_text()
+	for row in [["Sam", 65000, 9, 2], ["Rita", 40000, 6, 0], ["Kai", 5000, 1, 7], ["Omar", 15000, 2, 1]]:
+		Net.accounts.create(row[0], k)
+		Net.accounts.add_stat(row[0], "stashed", row[1])
+		Net.accounts.add_stat(row[0], "heists", row[2])
+		Net.accounts.add_stat(row[0], "arrests", row[3])
+	Net.accounts.add_stat("Mojo", "stashed", 35000)
+	Net.accounts.add_stat("Mojo", "heists", 4)
+	Net.accounts.add_stat("Mojo", "arrests", 3)
+	_find("Tab_players").pressed.emit()
+	await _frames(20)
+	await _shot("11c_top_players")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Net.accounts_path))
 
 
 func _shot(file: String) -> void:

@@ -23,7 +23,9 @@ func _ready() -> void:
 	_out = _arg(args, "--out", "user://net_bot_seen.json")
 	_seconds = float(_arg(args, "--seconds", "8"))
 	# Never touch the real save: set who we are directly.
-	Account.display_name = "RoboBot"
+	Account.display_name = _arg(args, "--name", "RoboBot")
+	# Signed in unless --guest; --key picks which password it "knows".
+	Account.online_key = "" if args.has("--guest") else _arg(args, "--key", "robo-secret").sha256_text()
 	Account.character = {"gender": "female", "base": "sophia", "height": 0.95}
 	var role := _arg(args, "--role", "")
 	_drive = args.has("--drive")
@@ -50,6 +52,9 @@ func _ready() -> void:
 		_t = 0.0)
 	Net.join_failed.connect(func(r: String) -> void:
 		print("BOT failed: ", r)
+		var f := FileAccess.open(_out, FileAccess.WRITE)
+		f.store_string(JSON.stringify({"failed": r}))
+		f.close()
 		get_tree().quit(2))
 	Net.join("127.0.0.1", port)
 

@@ -206,6 +206,9 @@ func _create(id: int, clan_name: String, tag: String) -> void:
 	if tag_of(id) != "":
 		_refuse(id, "Leave your clan first.")
 		return
+	if p.get("guest", false):
+		_refuse(id, "Sign in to make a clan (guests can't).")
+		return
 	var why := check_new_clan(clan_name, tag, clans)
 	if why != "":
 		_refuse(id, why)
@@ -224,6 +227,9 @@ func _join(id: int, tag: String) -> void:
 	var t := clean_tag(tag)
 	if tag_of(id) != "":
 		_refuse(id, "Leave your clan first.")
+		return
+	if p.get("guest", false):
+		_refuse(id, "Sign in to join a clan (guests can't).")
 		return
 	if not clans.has(t):
 		_refuse(id, "That clan is gone.")

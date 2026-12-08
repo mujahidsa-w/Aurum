@@ -21,6 +21,8 @@ func _run() -> void:
 	get_tree().current_scene = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	Account.reload(TEST_SAVE)
+	Net.accounts_path = "user://test_server_accounts.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Net.accounts_path))
 
 	get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
 	_check(await _wait_for("Login"), "boot leads to login when signed out")
@@ -147,6 +149,7 @@ func _run() -> void:
 	_check(Account.validate_name("ذهب_7") == "", "Arabic name accepted")
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Net.accounts_path))
 	if _failures == 0:
 		print("ALL TESTS PASSED")
 	else:
@@ -456,6 +459,29 @@ func _check_social() -> void:
 	await _frames(2)
 	_check(Social.clans.is_empty() and Social.tag_of(Net.local_id) == "", "the last member leaving closes the clan")
 	_check(_node("CreateClanButton") != null, "the window offers to make a clan again")
+	var refused := [""]
+	var on_refused := func(why: String) -> void: refused[0] = why
+	Social.clan_refused.connect(on_refused)
+	Net.players[Net.local_id].guest = true
+	Social.create_clan("Guest Gang", "GG")
+	_check(refused[0].begins_with("Sign in") and not Social.clans.has("GG"), "guests can't make clans")
+	Net.players[Net.local_id].guest = false
+	Social.clan_refused.disconnect(on_refused)
+
+	# Our record on this (practice) server: the heist and the arrest count.
+	var rec := Net.accounts.get_record(my_name)
+	_check(rec.get("key", "") == Account.online_key and ServerAccounts.valid_key(Account.online_key), "the server knows us by our online key")
+	_check(int(rec.get("stashed", 0)) == 2 * Heist.BAG_VALUE and int(rec.get("heists", 0)) == 1 and int(rec.get("arrests", 0)) == 1,
+			"the server keeps our record (%s)" % rec)
+	_check(int(rec.get("cash", -1)) == int(Net.players[Net.local_id].cash), "the server keeps our city cash")
+	_press("Tab_players")
+	await _frames(2)
+	var top := _node("TopPlayers") as GridContainer
+	_check(top != null and (top.get_child(4) as Label).text == "1.  " + my_name, "top players lists us first")
+	_check(ServerAccounts.proof(Account.online_key, "abc") != ServerAccounts.proof(Account.online_key, "abd"),
+			"each challenge needs a new answer")
+	_check(Account.make_online_key("Mojo", "secret123") == Account.make_online_key("mojo", "secret123"),
+			"the online key is the same on every device")
 	(_node("ClanDialog") as ClanDialog).close()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Social.save_path))
 	Social.save_path = "user://clans.json"

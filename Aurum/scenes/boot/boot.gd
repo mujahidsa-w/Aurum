@@ -38,6 +38,9 @@ func _start_server(args: PackedStringArray) -> void:
 	var c := args.find("--clans")      # where to keep the clans (default user://clans.json)
 	if c >= 0 and c + 1 < args.size():
 		Social.save_path = args[c + 1]
+	var a := args.find("--accounts")   # where to keep players (default user://server_accounts.json)
+	if a >= 0 and a + 1 < args.size():
+		Net.accounts_path = args[a + 1]
 	var err := Net.start_dedicated(port)
 	if err != "":
 		printerr(err)

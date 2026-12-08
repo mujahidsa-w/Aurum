@@ -29,6 +29,10 @@ var selected_mode: String = "city"
 ## the player finishes the character creator. Small on purpose: it is what
 ## gets sent to other players online.
 var character: Dictionary = {}
+## Proves who we are to game servers (see Net). Made from the name and
+## password, so it is the same on every device, and the password itself never
+## leaves this one. Empty for guests.
+var online_key: String = ""
 
 var _key: String = ""  # lower-case user name, or "guest"
 var _cfg := ConfigFile.new()
@@ -68,7 +72,9 @@ func register(user_name: String, password: String, confirm: String, remember: bo
 	if password != confirm:
 		return "Passwords do not match."
 	var salt := Crypto.new().generate_random_bytes(16).hex_encode()
-	_cfg.set_value("users", key, _new_profile(user_name, salt, _hash(salt, password)))
+	var profile := _new_profile(user_name, salt, _hash(salt, password))
+	profile["online_key"] = make_online_key(user_name, password)
+	_cfg.set_value("users", key, profile)
 	_start_session(key, remember)
 	return ""
 
@@ -83,6 +89,8 @@ func sign_in(user_name: String, password: String, remember: bool = true) -> Stri
 	var data: Dictionary = _cfg.get_value("users", key)
 	if _hash(str(data.get("salt", "")), password) != str(data.get("hash", "")):
 		return "Wrong name or password."
+	data["online_key"] = make_online_key(str(data.get("name", key)), password)
+	_cfg.set_value("users", key, data)
 	_start_session(key, remember)
 	return ""
 
@@ -98,6 +106,7 @@ func sign_out() -> void:
 	_save_profile()
 	logged_in = false
 	is_guest = false
+	online_key = ""
 	_key = ""
 	_cfg.set_value("session", "user", "")
 	_cfg.save(_path)
@@ -194,6 +203,13 @@ func _load_profile(key: String) -> void:
 	gems = int(d.get("gems", 0))
 	last_daily = str(d.get("last_daily", ""))
 	selected_mode = str(d.get("mode", "city"))
+	online_key = str(d.get("online_key", ""))
+	if online_key == "" and not is_guest:
+		# Signed in before online keys existed: make one; signing in again
+		# with the password replaces it with the one other devices use.
+		online_key = Crypto.new().generate_random_bytes(32).hex_encode()
+		d["online_key"] = online_key
+		_cfg.set_value("users", key, d)
 	var saved: Dictionary = d.get("character", {})
 	character = Characters.sanitize(saved) if not saved.is_empty() else {}
 
@@ -216,6 +232,10 @@ func _save_profile() -> void:
 func _changed() -> void:
 	_save_profile()
 	profile_changed.emit()
+
+
+static func make_online_key(user_name: String, password: String) -> String:
+	return ("aurum-online:%s:%s" % [user_name.to_lower(), password]).sha256_text()
 
 
 static func _hash(salt: String, password: String) -> String:
