@@ -29,6 +29,10 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `ui/components/chat_box.gd`, `clan_dialog.gd` | The chat in the city and the clans window |
 | `data/vehicles.gd` | Car kinds, where each car is parked, who may drive what |
 | `scenes/city/city_car.gd` | A drivable car: arcade physics, kerbs, turning wheels, police lights |
+| `data/weapons.gd` | Pistols and health: who may shoot whom, damage, going down, healing |
+| `scenes/city/aim_pose.gd` | Body movement on top of the animations: two-handed aim, running lean, the gun and money bag in place |
+| `scenes/city/shot_fx.gd`, `ui/components/combat_hud.gd` | Muzzle flash, tracer and gunshot sound; crosshair, health, ammo and hit marks |
+| `scenes/city/props.gd`, `world/grass_field.gd` | Model props (gold bars, cash, bags, benches, bins, hydrants) and wind-blown grass |
 | `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings, play window, touch controls |
 | `tests/` | Automated checks |
 
@@ -72,8 +76,30 @@ not up the bank's steps, and slide along walls.
   impossible speeds (over 130 km/h) and passes it to everyone else.
 
 Controls: WASD or a gamepad stick to move, Shift to run, Space to jump, G to dance,
-E (hold) for actions, E to get in or out of a car, mouse to look, Esc for the menu. On phones: drag on the left half to move (push
-far to run), drag on the right half to look, plus Jump, Dance and a held Action button.
+E (hold) for actions, E to get in or out of a car, Q gun, click fire, right-click aim,
+R reload, mouse to look, Esc for the menu. On phones: drag on the left half to move (push
+far to run), drag on the right half to look, plus Jump, Dance, Gun, Fire and a held Action button.
+
+## Guns
+Everyone carries a pistol. Press **Q** to draw it, **click** to fire at the middle of
+the screen, hold **right-click** to aim closer, **R** to reload (12 rounds). On phones:
+the Gun button, then Fire.
+- Cops may shoot robbers the police are after (wanted, or carrying gold); robbers may
+  shoot cops. No shooting your own side, people in cars, or people already down.
+- Each hit takes 25 of 100 health. Health comes back on its own after 8 seconds
+  without being hit.
+- At 0 a player goes **down** and can't move: a downed cop is back at the station
+  10 s later; a downed robber gets up after 15 s with 40 health, unless a cop
+  arrests them first.
+- The server decides every hit: it checks the fire rate, ammo, where the shot came
+  from, the rules above, and that no wall was in the way.
+
+The body moves on top of the captured animations: arms come up into a two-handed
+stance where you aim (low and ready while running), the body leans into a run, and
+robbers carry a money bag on their back while they hold gold. The vault holds real
+gold bars, there is cash on the bank counter and at the hideout, the pavements
+have benches, bins and fire hydrants, and the park is full of grass that moves in the
+wind (thicker on higher graphics quality).
 
 ## Chat and clans
 Press **T** or **Enter** to talk (the **Chat** button on phones). Everyone in the city
@@ -125,7 +151,7 @@ Screenshots of every screen (needs a display):
 ```
 godot --path . res://tests/screenshots.tscn -- <output folder>
 ```
-Add `--city` after the folder for only the city shots, `--cars` for only the cars, or `--social` for chat and clans.
+Add `--city` after the folder for only the city shots, `--cars` for only the cars, `--social` for chat and clans, or `--guns` for guns, gold, money, props and grass.
 
 ## Exporting
 Presets for Windows, Android and iOS are in `export_presets.cfg`.
@@ -140,3 +166,7 @@ the Android keystore and the Apple team ID in **Project → Export**.
 Cars by Daniel Zhabotinsky (Sketchfab), free low-poly models, licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full list in
 `assets/vehicles/CREDITS.md`.
+
+The pistol, gold bars, cash, money bag, bench, bin and fire hydrant are free models by
+Sketchfab artists, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Authors in `assets/weapons/CREDITS.md` and `assets/props/CREDITS.md`.

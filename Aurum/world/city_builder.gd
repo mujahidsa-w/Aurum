@@ -14,6 +14,7 @@ var _mats := {}         ## material name -> Material
 var _body: StaticBody3D
 var _multi := {}        ## "mesh|material" -> Array[Transform3D]
 var _multi_mesh := {}   ## same key -> Mesh
+var _props := {}        ## "path|size|axis" -> Array[Transform3D] of model props (see Props)
 
 var _shape_count: int = 0
 
@@ -38,6 +39,7 @@ func build() -> void:
 	_build_bounds()
 	_build_outskirts()
 	_flush()
+	_flush_props()
 
 
 ## Number of collision boxes, for tests.
@@ -167,10 +169,20 @@ func _street_furniture(c: Vector3, half: float) -> void:
 			var pos := c + b * local + Vector3(0, CityLayout.CURB, 0)
 			if i % 2 == 0:
 				_lamp(pos, b)
+				# A bin by every lamp.
+				_prop(Props.TRASH_CAN, 0.85, 1, Transform3D(b, c + b * Vector3(t + 1.1, 0, inset) + Vector3(0, CityLayout.CURB, 0)),
+						Vector3(0.5, 0.85, 0.5))
 			else:
 				_tree(pos, 0.8 + _rng.randf() * 0.4)
+				# Every other tree has a bench beside it, facing the street.
+				if i % 4 == 1 and t + 4.5 <= half - 3.0:
+					var seat := Transform3D(b, c + b * Vector3(t + 4.5, 0, inset - 0.1) + Vector3(0, CityLayout.CURB, 0))
+					_prop(Props.BENCH, 1.9, 0, seat, (b * Vector3(1.9, 0.9, 0.7)).abs())
 			t += 9.0
 			i += 1
+		# A fire hydrant near one corner of each side.
+		_prop(Props.HYDRANT, 0.8, 1, Transform3D(b, c + b * Vector3(-half + 2.2, 0, inset + 0.15) + Vector3(0, CityLayout.CURB, 0)),
+				Vector3(0.35, 0.8, 0.35))
 
 
 func _lamp(pos: Vector3, facing: Basis) -> void:
@@ -270,6 +282,9 @@ func _build_bank(c: Vector3) -> void:
 	# Counter.
 	_box(AABB(Vector3(c.x + 1.0, y, c.z - 9.0), Vector3(1.2, 1.1, 18.0)), "wood")
 	_box(AABB(Vector3(c.x + 0.9, y + 1.1, c.z - 9.1), Vector3(1.4, 0.08, 18.2)), "marble", "", false)
+	# Cash on the counter.
+	for z in [-6.5, -1.2, 3.8, 7.0]:
+		_prop(Props.CASH, 0.8, -1, Transform3D(Basis(Vector3.UP, z * 0.7), Vector3(c.x + 1.55, y + 1.18, c.z + z)))
 	# Vault wall with a 4 m opening for the door.
 	var vx := c.x - 8.6
 	_box(AABB(Vector3(vx, y, z0 + T), Vector3(0.6, H, c.z - 2.0 - z0 - T)), "vault_wall")
@@ -343,10 +358,18 @@ func _build_vault_door() -> void:
 	vault_door = door
 
 
-## Gold bags on pallets in the vault; the city shows as many as are left.
+## Gold bars on pallets in the vault; the city shows as many as are left.
 func _build_gold(c: Vector3, y: float) -> void:
-	var bar := _box_mesh(Vector3(1.0, 0.55, 0.7))
 	var pallet := _box_mesh(Vector3(1.2, 0.15, 0.9))
+	var bars_h: float = Props.fitted_size(Props.GOLD_BARS, 0.45).y
+	var layout: Array[Transform3D] = []
+	for layer in 3:
+		for gx in [-0.28, 0.28]:
+			for gz in [-0.22, 0.22]:
+				if layer == 2 and gz > 0.0:
+					continue  # a smaller top layer
+				var turn := Basis(Vector3.UP, PI * 0.5 * ((layer + int(gx > 0.0)) % 2) + 0.05 * gz)
+				layout.append(Transform3D(turn, Vector3(gx, 0.15 + layer * bars_h, gz + (0.11 if layer == 2 else 0.0))))
 	for i in Heist.GOLD_MAX:
 		var stack := Node3D.new()
 		stack.name = "Gold_%d" % i
@@ -356,11 +379,7 @@ func _build_gold(c: Vector3, y: float) -> void:
 		base.material_override = _mats["wood"]
 		base.position.y = 0.075
 		stack.add_child(base)
-		var g := MeshInstance3D.new()
-		g.mesh = bar
-		g.material_override = _mats["gold"]
-		g.position.y = 0.43
-		stack.add_child(g)
+		stack.add_child(_prop_node(Props.GOLD_BARS, 0.45, -1, layout))
 		add_child(stack)
 		gold_stacks.append(stack)
 
@@ -438,19 +457,85 @@ func _build_hideout(c: Vector3) -> void:
 	for i in 5:
 		var p := c + Vector3(-13 + i * 2.2, y, 15.5)
 		_box(AABB(p, Vector3(1.8, 1.4 + (i % 2) * 1.4, 1.8)), "crate")
+	# The take: a table of cash and bags of money by the drop.
+	var table := c + Vector3(6.0, y, 15.2)
+	_box(AABB(table + Vector3(-0.9, 0, -0.5), Vector3(1.8, 0.9, 1.0)), "crate")
+	for k in 3:
+		_prop(Props.CASH, 0.75, -1, Transform3D(Basis(Vector3.UP, k * 1.3), table + Vector3(-0.45 + k * 0.45, 0.9, -0.05 + (k % 2) * 0.1)))
+	for k in 3:
+		_prop(Props.MONEY_BAG, 0.6, -1, Transform3D(Basis(Vector3.UP, k * 2.1), table + Vector3(-0.6 + k * 0.6, 0, 1.0 + (k % 2) * 0.25)))
 
 
 func _build_park(c: Vector3, rng: RandomNumberGenerator) -> void:
 	var half := CityLayout.BLOCK * 0.5 - 1.5
 	_box(AABB(c + Vector3(-half, CityLayout.CURB, -half), Vector3(half * 2, 0.05, half * 2)), "grass", "", false)
+	var avoid := []
 	for i in 26:
 		var pos := c + Vector3(rng.randf_range(-half + 2, half - 2), CityLayout.CURB, rng.randf_range(-half + 2, half - 2))
 		if Vector2(pos.x - c.x, pos.z - c.z).length() < 6.0:
 			continue
 		_tree(pos, rng.randf_range(0.9, 1.4))
+		avoid.append([pos, 0.45])
+	# Benches round the open middle.
+	for k in 6:
+		var a := TAU * k / 6.0
+		var seat := Transform3D(Basis(Vector3.UP, -a + PI * 0.5), c + Vector3(cos(a) * 7.5, CityLayout.CURB + 0.05, sin(a) * 7.5))
+		_prop(Props.BENCH, 1.9, 0, seat, Vector3(1.4, 0.9, 1.4))
+		avoid.append([seat.origin, 1.2])
+	if not Net.dedicated:
+		var grass := GrassField.new()
+		grass.name = "ParkGrass"
+		add_child(grass)
+		grass.grow(AABB(c + Vector3(-half, CityLayout.CURB + 0.05, -half), Vector3(half * 2, 0, half * 2)), avoid,
+				CityLayout.SEED + 7)
 
 
 # --- Pieces ------------------------------------------------------------------
+
+## A model prop (see Props) placed in the city: drawn together with every
+## other copy of it, with a box to bump into when `shape` is given.
+func _prop(path: String, size: float, axis: int, xf: Transform3D, shape := Vector3.ZERO) -> void:
+	var key := "%s|%s|%d" % [path, size, axis]
+	if not _props.has(key):
+		_props[key] = []
+	_props[key].append(xf)
+	if shape != Vector3.ZERO:
+		var s := BoxShape3D.new()
+		s.size = shape
+		_add_shape(s, xf.origin + Vector3(0, shape.y * 0.5, 0))
+
+
+func _flush_props() -> void:
+	for key in _props:
+		var parts: PackedStringArray = key.split("|")
+		var node := _prop_node(parts[0], float(parts[1]), int(parts[2]), _props[key])
+		node.name = "Props_" + parts[0].get_file().get_basename()
+		add_child(node)
+	_props.clear()
+
+
+## Copies of a model at `xfs`, one MultiMesh per mesh in it.
+func _prop_node(path: String, size: float, axis: int, xfs: Array) -> Node3D:
+	var model := Props.fitted(path, size, axis)
+	var out := Node3D.new()
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var rel := Transform3D()
+		var n: Node = mi
+		while n != model:
+			rel = (n as Node3D).transform * rel
+			n = n.get_parent()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = (mi as MeshInstance3D).mesh
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, (xfs[i] as Transform3D) * rel)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = (mi as MeshInstance3D).material_override
+		out.add_child(mmi)
+	model.free()
+	return out
 
 ## A softly glowing circle on the ground marking where an action happens.
 func _zone_ring(pos: Vector3, radius: float, color: Color) -> void:

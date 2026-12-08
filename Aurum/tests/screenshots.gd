@@ -45,6 +45,7 @@ func _run() -> void:
 		await _until(func() -> bool: return _scene_is("City"))
 		await _frames(30)
 		_find("Role_cop").pressed.emit()
+		await _prop_shots()
 		await _gun_shots()
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 		get_tree().quit()
@@ -385,6 +386,45 @@ func _gun_shots() -> void:
 		await _frames(8)
 	await _frames(60)
 	await _shot("12e_robber_down")
+
+
+## The things in the city: gold in the vault, cash on the bank counter,
+## the take at the hideout, street furniture and the park's grass.
+func _prop_shots() -> void:
+	var city := get_tree().current_scene
+	city.heist_hud._picker.visible = false
+	var view := Camera3D.new()
+	view.far = 600
+	city.add_child(view)
+	view.current = true
+	var bank := CityLayout.block_center(CityLayout.BANK)
+	var y := Heist.bank_floor()
+	city.builder.vault_door.position.z += 4.2
+	view.look_at_from_position(Vector3(bank.x - 9.5, y + 2.3, bank.z - 7.5), Vector3(bank.x - 12.0, y + 0.4, bank.z + 1.0))
+	await _frames(20)
+	await _shot("13a_vault_gold")
+	view.look_at_from_position(Vector3(bank.x + 3.6, y + 2.0, bank.z - 9.0), Vector3(bank.x + 1.5, y + 1.1, bank.z - 3.0))
+	await _frames(10)
+	await _shot("13b_bank_cash")
+	var drop := Heist.hideout_drop()
+	view.look_at_from_position(drop + Vector3(8.5, 2.2, 4.5), drop + Vector3(6.0, 0.6, 0.7))
+	await _frames(10)
+	await _shot("13c_hideout_take")
+	var c := CityLayout.block_center(Vector2i(1, 3))
+	var edge := c + Vector3(CityLayout.BLOCK * 0.5, 0, 0)
+	view.look_at_from_position(edge + Vector3(4.0, 1.7, 8.0), edge + Vector3(-0.8, 0.5, -2.0))
+	await _frames(10)
+	await _shot("13d_street_props")
+	var park := CityLayout.block_center(CityLayout.PARK)
+	view.look_at_from_position(park + Vector3(14.0, 1.4, 14.0), park + Vector3(0, 0.3, 0))
+	await _frames(20)
+	await _shot("13e_park_grass")
+	view.look_at_from_position(park + Vector3(3.0, 0.6, 9.5), park + Vector3(0, 0.15, 6.0))
+	await _frames(10)
+	await _shot("13f_grass_close")
+	city.builder.vault_door.position.z -= 4.2
+	view.queue_free()
+	city.cam.camera.current = true
 
 
 func _shot(file: String) -> void:
