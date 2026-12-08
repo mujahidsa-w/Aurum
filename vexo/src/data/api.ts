@@ -58,7 +58,7 @@ export async function registerEmail(email: string, password: string, displayName
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
     try {
       await createProfile(cred.user.uid, displayName, name);
-      sendEmailVerification(cred.user, { url: 'https://vexo-3d60f.web.app/login' }).catch(() => {});
+      sendEmailVerification(cred.user, { url: siteUrl('/login') }).catch(() => {});
     } catch (e) {
       // Username was taken between the check and the write: let them pick another.
       session.set((s) => ({ ...s, phase: 'needsProfile' }));
@@ -79,7 +79,12 @@ export async function loginGoogle() {
 
 export const sendReset = (email: string) => sendPasswordResetEmail(auth, email.trim());
 
-export const resendVerification = () => sendEmailVerification(auth.currentUser!, { url: 'https://vexo-3d60f.web.app/login' });
+/** A link back to whichever copy of the site this is (Firebase or a self-hosted domain). */
+function siteUrl(path: string) {
+  const own = /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  return (own ? location.origin : 'https://vexo-3d60f.web.app') + path;
+}
+export const resendVerification = () => sendEmailVerification(auth.currentUser!, { url: siteUrl('/login') });
 
 /** Re-read the account from Firebase; returns whether the email is now verified. */
 export async function refreshVerified() {

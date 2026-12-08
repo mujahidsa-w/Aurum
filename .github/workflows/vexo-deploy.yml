@@ -16,6 +16,7 @@ on:
     branches: [main, claude/kind-thompson-8px446]
     paths:
       - 'vexo/**'
+      - '!vexo/desktop/**'
       - '.github/workflows/vexo-deploy.yml'
 
 concurrency:
@@ -49,6 +50,13 @@ jobs:
           npm ci
           npm run build
 
+      - name: Keep the build for self-hosting
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibe-site
+          path: vexo/dist
+          retention-days: 7
+
       - name: Publish the rules and the website
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -66,6 +74,42 @@ jobs:
           npx -y firebase-tools@14 deploy --only firestore:rules,firestore:indexes,hosting --project vexo-3d60f --non-interactive
           rm -f "$RUNNER_TEMP/firebase-key.json"
           echo "### Published to https://vexo-3d60f.web.app" >> "$GITHUB_STEP_SUMMARY"
+
+  selfhost:
+    name: Website for self-hosting (VIBE server)
+    needs: firebase
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vexo/selfhost
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: vibe-site
+          path: site
+
+      - name: Check the Windows scripts
+        shell: pwsh
+        run: |
+          foreach ($f in 'vexo/selfhost/setup.ps1', 'vexo/selfhost/start.ps1') {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs) | Out-Null
+            if ($errs) { $errs | ForEach-Object { Write-Host "::error file=$f::$($_.Message) (line $($_.Extent.StartLineNumber))" }; exit 1 }
+          }
+
+      - name: Publish the site and the VIBE server kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd site && zip -qr ../vibe-site.zip .)
+          (cd vexo/selfhost && zip -qr "../../vibe-server.zip" . -x '.gitignore' -x 'data/*' -x 'logs/*')
+          gh release view vibe-site >/dev/null 2>&1 || gh release create vibe-site --prerelease --title "VIBE website (for self-hosting)" --notes "The VIBE website build that VIBE server downloads, and the VIBE server kit. Updated automatically." --target "${{ github.sha }}"
+          gh release upload vibe-site vibe-site.zip vibe-server.zip --clobber
+          echo "### VIBE server kit: https://github.com/${{ github.repository }}/releases/download/vibe-site/vibe-server.zip" >> "$GITHUB_STEP_SUMMARY"
 
   worker:
     name: Push sender (Cloudflare)
