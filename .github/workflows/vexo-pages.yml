@@ -1,0 +1,78 @@
+name: VIBE website on GitHub Pages (vibe.mujahid.com)
+
+# Builds the VIBE website and publishes it to the gh-pages branch, which GitHub Pages
+# serves at https://vibe.mujahid.com. Accounts, messages and calls stay on Firebase,
+# so this address shows the same app and people as https://vexo-3d60f.web.app.
+#
+# One-time setup:
+#   1. Repository Settings > Pages > Build and deployment > Source: "Deploy from a branch",
+#      Branch: gh-pages, folder / (root) > Save. (Custom domain fills in from the CNAME file.)
+#   2. At the DNS of mujahid.com: a CNAME record  vibe -> mujahidsa-w.github.io
+#   3. Back in Settings > Pages, tick "Enforce HTTPS" once the certificate is ready.
+#   4. Firebase console > Authentication > Settings > Authorized domains > add vibe.mujahid.com
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/kind-thompson-8px446]
+    paths:
+      - 'vexo/**'
+      - '!vexo/desktop/**'
+      - '!vexo/selfhost/**'
+      - '!vexo/push/**'
+      - '!vexo/**/*.md'
+      - '.github/workflows/vexo-pages.yml'
+
+concurrency:
+  group: vexo-pages
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  DOMAIN: vibe.mujahid.com
+
+jobs:
+  pages:
+    name: Build and publish to GitHub Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vexo
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vexo/package-lock.json
+
+      - name: Build the website
+        working-directory: vexo
+        run: |
+          npm ci
+          npm run build
+
+      - name: Make it work on GitHub Pages
+        working-directory: vexo/dist
+        run: |
+          # Pages has no rewrites: unknown addresses get 404.html, which is the app itself.
+          cp index.html 404.html
+          echo "$DOMAIN" > CNAME
+          touch .nojekyll
+
+      - name: Publish to the gh-pages branch
+        working-directory: vexo/dist
+        run: |
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "VIBE website from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+          {
+            echo "### Published to the gh-pages branch"
+            echo "Live at https://$DOMAIN once Pages and DNS are set up (see the top of this workflow)."
+          } >> "$GITHUB_STEP_SUMMARY"
