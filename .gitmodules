@@ -8,3 +8,6 @@
 	path = ThirdParty/Effekseer
 	url = https://github.com/effekseer/Effekseer.git
 	ignore = dirty
+[submodule "ThirdParty/MaterialMaker"]
+	path = ThirdParty/MaterialMaker
+	url = https://github.com/RodZill4/material-maker.git
