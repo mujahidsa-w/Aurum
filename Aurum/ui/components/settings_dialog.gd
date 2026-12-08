@@ -76,6 +76,10 @@ func _ready() -> void:
 	ver.add_theme_font_size_override("font_size", 18)
 	v.add_child(ver)
 
+	var credit := UiTheme.label("3D people: Renderpeople (CC BY 4.0)", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	credit.add_theme_font_size_override("font_size", 16)
+	v.add_child(credit)
+
 	card.pivot_offset = card.size * 0.5
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.15)

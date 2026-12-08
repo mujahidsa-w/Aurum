@@ -3,7 +3,6 @@ extends Control
 ## player is still signed in).
 
 const LOGIN := "res://scenes/login/login.tscn"
-const LOBBY := "res://scenes/lobby/lobby.tscn"
 
 
 func _ready() -> void:
@@ -20,4 +19,7 @@ func _ready() -> void:
 	tw.tween_property(logo, "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
 	tw.tween_interval(0.9)
 	await tw.finished
-	SceneLoader.go_to(LOBBY if Account.logged_in else LOGIN)
+	if Account.logged_in:
+		SceneLoader.go_home()
+	else:
+		SceneLoader.go_to(LOGIN)

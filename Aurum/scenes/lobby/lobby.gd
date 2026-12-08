@@ -4,7 +4,6 @@ extends Control
 
 const LOGIN := "res://scenes/login/login.tscn"
 const RUN := "res://scenes/run/run.tscn"
-const RUNNERS := "res://scenes/runners/runners.tscn"
 
 const MODES := [
 	{"id": "solo", "name": "Solo Run", "desc": "Grab the gold and escape.", "unlock": 1},
@@ -18,8 +17,6 @@ var _xp_bar: ProgressBar
 var _coins: CurrencyChip
 var _gems: CurrencyChip
 var _stage: CharacterStage
-var _runner_name: Label
-var _runner_rarity: Label
 var _avatar_letter: Label
 var _daily_button: Button
 var _play: Button
@@ -176,7 +173,7 @@ func _build_side_cards() -> VBoxContainer:
 	news.add_child(nv)
 	nv.add_child(UiTheme.label("NEWS", "MutedLabel"))
 	nv.add_child(UiTheme.label("Welcome to Aurum", "GoldLabel"))
-	var body := UiTheme.label("Early build. New runners, maps and events are on the way.", "SmallLabel")
+	var body := UiTheme.label("Early build. The city, roles and online play are on the way.", "SmallLabel")
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nv.add_child(body)
 	v.add_child(news)
@@ -186,8 +183,8 @@ func _build_side_cards() -> VBoxContainer:
 func _build_bottom_bar() -> HBoxContainer:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 16)
-	for item in ["Shop", "Runners", "Missions", "Friends"]:
-		var action := _open_runners if item == "Runners" else _coming_soon.bind(item)
+	for item in ["Shop", "Character", "Missions", "Friends"]:
+		var action := SceneLoader.go_to_creator if item == "Character" else _coming_soon.bind(item)
 		var b := UiTheme.button(item, "", action)
 		b.name = item + "Button"
 		b.custom_minimum_size = Vector2(170, 84)
@@ -203,25 +200,20 @@ func _build_bottom_bar() -> HBoxContainer:
 	return bar
 
 
-## 3D runner on its pedestal, with the runner's name underneath.
+## The player's character in 3D, with an edit button underneath.
 func _build_stage() -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.size_flags_stretch_ratio = 1.6
 	_stage = CharacterStage.new()
 	_stage.name = "CharacterStage"
-	_stage.runner_id = Account.selected_runner
+	_stage.look = Account.character
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_stage)
-	var names := HBoxContainer.new()
-	names.alignment = BoxContainer.ALIGNMENT_CENTER
-	names.add_theme_constant_override("separation", 14)
-	_runner_name = UiTheme.label("", "HeaderLabel")
-	_runner_name.name = "RunnerName"
-	names.add_child(_runner_name)
-	_runner_rarity = UiTheme.label("", "SmallLabel")
-	names.add_child(_runner_rarity)
-	v.add_child(names)
+	var edit := UiTheme.button("Edit character", "GhostButton", SceneLoader.go_to_creator)
+	edit.name = "EditCharacterButton"
+	edit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(edit)
 	return v
 
 
@@ -235,11 +227,7 @@ func _refresh() -> void:
 	_xp_bar.value = Account.xp
 	_coins.set_amount(Account.coins)
 	_gems.set_amount(Account.gems)
-	var runner := Runners.get_runner(Account.selected_runner)
-	_stage.show_runner(runner.id)
-	_runner_name.text = runner.name
-	_runner_rarity.text = Runners.RARITY_NAMES[runner.rarity]
-	_runner_rarity.add_theme_color_override("font_color", Runners.RARITY_COLORS[runner.rarity])
+	_stage.show_look(Account.character)
 
 	var can_claim := Account.can_claim_daily()
 	_daily_button.disabled = not can_claim
@@ -282,10 +270,6 @@ func _on_play() -> void:
 	Settings.vibrate(40)
 	Account.select_mode(_current_mode().id)
 	SceneLoader.go_to(RUN)
-
-
-func _open_runners() -> void:
-	SceneLoader.swap_to(RUNNERS)
 
 
 func _coming_soon(item: String) -> void:

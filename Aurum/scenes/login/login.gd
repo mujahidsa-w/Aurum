@@ -1,8 +1,6 @@
 extends Control
 ## Sign in / create account / play as guest.
 
-const LOBBY := "res://scenes/lobby/lobby.tscn"
-
 var _register_mode: bool = false
 
 var _title: Label
@@ -144,7 +142,7 @@ func _on_guest() -> void:
 
 func _enter_lobby() -> void:
 	_submit.disabled = true
-	SceneLoader.go_to(LOBBY)
+	SceneLoader.go_home()
 
 
 func _show_error(text: String) -> void:

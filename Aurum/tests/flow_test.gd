@@ -41,8 +41,42 @@ func _run() -> void:
 	_check(_error_text() == "Passwords do not match.", "mismatched passwords are rejected")
 	_type("ConfirmField", PASS)
 	_press("SubmitButton")
-	_check(await _wait_for("Lobby"), "register leads to lobby")
+	_check(await _wait_for("Creator"), "register leads to the character creator")
 	_check(Account.display_name == USER and Account.coins == Account.START_COINS, "new profile has start coins")
+	_check(not Account.has_character(), "no character before the creator is done")
+
+	# Character creator
+	var stage := _node("CharacterStage") as CharacterStage
+	_check(stage.human.look.base == "eric", "creator starts with the default look")
+	await _check_animations(stage.human, "default man")
+	for base in Characters.BASES:
+		stage.show_look({"base": base.id})
+		var anims := stage.human.player.get_animation_list()
+		_check(anims.size() == 3, "%s has idle, walk and dance" % base.id)
+	_check(Characters.get_base("manuel").id != "manuel", "manuel is not offered as a look")
+	_press("Gender_female")
+	_check(stage.human.look.base == "carla", "choosing woman switches to a female look")
+	_check(_node("Base_claudia") != null and _node("Base_eric") == null, "look buttons follow the body")
+	_press("Base_claudia")
+	_check(stage.human.look.base == "claudia", "look button changes the model")
+	(_node("HeightSlider") as HSlider).value = 1.05
+	_check(is_equal_approx(stage.human.scale.y, 1.05), "height slider scales the model")
+	_press("Anim_walk")
+	await _check_animations(stage.human, "claudia")
+	_check(not Account.has_character(), "nothing saved before pressing start")
+	_press("DoneButton")
+	_check(await _wait_for("Lobby"), "start leads to the lobby")
+	_check(Account.character == {"gender": "female", "base": "claudia", "height": 1.05}, "character is saved")
+	var lobby_stage := _node("CharacterStage") as CharacterStage
+	_check(lobby_stage.human.look.base == "claudia", "lobby shows the saved character")
+
+	# Edit, then cancel: nothing changes
+	_press("EditCharacterButton")
+	_check(await _wait_for("Creator"), "edit character opens the creator")
+	_press("Gender_male")
+	_press("CancelButton")
+	_check(await _wait_for("Lobby"), "cancel returns to the lobby")
+	_check(Account.character.base == "claudia", "cancel keeps the old character")
 
 	# Lobby: daily reward, locked mode, settings
 	var daily := _node("DailyButton") as Button
@@ -59,35 +93,6 @@ func _run() -> void:
 	await get_tree().process_frame
 	_check(_node("SettingsDialog") == null, "settings dialog closes")
 
-	# Runners: can't afford, confirm step, buy, level lock, equip
-	_check((_node("RunnerName") as Label).text == "Goldie", "lobby shows starter runner")
-	_press("RunnersButton")
-	_check(await _wait_for("Runners"), "runners screen opens")
-	_press("Card_shade")
-	var action := _node("ActionButton") as Button
-	_check(action.text.begins_with("BUY"), "unowned runner shows buy")
-	action.pressed.emit()
-	_check(not Account.owns_runner("shade"), "cannot buy without enough coins")
-	Account.add_coins(2000)
-	var before := Account.coins
-	action.pressed.emit()
-	_check(not Account.owns_runner("shade") and action.text.begins_with("CONFIRM"), "first tap asks to confirm")
-	action.pressed.emit()
-	_check(Account.owns_runner("shade") and Account.selected_runner == "shade", "second tap buys and equips")
-	_check(Account.coins == before - 1500, "price is taken")
-	_check(action.disabled and action.text == "EQUIPPED", "equipped runner button is disabled")
-	_press("Card_dash")
-	_check(action.disabled and action.text == "LOCKED", "level-locked runner cannot be bought")
-	_press("Card_goldie")
-	action.pressed.emit()
-	_check(Account.selected_runner == "goldie", "owned runner can be equipped")
-	_press("Card_shade")
-	action.pressed.emit()
-	_check(Account.selected_runner == "shade", "switch back to bought runner")
-	_check(Account.buy_runner("shade") != "", "cannot buy the same runner twice")
-	_press("BackButton")
-	_check(await _wait_for("Lobby"), "back from runners to lobby")
-	_check((_node("RunnerName") as Label).text == "Shade", "lobby shows equipped runner")
 	var coins_now := Account.coins
 
 	# Play -> run -> back
@@ -106,7 +111,7 @@ func _run() -> void:
 	_press("SubmitButton")
 	_check(await _wait_for("Lobby"), "sign in leads to lobby")
 	_check(Account.coins == coins_now, "coins kept after sign in")
-	_check(Account.owns_runner("shade") and Account.selected_runner == "shade", "runners kept after sign in")
+	_check(Account.character.base == "claudia", "character kept after sign in")
 	_check(Account.selected_mode == "daily", "mode kept after sign in")
 
 	# Session is remembered across restarts
@@ -118,9 +123,11 @@ func _run() -> void:
 	_press("SignOutButton")
 	_check(await _wait_for("Login"), "second sign out")
 	_press("GuestButton")
+	_check(await _wait_for("Creator"), "new guest goes to the creator")
+	_press("DoneButton")
 	_check(await _wait_for("Lobby"), "guest reaches lobby")
 	_check(Account.is_guest and Account.display_name.begins_with("Guest"), "guest profile")
-	_check(Account.owned_runners.size() == 1 and Account.owned_runners[0] == Runners.DEFAULT, "guest starts with only the starter runner")
+	_check(Account.character == Characters.DEFAULT, "guest keeps the default character")
 
 	# Name rules
 	_check(Account.validate_name("ab") != "", "too-short name rejected")
@@ -136,6 +143,19 @@ func _run() -> void:
 
 
 # --- Helpers -----------------------------------------------------------------
+
+## The re-pointed animations must actually move this model's bones.
+func _check_animations(h: HumanModel, who: String) -> void:
+	var sk := h.skeleton
+	var arm := sk.find_bone(HumanModel._bone_keys(sk)["upperarm_l"])
+	var poses: Array[Quaternion] = []
+	for i in 3:
+		for f in 12:
+			await get_tree().process_frame
+		poses.append(sk.get_bone_pose_rotation(arm))
+	var moving := not poses[0].is_equal_approx(poses[1]) or not poses[1].is_equal_approx(poses[2])
+	var off_rest := not poses[2].is_equal_approx(sk.get_bone_rest(arm).basis.get_rotation_quaternion())
+	_check(h.player.is_playing() and moving and off_rest, "%s: animation moves the arm" % who)
 
 func _check(ok: bool, what: String) -> void:
 	print(("PASS  " if ok else "FAIL  ") + what)

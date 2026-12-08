@@ -1,13 +1,14 @@
 class_name CharacterStage
 extends SubViewportContainer
-## 3D preview of a runner on a glowing pedestal. Drag to turn it.
+## 3D preview of the player's character on a lit pedestal. Drag to turn it.
 
-var runner_id: String = Runners.DEFAULT
+var look: Dictionary = Characters.DEFAULT
+var human: HumanModel
 var _pivot: Node3D
-var _figure: RunnerModel
-var _time: float = 0.0
-var _spin: float = 0.5
+var _cam: Camera3D
+var _spin: float = 0.25
 var _dragging: bool = false
+var _idle_time: float = 0.0
 
 
 func _ready() -> void:
@@ -23,72 +24,94 @@ func _ready() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.42, 0.38, 0.55)
-	env.ambient_light_energy = 1.1
+	env.ambient_light_color = Color(0.62, 0.6, 0.68)
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
+	env.glow_intensity = 0.4
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
 
-	var cam := Camera3D.new()
-	cam.fov = 34.0
-	cam.position = Vector3(0, 1.55, 6.3)
-	cam.rotation_degrees = Vector3(-6, 0, 0)
-	vp.add_child(cam)
+	_cam = Camera3D.new()
+	_cam.fov = 30.0
+	_cam.position = Vector3(0, 0.95, 4.9)
+	vp.add_child(_cam)
 
 	var key := DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-38, 30, 0)
-	key.light_energy = 1.5
-	key.light_color = Color(1.0, 0.95, 0.88)
+	key.rotation_degrees = Vector3(-32, 28, 0)
+	key.light_energy = 1.25
+	key.light_color = Color(1.0, 0.96, 0.9)
+	key.shadow_enabled = true
 	vp.add_child(key)
-
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-15, -60, 0)
+	fill.light_energy = 0.35
+	fill.light_color = Color(0.75, 0.8, 1.0)
+	vp.add_child(fill)
 	var rim := OmniLight3D.new()
-	rim.position = Vector3(0, 2.2, -1.6)
-	rim.light_color = UiTheme.GOLD
-	rim.light_energy = 3.0
+	# Soft warm back light: separates the person from the dark background
+	# without tinting skin (a saturated gold rim looked like paint on scans).
+	rim.position = Vector3(0, 2.4, -2.2)
+	rim.light_color = Color(1.0, 0.9, 0.75)
+	rim.light_energy = 0.9
 	rim.omni_range = 5.0
 	vp.add_child(rim)
 
 	_pivot = Node3D.new()
 	vp.add_child(_pivot)
 
-	var pedestal_mat := _metal(Color("1d1a28"), 0.6, 0.35)
-	_mesh(_pivot, _cylinder(1.15, 1.25, 0.22), pedestal_mat, Vector3(0, 0.11, 0))
-	var ring := TorusMesh.new()
-	ring.inner_radius = 1.16
-	ring.outer_radius = 1.24
-	var glow := _metal(UiTheme.GOLD, 0.8, 0.3)
-	glow.emission_enabled = true
-	glow.emission = UiTheme.GOLD
-	glow.emission_energy_multiplier = 1.6
-	_mesh(_pivot, ring, glow, Vector3(0, 0.22, 0))
+	var pedestal := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.75
+	cyl.bottom_radius = 0.8
+	cyl.height = 0.08
+	pedestal.mesh = cyl
+	pedestal.position.y = -0.04
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color("1d1a28")
+	pmat.metallic = 0.5
+	pmat.roughness = 0.4
+	pedestal.material_override = pmat
+	_pivot.add_child(pedestal)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.76
+	torus.outer_radius = 0.8
+	ring.mesh = torus
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = UiTheme.GOLD
+	gmat.emission_enabled = true
+	gmat.emission = UiTheme.GOLD
+	gmat.emission_energy_multiplier = 1.4
+	ring.material_override = gmat
+	_pivot.add_child(ring)
 
-	_figure = RunnerModel.new()
-	_pivot.add_child(_figure)
-	_figure.build(runner_id)
+	human = HumanModel.new()
+	human.name = "Human"
+	_pivot.add_child(human)
+	human.apply_look(look)
 
 
-## Swap the runner on the pedestal, with a small pop.
-func show_runner(id: String) -> void:
-	runner_id = id
-	if _figure == null:
-		return
-	if _figure.runner_id == id:
-		return
-	_figure.build(id)
-	var base := _figure.scale
-	_figure.scale = base * 0.85
-	create_tween().tween_property(_figure, "scale", base, 0.25) \
-			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+## Shows a new appearance. Changing only the height keeps the same model.
+func show_look(new_look: Dictionary) -> void:
+	look = Characters.sanitize(new_look)
+	if human:
+		human.apply_look(look)
+
+
+func play(anim: String) -> void:
+	if human:
+		human.play(anim)
 
 
 func _process(delta: float) -> void:
-	_time += delta
-	if not _dragging:
+	if _dragging:
+		_idle_time = 0.0
+		return
+	_idle_time += delta
+	if _idle_time > 4.0:
 		_pivot.rotation.y += delta * _spin
-	_figure.position.y = 0.04 + sin(_time * 1.8) * 0.04
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -100,28 +123,3 @@ func _gui_input(event: InputEvent) -> void:
 		_pivot.rotation.y += event.relative.x * 0.01
 	elif event is InputEventScreenDrag:
 		_pivot.rotation.y += event.relative.x * 0.01
-
-
-func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
-
-
-static func _cylinder(top: float, bottom: float, height: float) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = top
-	c.bottom_radius = bottom
-	c.height = height
-	return c
-
-
-static func _metal(color: Color, metallic: float, roughness: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.metallic = metallic
-	m.roughness = roughness
-	return m
