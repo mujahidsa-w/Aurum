@@ -10,6 +10,8 @@ var touch: TouchControls
 var builder: CityBuilder
 
 var _players: Node3D
+var _cars: Node3D
+var my_car: CityCar          ## the car we drive, or null
 var _hud: CanvasLayer
 var _status: Label
 var _count: Label
@@ -27,6 +29,9 @@ func _ready() -> void:
 	_players = Node3D.new()
 	_players.name = "Players"
 	add_child(_players)
+	_cars = Node3D.new()
+	_cars.name = "Cars"
+	add_child(_cars)
 	_build_hud()
 
 	Net.player_added.connect(_spawn)
@@ -36,8 +41,12 @@ func _ready() -> void:
 		if local_player: local_player.teleport(pos))
 	Game.player_changed.connect(_on_player_changed)
 	Game.vault_changed.connect(_show_vault)
+	Game.car_changed.connect(_on_car_changed)
+	Game.cars_reset.connect(_place_cars)
+	Game.notice.connect(func(text: String) -> void: UiTheme.toast(text))
 	if not Net.dedicated and Net.players.is_empty():
 		Net.play_offline()  # opened without a connection: practice alone
+	_spawn_cars()
 	for id in Net.players:
 		_spawn(id)
 	_refresh_status()
@@ -117,6 +126,67 @@ func _spawn(id: int) -> void:
 	_refresh_status()
 
 
+# --- Cars --------------------------------------------------------------------
+
+func _spawn_cars() -> void:
+	if Net.dedicated:
+		return  # the server only keeps the numbers (see Game.cars)
+	for i in Game.cars.size():
+		var car := CityCar.new()
+		car.setup(i, Game.cars[i])
+		_cars.add_child(car)
+
+
+func car_node(i: int) -> CityCar:
+	return _cars.get_node_or_null("Car_%d" % i) as CityCar
+
+
+## Joined a server: put every car where it really is.
+func _place_cars() -> void:
+	for i in Game.cars.size():
+		var car := car_node(i)
+		if car:
+			car.position = Game.cars[i].pos
+			car.rotation.y = Game.cars[i].yaw
+			_on_car_changed(i)
+
+
+func _on_car_changed(i: int) -> void:
+	var car := car_node(i)
+	if car == null or i >= Game.cars.size():
+		return
+	var mine := int(Game.cars[i].driver) == Net.local_id and Net.local_id != 0
+	if mine and my_car != car:
+		_drive(car)
+	elif not mine and my_car == car:
+		_walk()
+
+
+## We got in: the car takes the controls and the camera.
+func _drive(car: CityCar) -> void:
+	my_car = car
+	car.driving_local = true
+	car.speed = 0.0
+	car.add_collision_exception_with(local_player)
+	local_player.car_node = car
+	local_player.dancing = false
+	cam.follow(car)
+
+
+## We got out (or were pulled out): back on foot.
+func _walk() -> void:
+	var car := my_car
+	my_car = null
+	car.driving_local = false
+	car.throttle = 0.0
+	car.steer_input = 0.0
+	car.handbrake = false
+	car.remove_collision_exception_with(local_player)
+	if local_player:
+		cam.follow(local_player)
+		cam.yaw = car.rotation.y
+
+
 func _despawn(id: int) -> void:
 	var n := _players.get_node_or_null("Player_%d" % id)
 	if n:
@@ -136,6 +206,12 @@ func _physics_process(_delta: float) -> void:
 		move = Vector2.ZERO
 	if _menu.visible or heist_hud.picker_open():
 		move = Vector2.ZERO
+	if my_car:
+		my_car.throttle = move.y
+		my_car.steer_input = move.x
+		my_car.handbrake = Input.is_action_pressed("jump") and not _menu.visible
+		local_player.move_input = Vector2.ZERO
+		return
 	local_player.move_input = move
 	local_player.sprint = sprint
 	local_player.camera_yaw = cam.yaw
@@ -154,6 +230,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Game.start_action()
 	elif event.is_action_released("interact"):
 		Game.stop_action()
+	elif my_car and (event.is_action_pressed("jump") or event.is_action_pressed("dance")):
+		pass  # Space is the brake in a car
 	elif event.is_action_pressed("jump"):
 		local_player.jump_requested = true
 	elif event.is_action_pressed("dance"):
@@ -183,9 +261,9 @@ func _build_hud() -> void:
 		touch.look_dragged.connect(func(d: Vector2) -> void:
 			if cam: cam.look(d, ThirdPersonCamera.TOUCH_SENS))
 		touch.jump_pressed.connect(func() -> void:
-			if local_player: local_player.jump_requested = true)
+			if local_player and not my_car: local_player.jump_requested = true)
 		touch.dance_pressed.connect(func() -> void:
-			if local_player: local_player.dancing = not local_player.dancing)
+			if local_player and not my_car: local_player.dancing = not local_player.dancing)
 		touch.action_down.connect(Game.start_action)
 		touch.action_up.connect(Game.stop_action)
 
@@ -218,7 +296,7 @@ func _build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
 	if touch == null:
-		var hint := UiTheme.label("WASD move · Shift run · Space jump · E action · G dance · Esc menu", "SmallLabel")
+		var hint := UiTheme.label("WASD move · Shift run · Space jump · E action / car · G dance · Esc menu", "SmallLabel")
 		hint.modulate.a = 0.75
 		bar.add_child(hint)
 	var menu_button := UiTheme.button("Menu", "GhostButton", func() -> void: _toggle_menu(true))
@@ -290,7 +368,7 @@ func _open_settings() -> void:
 
 func _process(delta: float) -> void:
 	if heist_hud and local_player:
-		heist_hud.update(delta, touch)
+		heist_hud.update(delta, touch, my_car)
 	# Spinning red lights in the vault while the alarm rings.
 	_alarm_time += delta
 	var on := Game.alarm()

@@ -24,6 +24,8 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `autoload/net.gd` | Online play: host, join, dedicated server, player list and movement sync |
 | `autoload/game.gd` | Cops and robbers, decided by the server: sides, vault, gold, arrests, jail, rewards |
 | `data/heist.gd` | The heist rules and places, shared by server and players |
+| `data/vehicles.gd` | Car kinds, where each car is parked, who may drive what |
+| `scenes/city/city_car.gd` | A drivable car: arcade physics, kerbs, turning wheels, police lights |
 | `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings, play window, touch controls |
 | `tests/` | Automated checks |
 
@@ -54,8 +56,20 @@ Entering the city you choose a side (change it from the menu when you are not wa
 - The vault holds 12 bags and refills 90 s after it is emptied.
 The server decides everything (who can do what, where, and when); players only ask.
 
+## Cars
+19 cars are parked around the city: 3 police cruisers at the station (cops only),
+2 getaway cars outside the hideout, and civilian cars (sedans, hatchbacks, taxis)
+along the streets. Walk up to one and press **E** to drive; press E again to get out.
+W/S accelerate, brake and reverse, A/D steer, **Space** is the handbrake (on phones
+the left stick drives and the Action button gets out). Cars roll over kerbs but
+not up the bank's steps, and slide along walls.
+- Do every heist action on foot; drive to get away (or to give chase).
+- A cop can only arrest a driver whose car has (nearly) stopped: block them in.
+- The driver's device moves the car and sends it to the server, which refuses
+  impossible speeds (over 130 km/h) and passes it to everyone else.
+
 Controls: WASD or a gamepad stick to move, Shift to run, Space to jump, G to dance,
-E (hold) for actions, mouse to look, Esc for the menu. On phones: drag on the left half to move (push
+E (hold) for actions, E to get in or out of a car, mouse to look, Esc for the menu. On phones: drag on the left half to move (push
 far to run), drag on the right half to look, plus Jump, Dance and a held Action button.
 
 ## Accounts
@@ -77,7 +91,7 @@ Screenshots of every screen (needs a display):
 ```
 godot --path . res://tests/screenshots.tscn -- <output folder>
 ```
-Add `--city` after the folder for only the city shots.
+Add `--city` after the folder for only the city shots, or `--cars` for only the cars.
 
 ## Exporting
 Presets for Windows, Android and iOS are in `export_presets.cfg`.
@@ -88,3 +102,7 @@ the Android keystore and the Apple team ID in **Project → Export**.
 3D people by [Renderpeople](https://renderpeople.com), free models, licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full list in
 `assets/characters/CREDITS.md`.
+
+Cars by Daniel Zhabotinsky (Sketchfab), free low-poly models, licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full list in
+`assets/vehicles/CREDITS.md`.

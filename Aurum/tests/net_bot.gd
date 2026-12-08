@@ -10,6 +10,10 @@ var _t: float = 0.0
 var _age: float = 0.0
 var _centre := Vector3.ZERO
 var _write: float = 0.0
+var _drive: bool = false
+var _car: int = -1
+var _car_pos := Vector3.ZERO
+var _car_yaw: float = 0.0
 
 
 func _ready() -> void:
@@ -21,6 +25,7 @@ func _ready() -> void:
 	Account.display_name = "RoboBot"
 	Account.character = {"gender": "female", "base": "sophia", "height": 0.95}
 	var role := _arg(args, "--role", "")
+	_drive = args.has("--drive")
 	Net.joined.connect(func() -> void:
 		_centre = Net.players[Net.local_id].pos
 		print("BOT joined as ", Net.local_id)
@@ -41,8 +46,29 @@ func _physics_process(delta: float) -> void:
 		return
 	_t += delta
 	_age += delta
-	var pos := _centre + Vector3(cos(_t) * 3.0, 0, sin(_t) * 3.0)
-	Net.update_local_state(pos, _t, Net.Anim.WALK, delta)
+	var me: Dictionary = Net.players[Net.local_id]
+	if _drive and _car < 0 and str(me.role) != "" and _age > 2.0:
+		# Walk up to the getaway car's door and get in.
+		var door := Vehicles.exit_point(Game.cars[3])
+		var pos: Vector3 = me.pos
+		var step := door - pos
+		step.y = 0.0
+		if step.length() > 0.4:
+			Net.update_local_state(pos + step.limit_length(4.0 * delta), 0.0, Net.Anim.WALK, delta)
+			return
+		_car = 3
+		_car_pos = Game.cars[_car].pos
+		_car_yaw = Game.cars[_car].yaw
+		await get_tree().create_timer(0.3).timeout
+		Game.start_action()
+		return
+	if _car >= 0 and int(me.get("car", -1)) == _car:
+		# Drive slowly along the street the car is parked on.
+		_car_pos += Vector3(sin(_car_yaw), 0, cos(_car_yaw)) * 6.0 * delta
+		Net.update_local_car(_car, _car_pos, _car_yaw, 6.0, 0.0, delta)
+	elif _car < 0:
+		var pos := _centre + Vector3(cos(_t) * 3.0, 0, sin(_t) * 3.0)
+		Net.update_local_state(pos, _t, Net.Anim.WALK, delta)
 	_write -= delta
 	if _write <= 0.0:
 		_write = 0.2

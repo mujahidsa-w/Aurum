@@ -104,6 +104,7 @@ func _run() -> void:
 	_check(await _wait_for("City"), "practice opens the city")
 	await _check_city()
 	await _check_heist()
+	await _check_cars()
 	_press("MenuButton")
 	_check(_node("PauseMenu").visible, "menu opens")
 	_press("LeavecityButton")
@@ -279,6 +280,109 @@ func _check_heist() -> void:
 	_check(Account.coins > coins_before, "arrests pay lobby coins")
 	_check(Heist.can_take_role(999, "cop", Net.players) != "", "a jailed robber cannot switch sides")
 	Net._remove_player(999)
+
+
+## As a cop: get into a police cruiser, drive, brake, steer, climb a kerb,
+## get out; and the rules about who may drive and who can be arrested.
+func _check_cars() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	var mine: Dictionary = Net.players[Net.local_id]
+	_check(Game.cars.size() == Vehicles.spawns().size() and Game.cars.size() >= 15, "the city has %d cars" % Game.cars.size())
+	var car: CityCar = city.car_node(0)
+	_check(car != null and car.kind == "police", "a police cruiser waits at the station")
+	_check(car.length > 4.0 and car.length < 5.6 and car.width > 1.5 and car.width < 2.3,
+			"the cruiser is car-sized (%.1f x %.1f m)" % [car.length, car.width])
+	_check(car._wheels.size() == 4, "the cruiser has four wheels to turn")
+	me.global_position = Vehicles.exit_point(Game.cars[0])
+	await _frames(4)
+	_check(city.find_child("PromptLabel", true, false).text == "Press E: Drive Police cruiser", "next to the car we are offered to drive it")
+	Game.start_action()
+	await _frames(2)
+	_check(Game.cars[0].driver == Net.local_id and mine.car == 0 and city.my_car == car, "E gets us into the car")
+	_check(not me.visible, "the driver is inside the car")
+	_check(city.find_child("Speedometer", true, false).visible, "the speedometer shows while driving")
+
+	city.set_physics_process(false)
+	var start := car.global_position
+	var yaw0 := car.rotation.y
+	for i in 90:
+		car.throttle = 1.0
+		await get_tree().physics_frame
+	var moved := car.global_position - start
+	_check(car.speed > 8.0 and moved.length() > 5.0, "the car speeds up (%.1f m/s after %.1f m)" % [car.speed, moved.length()])
+	_check(moved.normalized().dot(Vector3(sin(yaw0), 0, cos(yaw0))) > 0.95, "the car goes the way it faces")
+	_check(Game.cars[0].pos.distance_to(car.global_position) < 0.01 and mine.pos.distance_to(car.global_position) < 0.01,
+			"the car's position is what we send")
+	_check(me.global_position.distance_to(car.global_position) < 0.5, "the driver rides along")
+	await _frames(2)
+	_check(city.find_child("SpeedLabel", true, false).text == "%d km/h" % car.kmh(), "the speedometer shows km/h")
+	for i in 60:
+		car.throttle = 0.0
+		car.handbrake = true
+		await get_tree().physics_frame
+	car.handbrake = false
+	_check(absf(car.speed) < 0.5, "the brake stops the car")
+	yaw0 = car.rotation.y
+	for i in 40:
+		car.throttle = 0.5
+		car.steer_input = 1.0
+		await get_tree().physics_frame
+	_check(wrapf(car.rotation.y - yaw0, -PI, PI) < -0.2, "steering right turns right")
+	car.steer_input = 0.0
+
+	# Up a kerb from the street onto the plaza.
+	var c := CityLayout.block_center(CityLayout.PLAZA)
+	car.speed = 0.0
+	car.global_position = c + Vector3(0, 0, CityLayout.BLOCK * 0.5 + 3.5)
+	car.rotation.y = PI
+	await _frames(10)
+	_check(absf(car.global_position.y) < 0.05, "the car sits on the street")
+	for i in 70:
+		car.throttle = 0.5
+		await get_tree().physics_frame
+	_check(car.global_position.y > CityLayout.CURB - 0.03 and car.global_position.z < c.z + CityLayout.BLOCK * 0.5 - 1.0,
+			"the car drives up the kerb (y=%.2f)" % car.global_position.y)
+	# Into the bank's steps: too high to drive up.
+	var bank := Heist.bank_center()
+	car.speed = 0.0
+	car.global_position = bank + Vector3(24.0, CityLayout.CURB, 0)
+	car.rotation.y = -PI * 0.5
+	for i in 120:
+		car.throttle = 1.0
+		await get_tree().physics_frame
+	_check(car.global_position.x > bank.x + 15.0 and car.global_position.y < CityLayout.CURB + 0.3,
+			"the bank steps stop a car (x=%.1f)" % (car.global_position.x - bank.x))
+	car.throttle = 0.0
+	for i in 30:
+		car.handbrake = true
+		await get_tree().physics_frame
+	car.handbrake = false
+	city.set_physics_process(true)
+
+	Game.start_action()
+	await _frames(3)
+	_check(Game.cars[0].driver == 0 and mine.car == -1 and city.my_car == null, "E again gets us out")
+	_check(me.visible and me.global_position.distance_to(car.global_position) < 3.5, "we stand next to the car")
+	_check(not car.driving_local, "the car is parked again")
+
+	# Rules: only cops drive cruisers; a driver is arrested only when stopped.
+	var robber := {"role": "robber", "pos": Vector3.ZERO}
+	_check(Vehicles.can_enter(robber, Game.cars[0]) != "", "robbers can't take a police car")
+	_check(Vehicles.can_enter(robber, Game.cars[4]) == "", "robbers can take the getaway car")
+	var cars := Vehicles.initial_state()
+	var cpos: Vector3 = cars[5].pos
+	var ps := {
+		1: {"role": "cop", "pos": Vehicles.exit_point(cars[5])},
+		2: {"role": "robber", "wanted": true, "car": 5, "pos": cpos},
+	}
+	cars[5].driver = 2
+	cars[5].speed = 20.0
+	_check(Heist.available(1, ps, Game.vault, cars).is_empty(), "a robber speeding away can't be arrested")
+	cars[5].speed = 0.0
+	_check(Heist.available(1, ps, Game.vault, cars).get("target") == 2, "a stopped driver can be arrested")
+	ps[1].car = 0
+	_check(Heist.available(1, ps, Game.vault, cars).is_empty(), "a cop must be on foot to arrest")
 
 
 func _frames(n: int) -> void:

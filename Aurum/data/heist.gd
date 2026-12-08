@@ -97,11 +97,13 @@ static func spawn_for(role: String, peer_id: int) -> Vector3:
 # --- What can a player do now ------------------------------------------------
 
 ## The action `id` can start right now: {"kind", "target"} or {} for none.
-static func available(id: int, players: Dictionary, vault: Dictionary) -> Dictionary:
+## Everything happens on foot; a driver can only be arrested once their car
+## has (nearly) stopped.
+static func available(id: int, players: Dictionary, vault: Dictionary, cars: Array = []) -> Dictionary:
 	if not players.has(id):
 		return {}
 	var p: Dictionary = players[id]
-	if p.get("jailed", false):
+	if p.get("jailed", false) or int(p.get("car", -1)) >= 0:
 		return {}
 	var bags: int = p.get("bags", 0)
 	match p.get("role", ""):
@@ -123,6 +125,11 @@ static func available(id: int, players: Dictionary, vault: Dictionary) -> Dictio
 						or not (q.get("wanted", false) or q.get("bags", 0) > 0):
 					continue
 				var d := (q.pos as Vector3).distance_to(p.pos)
+				var car := int(q.get("car", -1))
+				if car >= 0 and car < cars.size():
+					if absf(float(cars[car].speed)) > Vehicles.STOPPED:
+						continue  # can't grab someone out of a moving car
+					d = Vehicles.distance_to_car(p.pos, cars[car]) + 0.6
 				if d < best_d:
 					best_d = d
 					best = other

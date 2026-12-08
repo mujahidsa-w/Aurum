@@ -20,6 +20,19 @@ func _run() -> void:
 	get_tree().current_scene = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	Account.reload(TEST_SAVE)
+	if OS.get_cmdline_user_args().has("--cars"):
+		# Quickest path: only the cars.
+		Account.register("Mojo", "secret123", "secret123")
+		Account.save_character({"base": "nathan", "height": 1.0})
+		Net.play_offline()
+		get_tree().change_scene_to_file(SceneLoader.CITY)
+		await _until(func() -> bool: return _scene_is("City"))
+		await _frames(30)
+		_find("Role_cop").pressed.emit()
+		await _car_shots()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--city"):
 		# Quick path: only the city.
 		Account.register("Mojo", "secret123", "secret123")
@@ -152,6 +165,7 @@ func _city_shots() -> void:
 	await _shot("8f_city_menu")
 	_find("ResumeButton").pressed.emit()
 	await _heist_shots(city, me)
+	await _car_shots()
 
 
 ## Robber at the vault: cracking with the alarm on, then inside the open
@@ -199,6 +213,60 @@ func _heist_shots(city: Node, me: CityPlayer) -> void:
 	view.current = true
 	await _frames(20)
 	await _shot("9d_cop_jail")
+	view.queue_free()
+	city.cam.camera.current = true
+
+
+## As a cop: next to the cruisers, then driving one down the street with
+## the lights on; and the getaway cars outside the hideout.
+func _car_shots() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	var cruiser: Dictionary = Game.cars[1]
+	me.global_position = Vehicles.exit_point(cruiser) + Vector3(0, 0, 0.6)
+	me._facing = cruiser.yaw
+	city.cam.yaw = cruiser.yaw - 2.2
+	city.cam.pitch = deg_to_rad(-12)
+	await _frames(40)
+	await _shot("10a_cars_police_lot")
+	Game.start_action()
+	await _frames(5)
+	var car: CityCar = city.my_car
+	city.set_physics_process(false)
+	for i in 100:
+		car.throttle = 1.0
+		car.steer_input = 0.0
+		await get_tree().physics_frame
+	# Turn into the street, then along it.
+	for i in 60:
+		car.throttle = 0.6
+		car.steer_input = -1.0
+		await get_tree().physics_frame
+	for i in 70:
+		car.throttle = 1.0
+		car.steer_input = 0.0
+		await get_tree().physics_frame
+	await _shot("10b_cars_driving")
+	for i in 40:
+		car.throttle = 0.0
+		car.handbrake = true
+		await get_tree().physics_frame
+	car.handbrake = false
+	city.set_physics_process(true)
+	Game.start_action()
+	await _frames(10)
+	var view := Camera3D.new()
+	city.add_child(view)
+	var getaway: Vector3 = (Game.cars[3].pos + Game.cars[4].pos) * 0.5
+	view.look_at_from_position(getaway + Vector3(-3.0, 2.2, 8.5), getaway + Vector3(0, 0.5, -1.0))
+	view.current = true
+	await _frames(30)
+	await _shot("10c_cars_getaway")
+	var parked: Dictionary = Game.cars[8]
+	var side := Basis(Vector3.UP, parked.yaw) * Vector3(-4.0, 1.5, 3.5)
+	view.look_at_from_position((parked.pos as Vector3) + side, (parked.pos as Vector3) + Vector3(0, 0.6, 0))
+	await _frames(30)
+	await _shot("10d_cars_parked")
 	view.queue_free()
 	city.cam.camera.current = true
 

@@ -14,7 +14,7 @@ signal player_added(id: int)
 signal player_removed(id: int)
 
 ## Bumped whenever messages change, so old builds are turned away politely.
-const PROTOCOL := 1
+const PROTOCOL := 2
 const DEFAULT_PORT := 24680
 const MAX_PLAYERS := 32
 const SEND_RATE := 20.0            ## state messages per second, each way
@@ -144,14 +144,41 @@ func update_local_state(pos: Vector3, yaw: float, anim: int, delta: float) -> vo
 	me.pos = pos
 	me.yaw = yaw
 	me.anim = anim
-	_send_timer -= delta
-	if _send_timer > 0.0:
+	if not _send_due(delta):
 		return
-	_send_timer = 1.0 / SEND_RATE
 	if is_server():
 		_broadcast_snapshot()
 	elif is_online():
 		_state.rpc_id(1, pos, yaw, anim)
+
+
+## Same as update_local_state, while we drive car `car`: the car's state goes
+## to the server and our player rides along with it.
+func update_local_car(car: int, pos: Vector3, yaw: float, speed: float, steer: float, delta: float) -> void:
+	if not players.has(local_id) or car < 0 or car >= Game.cars.size():
+		return
+	var c: Dictionary = Game.cars[car]
+	if int(c.driver) != local_id:
+		return
+	c.pos = pos
+	c.yaw = yaw
+	c.speed = speed
+	c.steer = steer
+	players[local_id].pos = pos
+	if not _send_due(delta):
+		return
+	if is_server():
+		_broadcast_snapshot()
+	elif is_online():
+		_car_state.rpc_id(1, car, pos, yaw, speed, steer)
+
+
+func _send_due(delta: float) -> bool:
+	_send_timer -= delta
+	if _send_timer > 0.0:
+		return false
+	_send_timer = 1.0 / SEND_RATE
+	return true
 
 
 func _process(delta: float) -> void:
@@ -262,6 +289,8 @@ func _state(pos: Vector3, yaw: float, anim: int) -> void:
 	if not players.has(id) or not pos.is_finite() or not is_finite(yaw):
 		return
 	var p: Dictionary = players[id]
+	if int(p.get("car", -1)) >= 0:
+		return  # driving: the car reports for us
 	var now := Time.get_ticks_msec()
 	var dt := maxf((now - int(_last_state_time.get(id, now - 1000))) / 1000.0, 0.05)
 	# Refuse impossible jumps: keep the last good spot. The clock only moves
@@ -275,9 +304,43 @@ func _state(pos: Vector3, yaw: float, anim: int) -> void:
 	p.anim = clampi(anim, 0, Anim.size() - 1)
 
 
-## Server -> clients: everyone's state, several times a second.
+## Client -> server: where the car I drive is now.
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _car_state(car: int, pos: Vector3, yaw: float, speed: float, steer: float) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not players.has(id) or car < 0 or car >= Game.cars.size():
+		return
+	var c: Dictionary = Game.cars[car]
+	if int(c.driver) != id or not pos.is_finite() or not is_finite(yaw) or not is_finite(speed) or not is_finite(steer):
+		return
+	var now := Time.get_ticks_msec()
+	var dt := maxf((now - int(_last_state_time.get(id, now - 1000))) / 1000.0, 0.05)
+	var moved := Vector2(pos.x - c.pos.x, pos.z - c.pos.z).length()
+	if moved > Vehicles.MAX_SPEED * dt + 1.5:
+		return
+	_last_state_time[id] = now
+	c.pos = pos
+	c.yaw = wrapf(yaw, -PI, PI)
+	c.speed = clampf(speed, -Vehicles.MAX_SPEED, Vehicles.MAX_SPEED)
+	c.steer = clampf(steer, -1.0, 1.0)
+	players[id].pos = pos
+
+
+## Server -> clients: everyone's state, several times a second, and the cars
+## being driven (parked ones do not move).
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _snapshot(ids: PackedInt32Array, data: PackedFloat32Array) -> void:
+func _snapshot(ids: PackedInt32Array, data: PackedFloat32Array, car_ids: PackedInt32Array, car_data: PackedFloat32Array) -> void:
+	for i in car_ids.size():
+		var car := car_ids[i]
+		if car < 0 or car >= Game.cars.size() or int(Game.cars[car].driver) == local_id:
+			continue
+		var c: Dictionary = Game.cars[car]
+		c.pos = Vector3(car_data[i * 6], car_data[i * 6 + 1], car_data[i * 6 + 2])
+		c.yaw = car_data[i * 6 + 3]
+		c.speed = car_data[i * 6 + 4]
+		c.steer = car_data[i * 6 + 5]
 	for i in ids.size():
 		var id := ids[i]
 		if id == local_id or not players.has(id):
@@ -297,7 +360,14 @@ func _broadcast_snapshot() -> void:
 		var p: Dictionary = players[id]
 		ids.append(id)
 		data.append_array([p.pos.x, p.pos.y, p.pos.z, p.yaw, float(p.anim)])
-	_snapshot.rpc(ids, data)
+	var car_ids := PackedInt32Array()
+	var car_data := PackedFloat32Array()
+	for i in Game.cars.size():
+		var c: Dictionary = Game.cars[i]
+		if int(c.driver) != 0:
+			car_ids.append(i)
+			car_data.append_array([c.pos.x, c.pos.y, c.pos.z, c.yaw, c.speed, c.steer])
+	_snapshot.rpc(ids, data, car_ids, car_data)
 
 
 # --- Helpers -----------------------------------------------------------------
@@ -316,6 +386,7 @@ func _add_player(id: int, info: Dictionary) -> void:
 		"wanted": bool(info.get("wanted", false)),
 		"jailed": bool(info.get("jailed", false)),
 		"cash": int(info.get("cash", 0)),
+		"car": int(info.get("car", -1)),     ## car being driven, -1 on foot
 	}
 
 

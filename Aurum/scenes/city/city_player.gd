@@ -25,6 +25,9 @@ var sprint := false
 var jump_requested := false
 var dancing := false
 var camera_yaw: float = 0.0
+## Driving: the body is hidden and rides along with the car.
+var in_car := false
+var car_node: CityCar
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _tag: Label3D
@@ -97,6 +100,11 @@ func refresh_role(info: Dictionary) -> void:
 				color = Color(1.0, 0.68, 0.3)
 	_tag.text = line
 	_tag.modulate = UiTheme.GOLD if is_local else color
+	in_car = int(info.get("car", -1)) >= 0
+	visible = not in_car
+	collision_layer = 0 if in_car else 2
+	if not in_car:
+		car_node = null
 
 
 ## The server moved us (new role, jail): go there at once.
@@ -106,6 +114,11 @@ func teleport(pos: Vector3) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if in_car and is_local:
+		if car_node:
+			position = car_node.position
+		velocity = Vector3.ZERO
+		return
 	if is_local:
 		_move_local(delta)
 	else:

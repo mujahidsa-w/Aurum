@@ -14,6 +14,9 @@ var _prompt: PanelContainer
 var _prompt_label: Label
 var _progress: ProgressBar
 var _feed: VBoxContainer
+var _speedo: PanelContainer
+var _speed_label: Label
+var _car_label: Label
 var _picker: Control
 var _picker_note: Label
 var _flash: float = 0.0
@@ -84,6 +87,28 @@ func _ready() -> void:
 	_prompt.visible = false
 	add_child(_prompt)
 
+	# Speedometer while driving, bottom centre.
+	_speedo = PanelContainer.new()
+	_speedo.name = "Speedometer"
+	_speedo.theme_type_variation = "GlassPanel"
+	_speedo.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_speedo.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_speedo.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_speedo.offset_bottom = -36
+	_speedo.custom_minimum_size = Vector2(300, 0)
+	_speedo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 0)
+	_speedo.add_child(sv)
+	_speed_label = UiTheme.label("0 km/h", "TitleLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	_speed_label.name = "SpeedLabel"
+	sv.add_child(_speed_label)
+	_car_label = UiTheme.label("", "SmallLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	_car_label.name = "CarLabel"
+	sv.add_child(_car_label)
+	_speedo.visible = false
+	add_child(_speedo)
+
 	# City events, top right under the menu button.
 	_feed = VBoxContainer.new()
 	_feed.name = "EventFeed"
@@ -105,8 +130,8 @@ func _ready() -> void:
 		show_role_picker())
 
 
-## Called every frame by the city.
-func update(delta: float, touch: TouchControls) -> void:
+## Called every frame by the city, with the car we drive (or null).
+func update(delta: float, touch: TouchControls, car: CityCar = null) -> void:
 	var me: Dictionary = Net.players.get(Net.local_id, {})
 	if me.is_empty():
 		return
@@ -138,9 +163,15 @@ func update(delta: float, touch: TouchControls) -> void:
 	_alarm.visible = Game.alarm()
 	_alarm.modulate.a = 0.75 + 0.25 * sin(_flash * 8.0)
 
-	var can := Heist.available(Net.local_id, Net.players, Game.vault)
+	var can := Heist.available(Net.local_id, Net.players, Game.vault, Game.cars)
 	var acting := not Game.my_action.is_empty()
-	if acting:
+	var note := ""                   # shown without a key: nothing to do here
+	_speedo.visible = car != null
+	if car:
+		_speed_label.text = "%d km/h" % car.kmh()
+		_car_label.text = str(car.spec.name) + ("" if touch else "  ·  E get out  ·  Space brake")
+		prompt_text = "Exit car"
+	elif acting:
 		var t := (Time.get_ticks_msec() - int(Game.my_action.start)) / 1000.0
 		_progress.value = clampf(t / float(Game.my_action.time), 0.0, 1.0)
 		prompt_text = Heist.ACTION_TEXT[Game.my_action.kind]
@@ -153,7 +184,18 @@ func update(delta: float, touch: TouchControls) -> void:
 		_prompt_label.text = ("Hold Action: " if touch else "Hold E: ") + prompt_text
 	else:
 		prompt_text = ""
-	_prompt.visible = prompt_text != ""
+		var near := Vehicles.nearest(me, Game.cars)
+		if near >= 0:
+			var c: Dictionary = Game.cars[near]
+			var why := Vehicles.can_enter(me, c)
+			var car_name: String = Vehicles.KINDS[c.kind].name
+			if why == "":
+				prompt_text = "Drive " + car_name
+				_prompt_label.text = ("Tap Action: " if touch else "Press E: ") + prompt_text
+			else:
+				note = car_name + " · " + why
+				_prompt_label.text = note
+	_prompt.visible = (prompt_text != "" or note != "") and car == null
 	_progress.visible = acting
 	if touch:
 		touch.set_action(prompt_text.split(" ")[0] if prompt_text != "" else "")

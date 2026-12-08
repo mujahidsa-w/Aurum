@@ -41,7 +41,7 @@ func _dedicated_server_round() -> void:
 	await _sleep(2.0)
 	var seen_file := OS.get_user_data_dir().path_join("net_bot_a.json")
 	DirAccess.remove_absolute(seen_file)
-	var bot := _launch(["res://tests/net_bot.tscn", "--", "--port", str(PORT_SERVER), "--out", seen_file, "--seconds", "16", "--role", "robber"])
+	var bot := _launch(["res://tests/net_bot.tscn", "--", "--port", str(PORT_SERVER), "--out", seen_file, "--seconds", "16", "--role", "robber", "--drive"])
 	_pids.append(bot)
 	await _sleep(2.0)
 
@@ -85,7 +85,9 @@ func _dedicated_server_round() -> void:
 	# Sides: the bot chose robber when it joined; we join the police.
 	_check(Net.players[bot_id].role == "robber", "the bot's side reaches us")
 	_check(await _until(func() -> bool:
-		return Net.players[bot_id].pos.distance_to(Heist.spawn_for("robber", bot_id)) < 6.0, 3.0),
+		# (it may already be off in the getaway car parked outside)
+		return int(Net.players[bot_id].car) >= 0 \
+				or Net.players[bot_id].pos.distance_to(Heist.spawn_for("robber", bot_id)) < 14.0, 3.0),
 			"the server sent the robber to the hideout")
 	Game.request_role("cop")
 	_check(await _until(func() -> bool: return Net.players[Net.local_id].role == "cop", 3.0), "the server lets us join the police")
@@ -96,6 +98,17 @@ func _dedicated_server_round() -> void:
 	Game.start_action()
 	await _sleep(0.3)
 	_check(Game.my_action.is_empty(), "the server refuses an action with nothing to do")
+
+	# Cars: the bot takes the getaway car and drives; we see it move.
+	_check(await _until(func() -> bool: return int(Game.cars[3].driver) == bot_id, 6.0), "the server gives the bot the getaway car")
+	_check(int(Net.players[bot_id].car) == 3, "we know the bot is driving")
+	var bot_car := city.car_node(3) as CityCar
+	if bot_car:
+		var a := bot_car.global_position
+		await _sleep(1.0)
+		_check(bot_car.global_position.distance_to(a) > 3.0, "the bot's car drives in our city (%.1f m)" % bot_car.global_position.distance_to(a))
+		_check(not bot_node.visible, "the bot's body is hidden while it drives")
+		_check(absf(bot_car.speed - 6.0) < 0.5, "the car's speed arrives (wheels turn)")
 
 	# The bot leaves: it disappears for us.
 	_check(await _until(func() -> bool: return not Net.players.has(bot_id), 15.0), "the bot leaving is noticed")
