@@ -17,3 +17,6 @@
 [submodule "ThirdParty/meshoptimizer"]
 	path = ThirdParty/meshoptimizer
 	url = https://github.com/zeux/meshoptimizer.git
+[submodule "ThirdParty/fastnoise"]
+	path = ThirdParty/fastnoise
+	url = https://github.com/electronicarts/fastnoise.git
