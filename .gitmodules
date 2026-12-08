@@ -7,3 +7,4 @@
 [submodule "ThirdParty/Effekseer"]
 	path = ThirdParty/Effekseer
 	url = https://github.com/effekseer/Effekseer.git
+	ignore = dirty
