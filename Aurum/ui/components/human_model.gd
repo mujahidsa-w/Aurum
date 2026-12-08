@@ -11,6 +11,30 @@ signal built
 
 const CM_TO_M := 0.01
 const HIP_WINDOW := 1.6           ## seconds: hip movement slower than this is taken out
+## Captures baked onto our skeleton by tools/bake_animations.gd (keyed by
+## bone key rather than bone name): holding a pistol, running, falling down.
+const BAKED := ["pistol_idle", "pistol_walk", "pistol_run", "pistol_back",
+		"pistol_left", "pistol_right", "run", "down"]
+const BAKED_DIR := "res://assets/animations/"
+## Athletic build: how much thicker (across the bone) each part is made,
+## and the line it thickens around. Women get part of it.
+const MUSCLE := {
+	"hip": [1.03, "hip", "spine_01"],
+	"spine_01": [1.05, "spine_01", "neck"],
+	"spine_02": [1.09, "spine_01", "neck"],
+	"spine_03": [1.13, "spine_01", "neck"],
+	"neck": [1.15, "neck", "head"],
+	"shoulder": [1.16, "shoulder", "upperarm"],
+	"upperarm": [1.24, "upperarm", "lowerarm"],
+	"upperarm_twist": [1.24, "upperarm", "lowerarm"],
+	"lowerarm": [1.15, "lowerarm", "hand"],
+	"lowerarm_twist": [1.15, "lowerarm", "hand"],
+	"upperleg": [1.08, "upperleg", "lowerleg"],
+	"upperleg_twist": [1.08, "upperleg", "lowerleg"],
+	"lowerleg": [1.07, "lowerleg", "foot"],
+	"lowerleg_twist": [1.07, "lowerleg", "foot"],
+}
+const MUSCLE_FEMALE := 0.4
 
 var look: Dictionary = {}
 var skeleton: Skeleton3D
@@ -82,6 +106,8 @@ func _build() -> void:
 	_model.add_child(inst)
 	add_child(_model)
 	skeleton = inst.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		_build_muscle(mi as MeshInstance3D, skeleton, 1.0 if look.gender == "male" else MUSCLE_FEMALE)
 
 	player = AnimationPlayer.new()
 	player.name = "AnimationPlayer"
@@ -101,6 +127,10 @@ func _library_for(base_id: String) -> AnimationLibrary:
 	for anim_name in Characters.ANIMATIONS:
 		var src_id: String = Characters.ANIMATIONS[anim_name]
 		var anim := _retarget(src_id, skel_path, target_bones, target_hip_y, anim_name == "walk")
+		if anim:
+			lib.add_animation(anim_name, anim)
+	for anim_name in BAKED:
+		var anim := _baked(anim_name, skel_path, target_bones, target_hip_y)
 		if anim:
 			lib.add_animation(anim_name, anim)
 	_library_cache[base_id] = lib
@@ -140,6 +170,71 @@ func _retarget(src_id: String, skel_path: String, target_bones: Dictionary,
 		if type == Animation.TYPE_POSITION_3D:
 			_fit_hip_track(anim, t, ratio, in_place)
 	anim.loop_mode = Animation.LOOP_LINEAR
+	return anim
+
+
+## Thickens arms, shoulders, chest and neck by widening each bone's part of
+## the mesh across the bone (never along it, so the joints stay put). Done
+## once on the shared skin of each body.
+static func _build_muscle(mi: MeshInstance3D, sk: Skeleton3D, strength: float) -> void:
+	var skin := mi.skin
+	if skin == null or skin.has_meta("aurum_muscle"):
+		return
+	skin.set_meta("aurum_muscle", true)
+	var keys := _bone_keys(sk)
+	var key_of := {}
+	for k in keys:
+		key_of[keys[k]] = k
+	for i in skin.get_bind_count():
+		var bone_name := String(skin.get_bind_name(i))
+		var bone := sk.find_bone(bone_name) if bone_name != "" else skin.get_bind_bone(i)
+		if bone < 0:
+			continue
+		var key: String = key_of.get(sk.get_bone_name(bone), "")
+		var side := ""
+		if key.ends_with("_l") or key.ends_with("_r"):
+			side = key.right(2)
+			key = key.left(key.length() - 2)
+		if not MUSCLE.has(key):
+			continue
+		var spec: Array = MUSCLE[key]
+		var from := sk.find_bone(keys.get(str(spec[1]) + side, ""))
+		var to := sk.find_bone(keys.get(str(spec[2]) + side, ""))
+		if from < 0 or to < 0:
+			continue
+		var line := sk.get_bone_global_rest(to).origin - sk.get_bone_global_rest(from).origin
+		var rest := sk.get_bone_global_rest(bone)
+		var a := (rest.basis.inverse() * line).normalized()
+		if a.length() < 0.5:
+			continue
+		var k := 1.0 + (float(spec[0]) - 1.0) * strength
+		# Scale by k across the axis a: S = I + (k - 1)(I - a aT).
+		var cols: Array[Vector3] = []
+		for e in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+			cols.append(e * k - a * (a.dot(e)) * (k - 1.0))
+		var widen := Transform3D(Basis(cols[0], cols[1], cols[2]), Vector3.ZERO)
+		skin.set_bind_pose(i, widen * skin.get_bind_pose(i))
+
+
+## A baked capture with its tracks pointed at this model's bones.
+static func _baked(anim_name: String, skel_path: String, target_bones: Dictionary,
+		target_hip_y: float) -> Animation:
+	var src: Animation = load(BAKED_DIR + anim_name + ".res")
+	if src == null:
+		return null
+	var anim: Animation = src.duplicate(true)
+	var ratio := 1.0
+	if anim.has_meta("hip_height") and float(anim.get_meta("hip_height")) > 0.0:
+		ratio = target_hip_y / float(anim.get_meta("hip_height"))
+	for t in range(anim.get_track_count() - 1, -1, -1):
+		var key := String(anim.track_get_path(t).get_concatenated_subnames())
+		if not target_bones.has(key):
+			anim.remove_track(t)
+			continue
+		anim.track_set_path(t, NodePath(skel_path + ":" + str(target_bones[key])))
+		if anim.track_get_type(t) == Animation.TYPE_POSITION_3D and not is_equal_approx(ratio, 1.0):
+			for k in anim.track_get_key_count(t):
+				anim.track_set_key_value(t, k, (anim.track_get_key_value(t, k) as Vector3) * ratio)
 	return anim
 
 

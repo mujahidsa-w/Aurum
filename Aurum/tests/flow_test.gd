@@ -54,7 +54,7 @@ func _run() -> void:
 	for base in Characters.BASES:
 		stage.show_look({"base": base.id})
 		var anims := stage.human.player.get_animation_list()
-		_check(anims.size() == 3, "%s has idle, walk and dance" % base.id)
+		_check(anims.size() == 3 + HumanModel.BAKED.size(), "%s has idle, walk, dance and the baked moves" % base.id)
 	_check(Characters.get_base("manuel").id != "manuel", "manuel is not offered as a look")
 	_press("Gender_female")
 	_check(stage.human.look.base == "carla", "choosing woman switches to a female look")
@@ -181,6 +181,22 @@ func _check_city() -> void:
 	city.set_physics_process(false)  # the test drives the controls itself
 	_check(me != null and me.model.look.base == "claudia", "our character is in the city")
 	_check(city.builder.shape_count() > 200, "city has collision (%d boxes)" % city.builder.shape_count())
+	for kind in Props.TREE_KINDS:
+		var t := Props.tree(kind, 7.5)
+		var foot := Vector3.ZERO
+		var n := 0
+		for mi in t.get_children():
+			if not ((mi as MeshInstance3D).material_override.resource_name.contains("bark")):
+				continue
+			for v in (mi as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var p: Vector3 = v * (mi as MeshInstance3D).scale.x
+				if p.y < 0.5:
+					foot += p
+					n += 1
+		foot /= maxi(n, 1)
+		_check(n > 0 and Vector2(foot.x, foot.z).length() < 0.3,
+				"tree %d stands on its own trunk (%.2f m off)" % [kind, Vector2(foot.x, foot.z).length()])
+		t.free()
 	for i in 30:
 		await get_tree().physics_frame
 	_check(me.is_on_floor(), "player stands on the ground")
@@ -417,6 +433,19 @@ func _check_guns() -> void:
 	var hip := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(HumanModel._bone_keys(sk).hip)).origin
 	_check(Vector2(hip.x - me.global_position.x, hip.z - me.global_position.z).length() < 0.15,
 			"the body stands over the player's feet")
+	_check(me.model.current_animation() == "pistol_idle", "standing with the gun plays the pistol stance")
+	await _frames(40)
+	var keys := HumanModel._bone_keys(sk)
+	var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(keys.hand_r)).origin
+	_check(me._gun.global_position.distance_to(hand) < 0.15, "the pistol is in the right hand")
+	var lefthand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(keys.hand_l)).origin
+	_check(lefthand.distance_to(hand) < 0.2, "the left hand supports the grip (%.2f m apart)" % lefthand.distance_to(hand))
+	var barrel := -me._gun.global_basis.z.normalized()
+	_check(barrel.dot(me._pose.aim_dir.normalized()) > 0.9, "the barrel points where we aim (%.2f)" % barrel.dot(me._pose.aim_dir.normalized()))
+	var finger_bent := sk.get_bone_pose_rotation(sk.find_bone(keys.middle_02_r)).angle_to(sk.get_bone_rest(sk.find_bone(keys.middle_02_r)).basis.get_rotation_quaternion())
+	_check(finger_bent > 0.4, "the fingers close round the grip (%.2f)" % finger_bent)
+	var skin := (me.model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).skin
+	_check(skin != null and skin.has_meta("aurum_muscle"), "people have the athletic build")
 
 	var spot: Vector3 = mine.pos
 	var target := spot + Vector3(0, 0, 4.0)
@@ -446,6 +475,9 @@ func _check_guns() -> void:
 	_check(Game.ammo == Weapons.MAG - 4, "four bullets used")
 	var down_tag := (city.find_child("Player_997", true, false) as CityPlayer)._tag.text
 	_check(down_tag.begins_with("DOWN"), "others see DOWN over a downed player")
+	await _frames(2)
+	_check((city.find_child("Player_997", true, false) as CityPlayer).model.current_animation() == "down",
+			"a downed player falls to the ground")
 	Game._process_health(Weapons.ROBBER_DOWN_TIME + 0.5)
 	_check(not dana.down and int(dana.hp) == Weapons.GET_UP_HEALTH, "a robber gets up again with %d health" % Weapons.GET_UP_HEALTH)
 	Game._last_hit[997] = Time.get_ticks_msec() - int(Weapons.REGEN_DELAY * 1000) - 1000

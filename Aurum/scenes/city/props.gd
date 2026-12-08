@@ -207,15 +207,19 @@ static func _split_trees() -> void:
 					trunk_base[kind].append(v)
 	inst.free()
 	for kind in TREE_KINDS:
-		# The trunk's foot: the middle of the lowest bark points.
+		# The trunk's foot: the middle of the lowest bark points (the
+		# leaves hang lower than the trunk starts, so only bark counts).
+		var bark_low := INF
+		for v in trunk_base[kind]:
+			bark_low = minf(bark_low, v.y)
 		var foot := Vector3.ZERO
 		var count := 0
 		for v in trunk_base[kind]:
-			if v.y < lowest[kind] + 0.4:
+			if v.y < bark_low + 0.4:
 				foot += v
 				count += 1
 		foot /= maxi(count, 1)
-		foot.y = lowest[kind]
+		foot.y = bark_low
 		var parts := []
 		for key in tools:
 			if not (key as String).begins_with("%d|" % kind):
@@ -232,4 +236,4 @@ static func _split_trees() -> void:
 			moved.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			parts.append([moved, tools[key][1]])
 		_tree_parts[kind] = parts
-		_tree_height[kind] = top[kind] - lowest[kind]
+		_tree_height[kind] = top[kind] - bark_low

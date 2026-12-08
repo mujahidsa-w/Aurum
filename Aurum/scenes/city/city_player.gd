@@ -8,8 +8,13 @@ const RUN_SPEED := 5.2
 const JUMP_SPEED := 4.4
 const ACCEL := 12.0
 const TURN_SPEED := 10.0
-## The walk animation matches WALK_SPEED at 1x; faster playback looks like a run.
-const RUN_ANIM_SPEED := 1.85
+## Ground speed (m/s) each moving animation was captured at: playback is
+## scaled to match, so the feet do not slide.
+const ANIM_SPEED := {
+	"walk": 1.9, "run": 4.6,
+	"pistol_walk": 2.4, "pistol_run": 4.5, "pistol_back": 1.4,
+	"pistol_left": 2.0, "pistol_right": 2.3,
+}
 const STEP_HEIGHT := 0.3           ## curbs and stairs up to this are walked up
 const SMOOTHING := 12.0            ## how fast remote players catch up
 const SNAP_DISTANCE := 6.0         ## further than this: just jump there
@@ -255,7 +260,7 @@ func _move_local(delta: float) -> void:
 		anim_state = Net.Anim.WALK
 	else:
 		anim_state = Net.Anim.IDLE
-	_show_anim(anim_state, ground_speed)
+	_show_anim(anim_state, ground_speed, Vector3(velocity.x, 0, velocity.z))
 
 	# Fell through something: back to the plaza.
 	if position.y < -20.0:
@@ -304,7 +309,7 @@ func _follow_network(delta: float) -> void:
 	anim_state = int(p.anim) & 7
 	armed = (int(p.anim) & Net.ARMED) != 0
 	down = bool(p.get("down", false))
-	_show_anim(anim_state, speed)
+	_show_anim(anim_state, speed, Vector3(position.x - before.x, 0, position.z - before.z))
 
 
 ## Gun, lean and lying down, eased in and out each frame.
@@ -318,40 +323,62 @@ func _update_body(delta: float) -> void:
 		lean_to = 0.16 if running else (0.04 if anim_state == Net.Anim.WALK else 0.0)
 	_lean = lerpf(_lean, lean_to, 1.0 - exp(-6.0 * delta))
 	_down_amount = move_toward(_down_amount, 1.0 if down else 0.0, delta * (2.5 if down else 1.5))
-	model.rotation.x = -PI * 0.5 * ease(_down_amount, -2.0)
-	model.position.y = 0.12 * _down_amount
 	_tag.position.y = lerpf(1.75 * model.look.get("height", 1.0) + 0.3, 0.8, _down_amount)
 	if _pose == null:
 		return
 	_pose.amount = _aim_amount
 	_pose.lean = _lean
 	var forward := Vector3(sin(_facing), 0, cos(_facing))
-	if running or not is_local:
-		# Low and ready: pointing at the ground ahead.
-		_pose.aim_dir = (forward + Vector3.DOWN * (1.4 if running else 0.0)).normalized()
-	else:
+	_pose.aim_dir = forward
+	var pitch_to := 0.0
+	if is_local and not running:
 		var chest := global_position + Vector3(0, Weapons.CHEST, 0)
 		var to := aim_point - chest
-		_pose.aim_dir = to.normalized() if to.length() > 0.5 else forward
+		if to.length() > 0.5:
+			_pose.aim_dir = to.normalized()
+			pitch_to = clampf(asin(clampf(_pose.aim_dir.y, -1.0, 1.0)), -0.9, 0.9)
+	_pose.pitch = lerpf(_pose.pitch, pitch_to, 1.0 - exp(-12.0 * delta))
+	_pose.level = not running
 	if down:
-		_play("idle", 0.0)
+		_play("down", 1.0)
 
 
-func _show_anim(state: int, ground_speed: float) -> void:
+## Picks the animation for what the body is doing; with the gun out the
+## walk follows the direction of travel (forward, back or sideways).
+func _show_anim(state: int, ground_speed: float, motion: Vector3) -> void:
 	if down:
 		return
+	var holding := armed and not in_car
+	var anim := "idle"
 	match state:
 		Net.Anim.DANCE:
-			_play("dance", 1.0)
+			anim = "dance"
 		Net.Anim.RUN:
-			_play("walk", clampf(ground_speed / RUN_SPEED, 0.6, 1.2) * RUN_ANIM_SPEED)
+			anim = "pistol_run" if holding else "run"
 		Net.Anim.WALK:
-			_play("walk", clampf(ground_speed / WALK_SPEED, 0.6, 1.3))
+			anim = "walk"
+			if holding:
+				var fwd := Vector3(sin(_facing), 0, cos(_facing))
+				var left := Vector3(fwd.z, 0, -fwd.x)
+				var m := motion.normalized()
+				var ahead := m.dot(fwd)
+				var aside := m.dot(left)
+				if ahead > 0.5:
+					anim = "pistol_walk"
+				elif ahead < -0.5:
+					anim = "pistol_back"
+				else:
+					anim = "pistol_left" if aside > 0.0 else "pistol_right"
 		_:
-			_play("idle", 1.0)
+			anim = "pistol_idle" if holding else "idle"
+	var speed := 1.0
+	if ANIM_SPEED.has(anim):
+		speed = clampf(ground_speed / ANIM_SPEED[anim], 0.6, 1.5)
+	_play(anim, speed)
 
 
 func _play(anim: String, speed: float) -> void:
 	if model.current_animation() != anim:
-		model.play(anim, 0.25)
+		# Getting up from the ground takes longer to blend.
+		model.play(anim, 0.6 if model.current_animation() == "down" else 0.25)
 	model.set_speed(speed)
