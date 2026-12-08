@@ -8,6 +8,7 @@ signal load_failed(path: String)
 const LOADING_SCENE := "res://scenes/loading/loading.tscn"
 const LOBBY := "res://scenes/lobby/lobby.tscn"
 const CREATOR := "res://scenes/creator/creator.tscn"
+const CITY := "res://scenes/city/city.tscn"
 const MIN_LOADING_TIME := 1.4
 const FADE_TIME := 0.25
 
@@ -59,6 +60,11 @@ func go_home() -> void:
 		go_to(LOBBY, Characters.files_for([Account.character]))
 	else:
 		go_to_creator()
+
+
+## Into the city, with every character model loaded (anyone may be there).
+func go_to_city() -> void:
+	go_to(CITY, Characters.all_files())
 
 
 func go_to_creator() -> void:

@@ -1,0 +1,328 @@
+extends Node
+## Online play. One server holds the truth about who is in the city; every
+## player sends their own movement to it and receives everyone else's.
+##
+## All messages go through this autoload (always at /root/Net), so they work
+## whatever scene each computer is showing. The server is either a player who
+## hosts (listen server) or a dedicated server started with:
+##   godot --headless --path . -- --server [--port 24680]
+
+signal joined                      ## our hello was accepted; players is filled
+signal join_failed(reason: String) ## could not connect or was turned away
+signal disconnected(reason: String)
+signal player_added(id: int)
+signal player_removed(id: int)
+
+## Bumped whenever messages change, so old builds are turned away politely.
+const PROTOCOL := 1
+const DEFAULT_PORT := 24680
+const MAX_PLAYERS := 32
+const SEND_RATE := 20.0            ## state messages per second, each way
+const MAX_SPEED := 9.0             ## m/s, a little above sprinting
+const CONNECT_TIMEOUT := 8.0
+
+enum Anim { IDLE, WALK, RUN, DANCE }
+
+## peer id -> {"name", "look", "pos": Vector3, "yaw": float, "anim": int}
+var players: Dictionary = {}
+var local_id: int = 0
+var dedicated: bool = false
+var address: String = ""
+var port: int = DEFAULT_PORT
+
+var _send_timer: float = 0.0
+var _hello_sent: bool = false
+var _connecting: float = -1.0
+var _last_state_time := {}         ## peer id -> ticks msec of last accepted state
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+
+func is_online() -> bool:
+	return multiplayer.multiplayer_peer != null \
+			and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer \
+			and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+func is_server() -> bool:
+	return is_online() and multiplayer.is_server()
+
+
+# --- Starting and stopping ---------------------------------------------------
+
+## Host a city on this device and play in it. Returns "" or an error.
+func host(on_port: int = DEFAULT_PORT) -> String:
+	leave()
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(on_port, MAX_PLAYERS)
+	if err != OK:
+		return "Could not open port %d (is another server running?)" % on_port
+	multiplayer.multiplayer_peer = peer
+	port = on_port
+	address = ""
+	local_id = 1
+	_add_player(1, {"name": Account.display_name, "look": Account.character})
+	_hello_sent = true
+	joined.emit.call_deferred()
+	return ""
+
+
+## Server with no player of its own (for a PC or cloud machine).
+func start_dedicated(on_port: int = DEFAULT_PORT) -> String:
+	leave()
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_server(on_port, MAX_PLAYERS) != OK:
+		return "Could not open port %d" % on_port
+	multiplayer.multiplayer_peer = peer
+	dedicated = true
+	port = on_port
+	local_id = 1
+	print("Aurum server listening on port %d" % on_port)
+	return ""
+
+
+## Play alone without any connection (practice, and tests).
+func play_offline() -> void:
+	leave()
+	local_id = 1
+	_add_player(1, {"name": Account.display_name, "look": Account.character})
+	joined.emit.call_deferred()
+
+
+## This device's address on the local network, for friends to join.
+func lan_address() -> String:
+	for ip in IP.get_local_addresses():
+		if ip.begins_with("192.168.") or ip.begins_with("10.") or ip.begins_with("172."):
+			return ip
+	return ""
+
+
+## Connect to a server. Wait for `joined` or `join_failed`.
+func join(to_address: String, on_port: int = DEFAULT_PORT) -> String:
+	leave()
+	to_address = to_address.strip_edges()
+	if to_address == "":
+		return "Enter the server address."
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_client(to_address, on_port) != OK:
+		return "Could not reach %s" % to_address
+	multiplayer.multiplayer_peer = peer
+	address = to_address
+	port = on_port
+	_connecting = CONNECT_TIMEOUT
+	return ""
+
+
+func leave() -> void:
+	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	players.clear()
+	_last_state_time.clear()
+	local_id = 0
+	dedicated = false
+	_hello_sent = false
+	_connecting = -1.0
+
+
+# --- Our own player ----------------------------------------------------------
+
+## The city calls this every physics frame with our player's state; it is
+## sent to the server at SEND_RATE.
+func update_local_state(pos: Vector3, yaw: float, anim: int, delta: float) -> void:
+	if not players.has(local_id):
+		return
+	var me: Dictionary = players[local_id]
+	me.pos = pos
+	me.yaw = yaw
+	me.anim = anim
+	_send_timer -= delta
+	if _send_timer > 0.0:
+		return
+	_send_timer = 1.0 / SEND_RATE
+	if is_server():
+		_broadcast_snapshot()
+	elif is_online():
+		_state.rpc_id(1, pos, yaw, anim)
+
+
+func _process(delta: float) -> void:
+	if _connecting > 0.0:
+		_connecting -= delta
+		if _connecting <= 0.0:
+			leave()
+			join_failed.emit("The server did not answer.")
+	# A dedicated server has no player of its own to drive the snapshots.
+	if dedicated and is_server():
+		_send_timer -= delta
+		if _send_timer <= 0.0:
+			_send_timer = 1.0 / SEND_RATE
+			_broadcast_snapshot()
+
+
+# --- Connection events -------------------------------------------------------
+
+func _on_connected() -> void:
+	_connecting = -1.0
+	local_id = multiplayer.get_unique_id()
+	_hello.rpc_id(1, PROTOCOL, Account.display_name, Account.character)
+	_hello_sent = true
+
+
+func _on_connection_failed() -> void:
+	leave()
+	join_failed.emit("Could not connect to the server.")
+
+
+func _on_server_disconnected() -> void:
+	leave()
+	disconnected.emit("The server closed.")
+
+
+func _on_peer_connected(_id: int) -> void:
+	pass  # nothing until the peer says hello
+
+
+func _on_peer_disconnected(id: int) -> void:
+	if not multiplayer.is_server() or not players.has(id):
+		return
+	_remove_player(id)
+	_player_left.rpc(id)
+
+
+# --- Messages ----------------------------------------------------------------
+
+## Client -> server, once: who I am. The server checks everything.
+@rpc("any_peer", "call_remote", "reliable")
+func _hello(protocol: int, player_name: String, look: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if players.has(id):
+		return
+	if protocol != PROTOCOL:
+		_refuse.rpc_id(id, "Update the game to play on this server.")
+		_kick_later(id)
+		return
+	if players.size() >= MAX_PLAYERS:
+		_refuse.rpc_id(id, "The server is full.")
+		_kick_later(id)
+		return
+	var clean_name := player_name.strip_edges().left(Account.MAX_NAME)
+	if Account.validate_name(clean_name) != "":
+		clean_name = "Player%d" % (id % 10000)
+	_add_player(id, {"name": clean_name, "look": look})
+	# Tell the newcomer about everyone, and everyone about the newcomer.
+	_welcome.rpc_id(id, players)
+	for other in players:
+		if other != id and other != 1:
+			_player_joined.rpc_id(other, id, _public(players[id]))
+	if not dedicated:
+		player_added.emit(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _welcome(all: Dictionary) -> void:
+	players.clear()
+	for id in all:
+		_add_player(int(id), all[id])
+	joined.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _refuse(reason: String) -> void:
+	leave()
+	join_failed.emit(reason)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _player_joined(id: int, info: Dictionary) -> void:
+	_add_player(id, info)
+	player_added.emit(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _player_left(id: int) -> void:
+	_remove_player(id)
+
+
+## Client -> server: where my player is now.
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _state(pos: Vector3, yaw: float, anim: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not players.has(id) or not pos.is_finite() or not is_finite(yaw):
+		return
+	var p: Dictionary = players[id]
+	var now := Time.get_ticks_msec()
+	var dt := maxf((now - int(_last_state_time.get(id, now - 1000))) / 1000.0, 0.05)
+	_last_state_time[id] = now
+	# Refuse impossible jumps: keep the last good spot. Falling is allowed.
+	var moved := Vector2(pos.x - p.pos.x, pos.z - p.pos.z).length()
+	if moved > MAX_SPEED * dt + 1.0:
+		return
+	p.pos = pos
+	p.yaw = wrapf(yaw, -PI, PI)
+	p.anim = clampi(anim, 0, Anim.size() - 1)
+
+
+## Server -> clients: everyone's state, several times a second.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _snapshot(ids: PackedInt32Array, data: PackedFloat32Array) -> void:
+	for i in ids.size():
+		var id := ids[i]
+		if id == local_id or not players.has(id):
+			continue
+		var p: Dictionary = players[id]
+		p.pos = Vector3(data[i * 5], data[i * 5 + 1], data[i * 5 + 2])
+		p.yaw = data[i * 5 + 3]
+		p.anim = int(data[i * 5 + 4])
+
+
+func _broadcast_snapshot() -> void:
+	if players.size() < 2 and not dedicated:
+		return
+	var ids := PackedInt32Array()
+	var data := PackedFloat32Array()
+	for id in players:
+		var p: Dictionary = players[id]
+		ids.append(id)
+		data.append_array([p.pos.x, p.pos.y, p.pos.z, p.yaw, float(p.anim)])
+	_snapshot.rpc(ids, data)
+
+
+# --- Helpers -----------------------------------------------------------------
+
+func _add_player(id: int, info: Dictionary) -> void:
+	var spawn := CityLayout.spawn_point(id)
+	players[id] = {
+		"name": str(info.get("name", "Player")),
+		"look": Characters.sanitize(info.get("look", {}) if info.get("look") is Dictionary else {}),
+		"pos": info.get("pos", spawn.origin) if info.get("pos") is Vector3 else spawn.origin,
+		"yaw": float(info.get("yaw", spawn.basis.get_euler().y)),
+		"anim": int(info.get("anim", Anim.IDLE)),
+	}
+
+
+func _remove_player(id: int) -> void:
+	players.erase(id)
+	_last_state_time.erase(id)
+	player_removed.emit(id)
+
+
+func _public(p: Dictionary) -> Dictionary:
+	return {"name": p.name, "look": p.look, "pos": p.pos, "yaw": p.yaw, "anim": p.anim}
+
+
+func _kick_later(id: int) -> void:
+	await get_tree().create_timer(0.5).timeout
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).disconnect_peer(id)

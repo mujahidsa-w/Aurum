@@ -20,6 +20,17 @@ func _run() -> void:
 	get_tree().current_scene = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	Account.reload(TEST_SAVE)
+	if OS.get_cmdline_user_args().has("--city"):
+		# Quick path: only the city.
+		Account.register("Mojo", "secret123", "secret123")
+		Account.save_character({"base": "nathan", "height": 1.0})
+		Net.play_offline()
+		get_tree().change_scene_to_file(SceneLoader.CITY)
+		await _until(func() -> bool: return _scene_is("City"))
+		await _city_shots()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+		get_tree().quit()
+		return
 
 	get_tree().change_scene_to_file("res://scenes/boot/boot.tscn")
 	await _frames(40)
@@ -72,13 +83,70 @@ func _run() -> void:
 	await _frames(5)
 
 	_find("PlayButton").pressed.emit()
-	await _until(func() -> bool: return _scene_is("Run") and not SceneLoader.busy)
 	await _frames(20)
-	await _shot("7_run")
+	await _shot("7_play")
+	_find("PracticeButton").pressed.emit()
+	await _until(func() -> bool: return _scene_is("City") and not SceneLoader.busy)
+	await _city_shots()
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	print("Screenshots saved to ", _out)
 	get_tree().quit()
+
+
+## The city: our player at the plaza with a second (pretend) player dancing
+## next to them, a walk down the street, and the view from above.
+func _city_shots() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	var friend_pos := me.global_position + Basis(Vector3.UP, me._facing) * Vector3(1.6, 0, 2.2)
+	Net.players[999] = {"name": "Layla", "look": Characters.sanitize({"base": "claudia"}),
+			"pos": friend_pos, "yaw": me._facing + PI * 0.8, "anim": Net.Anim.DANCE}
+	Net.player_added.emit(999)
+	city.cam.yaw = me._facing + 0.5
+	city.cam.pitch = deg_to_rad(-8)
+	await _frames(90)
+	await _shot("8a_city_plaza")
+
+	# Walk out of the plaza toward the bank.
+	city.set_physics_process(false)
+	city.cam.yaw = me._facing
+	me.camera_yaw = me._facing
+	for i in 150:
+		me.move_input = Vector2(0, 1)
+		me.sprint = true
+		await get_tree().physics_frame
+	me.move_input = Vector2.ZERO
+	me.sprint = false
+	await _frames(40)
+	await _shot("8b_city_bank")
+
+	# Down a street.
+	var c := CityLayout.block_center(Vector2i(1, 3))
+	me.global_position = c + Vector3(CityLayout.BLOCK * 0.5 + CityLayout.STREET * 0.5, 0.05, 0)
+	me._facing = 0.0
+	me.camera_yaw = 0.0
+	city.cam.yaw = 0.0
+	city.cam.pitch = deg_to_rad(-4)
+	for i in 50:
+		me.move_input = Vector2(0, 1)
+		await get_tree().physics_frame
+	await _frames(30)
+	await _shot("8c_city_street")
+
+	# From above.
+	var top := Camera3D.new()
+	city.add_child(top)
+	top.far = 1500
+	top.look_at_from_position(Vector3(-170, 140, 210), Vector3(10, 0, -10))
+	top.current = true
+	await _frames(30)
+	await _shot("8d_city_overview")
+	top.queue_free()
+	city.cam.camera.current = true
+	_find("MenuButton").pressed.emit()
+	await _frames(20)
+	await _shot("8e_city_menu")
 
 
 func _shot(file: String) -> void:

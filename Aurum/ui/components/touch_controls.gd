@@ -1,0 +1,101 @@
+class_name TouchControls
+extends Control
+## On-screen controls for phones and tablets. The left half of the screen is
+## a floating stick (it appears where the thumb lands; push it far to run),
+## the right half turns the camera, plus Jump and Dance buttons.
+
+signal look_dragged(delta_px: Vector2)
+signal jump_pressed
+signal dance_pressed
+
+const STICK_RADIUS := 130.0
+const RUN_AT := 0.85              ## stick pushed past this runs
+
+var move := Vector2.ZERO          ## x right, y forward
+var running := false
+
+var _stick_finger: int = -1
+var _stick_origin := Vector2.ZERO
+var _look_finger: int = -1
+var _look_last := Vector2.ZERO
+var _base: Panel
+var _knob: Panel
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_PASS
+
+	_base = Panel.new()
+	_base.size = Vector2.ONE * STICK_RADIUS * 2
+	_base.add_theme_stylebox_override("panel", UiTheme.box(Color(1, 1, 1, 0.08), int(STICK_RADIUS), 3, Color(1, 1, 1, 0.25)))
+	_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_base)
+	_knob = Panel.new()
+	_knob.size = Vector2.ONE * 110
+	_knob.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.GOLD, 0.55), 55))
+	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_knob)
+	_show_stick(false)
+
+	var buttons := VBoxContainer.new()
+	buttons.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	buttons.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	buttons.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	buttons.offset_right = -60
+	buttons.offset_bottom = -60
+	buttons.add_theme_constant_override("separation", 22)
+	add_child(buttons)
+	for item in [["Dance", dance_pressed], ["Jump", jump_pressed]]:
+		var b := UiTheme.button(item[0], "GhostButton" if item[0] == "Dance" else "PrimaryButton")
+		b.name = "Touch" + item[0]
+		b.custom_minimum_size = Vector2(190, 120 if item[0] == "Jump" else 84)
+		b.focus_mode = Control.FOCUS_NONE
+		var sig: Signal = item[1]
+		b.button_down.connect(func() -> void: sig.emit())
+		buttons.add_child(b)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed:
+			if t.position.x < size.x * 0.5 and _stick_finger == -1:
+				_stick_finger = t.index
+				_stick_origin = t.position
+				_show_stick(true)
+				_update_stick(t.position)
+			elif t.position.x >= size.x * 0.5 and _look_finger == -1:
+				_look_finger = t.index
+				_look_last = t.position
+		else:
+			if t.index == _stick_finger:
+				_stick_finger = -1
+				move = Vector2.ZERO
+				running = false
+				_show_stick(false)
+			elif t.index == _look_finger:
+				_look_finger = -1
+		accept_event()
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		if d.index == _stick_finger:
+			_update_stick(d.position)
+		elif d.index == _look_finger:
+			look_dragged.emit(d.position - _look_last)
+			_look_last = d.position
+		accept_event()
+
+
+func _update_stick(pos: Vector2) -> void:
+	var offset := (pos - _stick_origin).limit_length(STICK_RADIUS)
+	var v := offset / STICK_RADIUS
+	move = Vector2(v.x, -v.y)
+	running = v.length() > RUN_AT
+	_base.position = _stick_origin - _base.size * 0.5
+	_knob.position = _stick_origin + offset - _knob.size * 0.5
+
+
+func _show_stick(on: bool) -> void:
+	_base.visible = on
+	_knob.visible = on

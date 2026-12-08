@@ -18,11 +18,32 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `scenes/lobby` | Main lobby: profile, coins, game modes, your character in 3D, daily reward, settings |
 | `data/characters.gd` | The realistic base people and which file each animation comes from |
 | `ui/components/human_model.gd` | Loads a person and plays the shared animations on them (all models share one skeleton) |
-| `scenes/run` | Placeholder for the gameplay |
-| `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings window |
+| `scenes/city` | The open city: players, third-person camera, HUD and pause menu |
+| `world/city_builder.gd` | Builds the city: streets, buildings with lit windows, the bank, plaza, police station, hideout, park |
+| `data/city_layout.gd` | The city plan (same seed on every device) and where players spawn |
+| `autoload/net.gd` | Online play: host, join, dedicated server, player list and movement sync |
+| `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings, play window, touch controls |
 | `tests/` | Automated checks |
 
 Physics uses Godot's built-in **Jolt Physics**.
+
+## Playing online
+Press **PLAY** in the lobby:
+- **Host a city**: you play and run the server. Friends on the same Wi-Fi join with the address shown at the top left of the city.
+- **Join**: type the host's or server's address.
+- **Practice alone**: no network.
+
+Dedicated server (a PC or cloud machine, no player of its own), port 24680 by default (UDP):
+```
+godot --headless --path . -- --server --port 24680
+```
+Players send their own movement 20 times a second; the server checks it (no
+impossible speeds) and sends everyone's positions back. Playing over the internet
+needs the server's UDP port open; a hosted server and online accounts come later.
+
+Controls: WASD or a gamepad stick to move, Shift to run, Space to jump, G to dance,
+mouse to look, Esc for the menu. On phones: drag on the left half to move (push
+far to run), drag on the right half to look, plus Jump and Dance buttons.
 
 ## Accounts
 Accounts are stored **on the device only** for now (passwords are salted and hashed).
@@ -32,12 +53,18 @@ Online accounts need a backend; only `autoload/account.gd` will change when it i
 ```
 godot --headless --path . res://tests/flow_test.tscn
 ```
-Plays through boot, login, lobby, the game and back, sign-out and guest mode. Prints `ALL TESTS PASSED`.
+Plays through boot, login, the character creator, lobby, walking in the city and back, sign-out and guest mode. Prints `ALL TESTS PASSED`.
+
+Online test, with a real dedicated server and a bot started as separate programs:
+```
+godot --headless --path . res://tests/net_test.tscn
+```
 
 Screenshots of every screen (needs a display):
 ```
 godot --path . res://tests/screenshots.tscn -- <output folder>
 ```
+Add `--city` after the folder for only the city shots.
 
 ## Exporting
 Presets for Windows, Android and iOS are in `export_presets.cfg`.

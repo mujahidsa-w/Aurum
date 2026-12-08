@@ -39,6 +39,12 @@ func play(anim: String, blend: float = 0.3) -> void:
 		player.play("aurum/" + anim, blend)
 
 
+## Playback speed of the current animation (a faster walk makes a run).
+func set_speed(speed: float) -> void:
+	if player:
+		player.speed_scale = speed
+
+
 func current_animation() -> String:
 	return _current_anim
 

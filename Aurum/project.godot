@@ -18,6 +18,7 @@ UiTheme="*res://autoload/ui_theme.gd"
 Settings="*res://autoload/settings.gd"
 Account="*res://autoload/account.gd"
 SceneLoader="*res://autoload/scene_loader.gd"
+Net="*res://autoload/net.gd"
 
 [display]
 

@@ -6,6 +6,11 @@ const LOGIN := "res://scenes/login/login.tscn"
 
 
 func _ready() -> void:
+	# Dedicated server:  godot --headless --path . -- --server [--port N]
+	var args := OS.get_cmdline_user_args()
+	if args.has("--server"):
+		_start_server(args)
+		return
 	add_child(AurumBackground.new())
 
 	var center := CenterContainer.new()
@@ -23,3 +28,16 @@ func _ready() -> void:
 		SceneLoader.go_home()
 	else:
 		SceneLoader.go_to(LOGIN)
+
+
+func _start_server(args: PackedStringArray) -> void:
+	var port := Net.DEFAULT_PORT
+	var i := args.find("--port")
+	if i >= 0 and i + 1 < args.size():
+		port = int(args[i + 1])
+	var err := Net.start_dedicated(port)
+	if err != "":
+		printerr(err)
+		get_tree().quit(1)
+		return
+	get_tree().change_scene_to_file.call_deferred(SceneLoader.CITY)

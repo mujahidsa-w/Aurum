@@ -24,7 +24,7 @@ var xp: int = 0
 var coins: int = 0
 var gems: int = 0
 var last_daily: String = ""
-var selected_mode: String = "solo"
+var selected_mode: String = "city"
 ## Appearance for the 3D character: {"gender", "base", "height"}. Empty until
 ## the player finishes the character creator. Small on purpose: it is what
 ## gets sent to other players online.
@@ -170,7 +170,7 @@ func _new_profile(user_name: String, salt: String, pw_hash: String) -> Dictionar
 	return {
 		"name": user_name, "salt": salt, "hash": pw_hash,
 		"level": 1, "xp": 0, "coins": START_COINS, "gems": START_GEMS,
-		"last_daily": "", "mode": "solo",
+		"last_daily": "", "mode": "city",
 		"character": {},
 	}
 
@@ -193,7 +193,7 @@ func _load_profile(key: String) -> void:
 	coins = int(d.get("coins", 0))
 	gems = int(d.get("gems", 0))
 	last_daily = str(d.get("last_daily", ""))
-	selected_mode = str(d.get("mode", "solo"))
+	selected_mode = str(d.get("mode", "city"))
 	var saved: Dictionary = d.get("character", {})
 	character = Characters.sanitize(saved) if not saved.is_empty() else {}
 

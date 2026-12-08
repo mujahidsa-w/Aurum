@@ -2,12 +2,12 @@ extends Control
 ## Loading screen: logo, progress bar, percentage and rotating tips.
 
 const TIPS := [
-	"Gold is heavy: the more you carry, the slower you run.",
-	"Slide under lasers instead of jumping over them.",
+	"Hold Shift, or push the stick all the way, to run.",
+	"Host a city and friends on the same Wi-Fi can join you.",
+	"The Aurum Bank faces the plaza. Remember the way.",
 	"Claim your daily reward in the lobby every day.",
-	"Upgrades stay with you between runs.",
-	"Some walls are not as solid as they look.",
-	"Silence is golden. Noise brings the guards.",
+	"Press G, or tap Dance, to show off in the plaza.",
+	"The police station is on the west side of town.",
 ]
 
 var _bar: ProgressBar

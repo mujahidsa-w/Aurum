@@ -85,8 +85,9 @@ func _run() -> void:
 	_check(Account.coins == Account.START_COINS + Account.DAILY_REWARD, "daily reward adds coins")
 	_check(daily.disabled, "daily reward cannot be claimed twice")
 	_check((_node("Mode_ranked") as Button).disabled, "ranked is locked at level 1")
-	_press("Mode_daily")
-	_check(Account.selected_mode == "daily", "mode selection is saved")
+	_check((_node("Mode_heist") as Button).disabled, "bank heist is shown as coming soon")
+	_press("Mode_city")
+	_check(Account.selected_mode == "city", "mode selection is saved")
 	_press("SettingsButton")
 	_check(_node("SettingsDialog") != null, "settings dialog opens")
 	_press("CloseButton")
@@ -95,11 +96,20 @@ func _run() -> void:
 
 	var coins_now := Account.coins
 
-	# Play -> run -> back
+	# Play -> practice in the city -> walk -> leave
 	_press("PlayButton")
-	_check(await _wait_for("Run"), "play goes through loading to the run")
-	_press("BackButton")
-	_check(await _wait_for("Lobby"), "back returns to lobby")
+	_check(_node("PlayDialog") != null, "play opens the enter-the-city window")
+	_type("AddressField", "")
+	_press("JoinButton")
+	_check((_node("StatusLabel") as Label).text != "", "joining with no address explains why")
+	_press("PracticeButton")
+	_check(await _wait_for("City"), "practice opens the city")
+	await _check_city()
+	_press("MenuButton")
+	_check(_node("PauseMenu").visible, "menu opens")
+	_press("LeavecityButton")
+	_check(await _wait_for("Lobby"), "leave city returns to lobby")
+	_check(Net.players.is_empty(), "leaving clears the player list")
 
 	# Sign out, then sign in again: progress kept
 	_press("SettingsButton")
@@ -112,7 +122,7 @@ func _run() -> void:
 	_check(await _wait_for("Lobby"), "sign in leads to lobby")
 	_check(Account.coins == coins_now, "coins kept after sign in")
 	_check(Account.character.base == "claudia", "character kept after sign in")
-	_check(Account.selected_mode == "daily", "mode kept after sign in")
+	_check(Account.selected_mode == "city", "mode kept after sign in")
 
 	# Session is remembered across restarts
 	Account.reload(TEST_SAVE)
@@ -156,6 +166,50 @@ func _check_animations(h: HumanModel, who: String) -> void:
 	var moving := not poses[0].is_equal_approx(poses[1]) or not poses[1].is_equal_approx(poses[2])
 	var off_rest := not poses[2].is_equal_approx(sk.get_bone_rest(arm).basis.get_rotation_quaternion())
 	_check(h.player.is_playing() and moving and off_rest, "%s: animation moves the arm" % who)
+
+## Our player stands in the plaza, walks forward with the controls, and
+## steps up onto the sidewalk curb.
+func _check_city() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	city.set_physics_process(false)  # the test drives the controls itself
+	_check(me != null and me.model.look.base == "claudia", "our character is in the city")
+	_check(city.builder.shape_count() > 200, "city has collision (%d boxes)" % city.builder.shape_count())
+	for i in 30:
+		await get_tree().physics_frame
+	_check(me.is_on_floor(), "player stands on the ground")
+	var start := me.global_position
+	me.move_input = Vector2(0, 1)
+	me.camera_yaw = 0.0
+	for i in 60:
+		me.move_input = Vector2(0, 1)
+		await get_tree().physics_frame
+	var walked := me.global_position - start
+	_check(walked.z > 1.0 and absf(walked.x) < 0.3, "forward walks where the camera looks (%s)" % walked)
+	_check(me.anim_state == Net.Anim.WALK, "walking plays the walk")
+	me.sprint = true
+	for i in 40:
+		me.move_input = Vector2(0, 1)
+		me.sprint = true
+		await get_tree().physics_frame
+	_check(me.anim_state == Net.Anim.RUN, "sprint plays the run")
+	# Off the curb onto the street, then back up.
+	var c := CityLayout.block_center(CityLayout.PLAZA)
+	me.global_position = c + Vector3(0, CityLayout.CURB + 0.05, CityLayout.BLOCK * 0.5 - 1.0)
+	me.camera_yaw = 0.0
+	for i in 40:
+		me.move_input = Vector2(0, 1)
+		await get_tree().physics_frame
+	_check(me.global_position.y < 0.05, "walked down onto the street (y=%.2f)" % me.global_position.y)
+	me.camera_yaw = PI
+	for i in 60:
+		me.move_input = Vector2(0, 1)
+		await get_tree().physics_frame
+	_check(me.global_position.y > CityLayout.CURB - 0.02, "walked back up the curb (y=%.2f)" % me.global_position.y)
+	me.move_input = Vector2.ZERO
+	me.sprint = false
+	city.set_physics_process(true)
+
 
 func _check(ok: bool, what: String) -> void:
 	print(("PASS  " if ok else "FAIL  ") + what)

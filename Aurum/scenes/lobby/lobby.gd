@@ -3,11 +3,11 @@ extends Control
 ## daily reward, navigation and the PLAY button.
 
 const LOGIN := "res://scenes/login/login.tscn"
-const RUN := "res://scenes/run/run.tscn"
 
+## "soon": shown but not playable yet.
 const MODES := [
-	{"id": "solo", "name": "Solo Run", "desc": "Grab the gold and escape.", "unlock": 1},
-	{"id": "daily", "name": "Daily Heist", "desc": "A new route every day.", "unlock": 1},
+	{"id": "city", "name": "Open City", "desc": "Explore with other players.", "unlock": 1},
+	{"id": "heist", "name": "Bank Heist", "desc": "Cops vs robbers.", "unlock": 1, "soon": true},
 	{"id": "ranked", "name": "Ranked", "desc": "Climb the leaderboard.", "unlock": 5},
 ]
 
@@ -172,8 +172,8 @@ func _build_side_cards() -> VBoxContainer:
 	nv.add_theme_constant_override("separation", 8)
 	news.add_child(nv)
 	nv.add_child(UiTheme.label("NEWS", "MutedLabel"))
-	nv.add_child(UiTheme.label("Welcome to Aurum", "GoldLabel"))
-	var body := UiTheme.label("Early build. The city, roles and online play are on the way.", "SmallLabel")
+	nv.add_child(UiTheme.label("The city is open", "GoldLabel"))
+	var body := UiTheme.label("Host a city or join a friend. Cops, robbers and the bank heist are next.", "SmallLabel")
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nv.add_child(body)
 	v.add_child(news)
@@ -235,12 +235,18 @@ func _refresh() -> void:
 
 	for mode in MODES:
 		var b: Button = _mode_buttons[mode.id]
-		var locked: bool = Account.level < int(mode.unlock)
+		var soon: bool = mode.get("soon", false)
+		var locked: bool = soon or Account.level < int(mode.unlock)
 		b.disabled = locked
 		var title := b.find_child("Title", true, false) as Label
 		var desc := b.find_child("Desc", true, false) as Label
 		title.modulate = Color(1, 1, 1, 0.45) if locked else Color.WHITE
-		desc.text = ("Locked · reach level %d" % mode.unlock) if locked else str(mode.desc)
+		if soon:
+			desc.text = "%s · Coming soon" % mode.desc
+		elif locked:
+			desc.text = "Locked · reach level %d" % mode.unlock
+		else:
+			desc.text = str(mode.desc)
 		b.set_pressed_no_signal(mode.id == Account.selected_mode and not locked)
 	var current := _current_mode()
 	_play.tooltip_text = current.name
@@ -248,7 +254,7 @@ func _refresh() -> void:
 
 func _current_mode() -> Dictionary:
 	for mode in MODES:
-		if mode.id == Account.selected_mode and Account.level >= int(mode.unlock):
+		if mode.id == Account.selected_mode and Account.level >= int(mode.unlock) and not mode.get("soon", false):
 			return mode
 	return MODES[0]
 
@@ -269,7 +275,10 @@ func _on_claim_daily() -> void:
 func _on_play() -> void:
 	Settings.vibrate(40)
 	Account.select_mode(_current_mode().id)
-	SceneLoader.go_to(RUN)
+	var d := PlayDialog.new()
+	d.name = "PlayDialog"
+	d.closed.connect(func() -> void: _play.grab_focus())
+	add_child(d)
 
 
 func _coming_soon(item: String) -> void:

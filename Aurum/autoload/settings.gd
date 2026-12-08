@@ -11,6 +11,7 @@ var music_volume: float = 0.8
 var sfx_volume: float = 0.8
 var quality: int = 1
 var vibration: bool = true
+var last_server: String = ""
 
 
 func _ready() -> void:
@@ -28,6 +29,7 @@ func load_settings() -> void:
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
 	quality = clampi(int(cfg.get_value("graphics", "quality", quality)), 0, QUALITY_NAMES.size() - 1)
 	vibration = bool(cfg.get_value("controls", "vibration", vibration))
+	last_server = str(cfg.get_value("online", "last_server", last_server))
 
 
 func save_settings() -> void:
@@ -36,6 +38,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("graphics", "quality", quality)
 	cfg.set_value("controls", "vibration", vibration)
+	cfg.set_value("online", "last_server", last_server)
 	cfg.save(PATH)
 
 

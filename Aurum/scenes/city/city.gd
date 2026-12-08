@@ -1,0 +1,281 @@
+extends Node3D
+## The open city: builds the world, puts every connected player in it and
+## gives ours the camera and controls.
+
+const LOGIN := "res://scenes/login/login.tscn"
+
+var local_player: CityPlayer
+var cam: ThirdPersonCamera
+var touch: TouchControls
+var builder: CityBuilder
+
+var _players: Node3D
+var _hud: CanvasLayer
+var _status: Label
+var _count: Label
+var _menu: Control
+var _mouse_captured: bool = false
+
+
+func _ready() -> void:
+	Controls.ensure()
+	_build_world()
+	_players = Node3D.new()
+	_players.name = "Players"
+	add_child(_players)
+	_build_hud()
+
+	Net.player_added.connect(_spawn)
+	Net.player_removed.connect(_despawn)
+	Net.disconnected.connect(_on_disconnected)
+	if not Net.dedicated and Net.players.is_empty():
+		Net.play_offline()  # opened without a connection: practice alone
+	for id in Net.players:
+		_spawn(id)
+	_refresh_status()
+
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+# --- World -------------------------------------------------------------------
+
+func _build_world() -> void:
+	var env := Environment.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.16, 0.22, 0.38)
+	sky_mat.sky_horizon_color = Color(0.93, 0.66, 0.45)
+	sky_mat.sky_curve = 0.12
+	sky_mat.ground_horizon_color = Color(0.55, 0.42, 0.34)
+	sky_mat.ground_bottom_color = Color(0.12, 0.1, 0.1)
+	sky_mat.sun_angle_max = 18.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.75
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.62, 0.5, 0.45)
+	env.fog_density = 0.0022
+	env.fog_sky_affect = 0.25
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-22, -38, 0)
+	sun.light_color = Color(1.0, 0.8, 0.6)
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 110.0
+	sun.directional_shadow_blend_splits = true
+	add_child(sun)
+
+	builder = CityBuilder.new()
+	builder.name = "CityGeometry"
+	add_child(builder)
+	builder.build()
+
+
+# --- Players -----------------------------------------------------------------
+
+func _spawn(id: int) -> void:
+	if Net.dedicated or _players.has_node("Player_%d" % id) or not Net.players.has(id):
+		return
+	var p := CityPlayer.new()
+	var local := id == Net.local_id
+	p.setup(id, Net.players[id], local)
+	_players.add_child(p)
+	if local:
+		local_player = p
+		cam = ThirdPersonCamera.new()
+		cam.name = "Camera"
+		add_child(cam)
+		cam.follow(p)
+	_refresh_status()
+
+
+func _despawn(id: int) -> void:
+	var n := _players.get_node_or_null("Player_%d" % id)
+	if n:
+		n.queue_free()
+	_refresh_status.call_deferred()
+
+
+func _physics_process(_delta: float) -> void:
+	if local_player == null:
+		return
+	var move := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	var sprint := Input.is_action_pressed("sprint")
+	if touch and touch.move != Vector2.ZERO:
+		move = touch.move
+		sprint = touch.running
+	if _menu.visible:
+		move = Vector2.ZERO
+	local_player.move_input = move
+	local_player.sprint = sprint
+	local_player.camera_yaw = cam.yaw
+
+
+# --- Input -------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("menu"):
+		_toggle_menu(not _menu.visible)
+		get_viewport().set_input_as_handled()
+		return
+	if _menu.visible or local_player == null:
+		return
+	if event.is_action_pressed("jump"):
+		local_player.jump_requested = true
+	elif event.is_action_pressed("dance"):
+		local_player.dancing = not local_player.dancing
+	elif event is InputEventMouseButton and event.pressed and touch == null:
+		_capture_mouse(true)
+	elif event is InputEventMouseMotion and _mouse_captured:
+		cam.look((event as InputEventMouseMotion).screen_relative, ThirdPersonCamera.MOUSE_SENS)
+
+
+func _capture_mouse(on: bool) -> void:
+	_mouse_captured = on
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+# --- HUD ---------------------------------------------------------------------
+
+func _build_hud() -> void:
+	_hud = CanvasLayer.new()
+	_hud.name = "HUD"
+	add_child(_hud)
+
+	if Controls.use_touch():
+		touch = TouchControls.new()
+		touch.name = "TouchControls"
+		_hud.add_child(touch)
+		touch.look_dragged.connect(func(d: Vector2) -> void:
+			if cam: cam.look(d, ThirdPersonCamera.TOUCH_SENS))
+		touch.jump_pressed.connect(func() -> void:
+			if local_player: local_player.jump_requested = true)
+		touch.dance_pressed.connect(func() -> void:
+			if local_player: local_player.dancing = not local_player.dancing)
+
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(m)
+	UiTheme.apply_safe_area(m, 28)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 16)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(bar)
+
+	var chip := PanelContainer.new()
+	chip.theme_type_variation = "ChipPanel"
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	chip.add_child(v)
+	_status = UiTheme.label("", "GoldLabel")
+	_status.name = "StatusLabel"
+	v.add_child(_status)
+	_count = UiTheme.label("", "SmallLabel")
+	_count.name = "PlayerCount"
+	v.add_child(_count)
+	bar.add_child(chip)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(spacer)
+	if touch == null:
+		var hint := UiTheme.label("WASD move · Shift run · Space jump · G dance · Esc menu", "SmallLabel")
+		hint.modulate.a = 0.75
+		bar.add_child(hint)
+	var menu_button := UiTheme.button("Menu", "GhostButton", func() -> void: _toggle_menu(true))
+	menu_button.name = "MenuButton"
+	menu_button.focus_mode = Control.FOCUS_NONE
+	bar.add_child(menu_button)
+
+	_menu = _build_menu()
+	_hud.add_child(_menu)
+
+
+func _build_menu() -> Control:
+	var shade := ColorRect.new()
+	shade.name = "PauseMenu"
+	shade.color = Color(0, 0, 0, 0.55)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.visible = false
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	var card := PanelContainer.new()
+	card.theme_type_variation = "GlassPanel"
+	card.custom_minimum_size = Vector2(560, 0)
+	center.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 18)
+	card.add_child(v)
+	v.add_child(UiTheme.label("AURUM CITY", "TitleLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	var items := [
+		["Resume", "PrimaryButton", func() -> void: _toggle_menu(false)],
+		["Settings", "", _open_settings],
+		["Leave city", "GhostButton", _leave],
+	]
+	for item in items:
+		var b := UiTheme.button(item[0], item[1], item[2])
+		b.name = (item[0] as String).replace(" ", "") + "Button"
+		b.custom_minimum_size.y = 84
+		v.add_child(b)
+	return shade
+
+
+func _toggle_menu(on: bool) -> void:
+	_menu.visible = on
+	if on:
+		_capture_mouse(false)
+		(_menu.find_child("ResumeButton", true, false) as Button).grab_focus()
+
+
+func _open_settings() -> void:
+	var d := SettingsDialog.new()
+	d.name = "SettingsDialog"
+	d.sign_out_requested.connect(func() -> void:
+		Net.leave()
+		Account.sign_out()
+		SceneLoader.go_to(LOGIN))
+	_hud.add_child(d)
+
+
+func _leave() -> void:
+	Net.leave()
+	SceneLoader.go_home()
+
+
+func _on_disconnected(reason: String) -> void:
+	UiTheme.toast(reason)
+	SceneLoader.go_home()
+
+
+func _refresh_status() -> void:
+	if _status == null:
+		return
+	if Net.is_server():
+		var ip := Net.lan_address()
+		_status.text = "Hosting · friends join with %s" % ip if ip != "" else "Hosting"
+	elif Net.is_online():
+		_status.text = "Online · %s" % Net.address
+	else:
+		_status.text = "Practice (offline)"
+	var n := Net.players.size()
+	_count.text = "%d player%s in the city" % [n, "" if n == 1 else "s"]
