@@ -112,7 +112,7 @@ jobs:
           echo "### VIBE server kit: https://github.com/${{ github.repository }}/releases/download/vibe-site/vibe-server.zip" >> "$GITHUB_STEP_SUMMARY"
 
   vibe-mujahid:
-    name: More addresses (vibe.web.app, vibe-mujahid.web.app)
+    name: Second address (vibe-mujahid.web.app)
     needs: firebase
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -130,7 +130,7 @@ jobs:
         working-directory: vexo
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          SITES: vibe vibe-mujahid
+          SITES: vibe-mujahid
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "::warning::Not published: the FIREBASE_SERVICE_ACCOUNT secret is missing."
