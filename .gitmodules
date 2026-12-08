@@ -14,3 +14,6 @@
 [submodule "ThirdParty/ozz-animation"]
 	path = ThirdParty/ozz-animation
 	url = https://github.com/guillaumeblanc/ozz-animation.git
+[submodule "ThirdParty/meshoptimizer"]
+	path = ThirdParty/meshoptimizer
+	url = https://github.com/zeux/meshoptimizer.git
