@@ -14,7 +14,7 @@ signal player_added(id: int)
 signal player_removed(id: int)
 
 ## Bumped whenever messages change, so old builds are turned away politely.
-const PROTOCOL := 2
+const PROTOCOL := 3
 const DEFAULT_PORT := 24680
 const MAX_PLAYERS := 32
 const SEND_RATE := 20.0            ## state messages per second, each way
@@ -68,6 +68,7 @@ func host(on_port: int = DEFAULT_PORT) -> String:
 	port = on_port
 	address = ""
 	local_id = 1
+	Social.load_clans()
 	_add_player(1, {"name": Account.display_name, "look": Account.character})
 	_hello_sent = true
 	joined.emit.call_deferred()
@@ -84,6 +85,7 @@ func start_dedicated(on_port: int = DEFAULT_PORT) -> String:
 	dedicated = true
 	port = on_port
 	local_id = 1
+	Social.load_clans()
 	print("Aurum server listening on port %d" % on_port)
 	return ""
 
@@ -92,6 +94,7 @@ func start_dedicated(on_port: int = DEFAULT_PORT) -> String:
 func play_offline() -> void:
 	leave()
 	local_id = 1
+	Social.load_clans()
 	_add_player(1, {"name": Account.display_name, "look": Account.character})
 	joined.emit.call_deferred()
 
@@ -127,6 +130,7 @@ func leave() -> void:
 	players.clear()
 	_last_state_time.clear()
 	Game.reset()
+	Social.reset()
 	local_id = 0
 	dedicated = false
 	_hello_sent = false
@@ -387,7 +391,11 @@ func _add_player(id: int, info: Dictionary) -> void:
 		"jailed": bool(info.get("jailed", false)),
 		"cash": int(info.get("cash", 0)),
 		"car": int(info.get("car", -1)),     ## car being driven, -1 on foot
+		"clan": str(info.get("clan", "")),   ## clan tag, "" for none (see Social)
 	}
+	# The server knows the clans: a returning member gets their tag back.
+	if players[id].clan == "" and multiplayer.is_server():
+		players[id].clan = Social.clan_for_name(players[id].name)
 
 
 func _remove_player(id: int) -> void:

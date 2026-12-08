@@ -12,6 +12,7 @@ const ACTIONS := {
 	"dance": [KEY_G],
 	"interact": [KEY_E],
 	"menu": [KEY_ESCAPE],
+	"chat": [KEY_T, KEY_ENTER],
 }
 
 const PAD_AXES := {

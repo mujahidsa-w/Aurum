@@ -210,6 +210,7 @@ func _complete(id: int, kind: String, target: int) -> void:
 			p.wanted = false
 			_sync_player(id)
 			_reward(id, bags * Heist.COINS_PER_BAG, bags * Heist.XP_PER_BAG)
+			Social.add_clan_cash(id, bags * Heist.BAG_VALUE)
 			_broadcast_event("%s got away with $%s!" % [p.name, CurrencyChip.format_number(bags * Heist.BAG_VALUE)], "deliver")
 		"arrest":
 			_exit_car(target, false)

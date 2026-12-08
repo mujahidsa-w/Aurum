@@ -105,6 +105,7 @@ func _run() -> void:
 	await _check_city()
 	await _check_heist()
 	await _check_cars()
+	await _check_social()
 	_press("MenuButton")
 	_check(_node("PauseMenu").visible, "menu opens")
 	_press("LeavecityButton")
@@ -383,6 +384,81 @@ func _check_cars() -> void:
 	_check(Heist.available(1, ps, Game.vault, cars).get("target") == 2, "a stopped driver can be arrested")
 	ps[1].car = 0
 	_check(Heist.available(1, ps, Game.vault, cars).is_empty(), "a cop must be on foot to arrest")
+
+
+## Chat and clans in practice mode (this device is the server).
+func _check_social() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	var log_box := city.find_child("ChatLog", true, false) as VBoxContainer
+	var last_line := func() -> String:
+		return (log_box.get_child(log_box.get_child_count() - 1) as Label).text if log_box.get_child_count() > 0 else ""
+	Social.save_path = "user://test_clans.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Social.save_path))
+	Social.load_clans()
+	var my_name: String = Net.players[Net.local_id].name
+
+	Social.send_chat("  hello \n  city ")
+	await _frames(2)
+	_check(last_line.call() == "%s: hello city" % my_name, "chat lines are cleaned and shown (%s)" % last_line.call())
+	_check(me.find_child("ChatBubble", false, false) == null, "our own line stays in the chat box")
+	for i in 6:
+		Social.send_chat("spam %d" % i)
+	_check(last_line.call() == "You are talking too fast.", "talking too fast is stopped")
+	Social._chat_budget.clear()
+	Social.send_chat("/c anyone?")
+	_check(last_line.call() == "Join a clan to use clan chat.", "clan chat needs a clan")
+	_check(Social.check_new_clan("Gold Diggers", "g!", Social.clans) != "", "bad tags are refused")
+	_check(Social.check_new_clan("ab", "GD", Social.clans) != "", "too short clan names are refused")
+
+	# Make a clan from the clan window.
+	city._open_clans()
+	await _frames(2)
+	_type("ClanNameField", "Gold Diggers")
+	_type("ClanTagField", "gd")
+	_press("CreateClanButton")
+	await _frames(2)
+	_check(Social.clans.has("GD") and Social.tag_of(Net.local_id) == "GD", "we founded the clan [GD]")
+	_check(_node("MyClanTitle") != null and (_node("MyClanTitle") as Label).text == "[GD] Gold Diggers", "the clan window shows our clan")
+	_check(Social.display_name(Net.players[Net.local_id]) == "[GD] " + my_name, "our name carries the clan tag")
+	_check(FileAccess.get_file_as_string(Social.save_path).contains("Gold Diggers"), "the server saves the clans")
+	Social._chat_budget.clear()
+	Social.send_chat("/c hi team")
+	_check(last_line.call() == "(clan) [GD] %s: hi team" % my_name, "clan chat reaches the clan")
+	_check(Social.check_new_clan("Other", "GD", Social.clans) == "That tag is taken.", "tags are unique")
+
+	# A friend joins, the clan stashes gold, the leader removes them.
+	Net.players[997] = {"name": "Buddy", "look": Characters.sanitize({}), "pos": me.global_position + Vector3(3, 0, 0),
+			"yaw": 0.0, "anim": 0, "role": "robber", "bags": 0, "wanted": false, "jailed": false, "cash": 0, "car": -1, "clan": ""}
+	Net.player_added.emit(997)
+	await _frames(2)
+	Social._join(997, "gd")
+	_check(Social.clans.GD.members.size() == 2 and Social.tag_of(997) == "GD", "another player joins the clan")
+	await _frames(2)
+	var buddy := city.get_node_or_null("Players/Player_997") as CityPlayer
+	_check(buddy != null and (buddy.find_children("*", "Label3D", false, false)[0] as Label3D).text.contains("[GD] Buddy"),
+			"clan mates show the tag over their heads")
+	Social._chat_budget.clear()
+	Social._chat(997, "meet at the bank")
+	var bubble := buddy.find_child("ChatBubble", false, false) as Label3D if buddy else null
+	_check(bubble != null and bubble.visible and bubble.text == "meet at the bank", "another player's line shows over their head")
+	Social.add_clan_cash(997, 2 * Heist.BAG_VALUE)
+	_check(int(Social.clans.GD.cash) == 2 * Heist.BAG_VALUE, "gold stashed by a member counts for the clan")
+	Social.kick("Buddy")
+	_check(Social.clans.GD.members.size() == 1 and Social.tag_of(997) == "", "the leader can remove a member")
+	Net._remove_player(997)
+
+	# The clans survive a server restart.
+	Social.reset()
+	Social.load_clans()
+	_check(Social.clans.has("GD") and int(Social.clans.GD.cash) == 2 * Heist.BAG_VALUE, "clans load back after a restart")
+	Social.leave_clan()
+	await _frames(2)
+	_check(Social.clans.is_empty() and Social.tag_of(Net.local_id) == "", "the last member leaving closes the clan")
+	_check(_node("CreateClanButton") != null, "the window offers to make a clan again")
+	(_node("ClanDialog") as ClanDialog).close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Social.save_path))
+	Social.save_path = "user://clans.json"
 
 
 func _frames(n: int) -> void:

@@ -20,6 +20,21 @@ func _run() -> void:
 	get_tree().current_scene = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	Account.reload(TEST_SAVE)
+	if OS.get_cmdline_user_args().has("--social"):
+		Account.register("Mojo", "secret123", "secret123")
+		Account.save_character({"base": "nathan", "height": 1.0})
+		Social.save_path = "user://shots_clans.json"
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Social.save_path))
+		Net.play_offline()
+		get_tree().change_scene_to_file(SceneLoader.CITY)
+		await _until(func() -> bool: return _scene_is("City"))
+		await _frames(30)
+		_find("Role_robber").pressed.emit()
+		await _social_shots()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Social.save_path))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--cars"):
 		# Quickest path: only the cars.
 		Account.register("Mojo", "secret123", "secret123")
@@ -269,6 +284,32 @@ func _car_shots() -> void:
 	await _shot("10d_cars_parked")
 	view.queue_free()
 	city.cam.camera.current = true
+
+
+## Chat with a line over a friend's head, then the clan window.
+func _social_shots() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	Social.create_clan("Gold Diggers", "GD")
+	Social.add_clan_cash(Net.local_id, 35000)
+	Social.clans["NITE"] = {"name": "Night Owls", "tag": "NITE", "leader": "Sam", "members": ["Sam", "Rita", "Omar"], "cash": 20000}
+	Social.clans["BLUE"] = {"name": "Blue Line", "tag": "BLUE", "leader": "Kai", "members": ["Kai"], "cash": 5000}
+	Net.players[996] = {"name": "Layla", "look": Characters.sanitize({"base": "sophia"}),
+			"pos": me.global_position + me.global_transform.basis * Vector3(0, 0, 0) + Vector3(sin(me._facing), 0, cos(me._facing)) * 2.2,
+			"yaw": me._facing + PI, "anim": 0, "role": "robber", "bags": 0, "wanted": false, "jailed": false, "cash": 0, "car": -1, "clan": ""}
+	Net.player_added.emit(996)
+	Social._join(996, "GD")
+	await _frames(10)
+	city.cam.yaw = me._facing + 0.35
+	city.cam.pitch = deg_to_rad(-8)
+	Social._chat(996, "Vault at 8? I'll bring the getaway car")
+	Social._chat(Net.local_id, "Deal. Meet at the hideout")
+	Social._chat(996, "/c cops are parked by the bank, go round the back")
+	await _frames(40)
+	await _shot("11a_chat")
+	city._open_clans()
+	await _frames(20)
+	await _shot("11b_clans")
 
 
 func _shot(file: String) -> void:

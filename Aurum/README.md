@@ -24,6 +24,8 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `autoload/net.gd` | Online play: host, join, dedicated server, player list and movement sync |
 | `autoload/game.gd` | Cops and robbers, decided by the server: sides, vault, gold, arrests, jail, rewards |
 | `data/heist.gd` | The heist rules and places, shared by server and players |
+| `autoload/social.gd` | Chat and clans, run and saved by the server |
+| `ui/components/chat_box.gd`, `clan_dialog.gd` | The chat in the city and the clans window |
 | `data/vehicles.gd` | Car kinds, where each car is parked, who may drive what |
 | `scenes/city/city_car.gd` | A drivable car: arcade physics, kerbs, turning wheels, police lights |
 | `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings, play window, touch controls |
@@ -72,6 +74,19 @@ Controls: WASD or a gamepad stick to move, Shift to run, Space to jump, G to dan
 E (hold) for actions, E to get in or out of a car, mouse to look, Esc for the menu. On phones: drag on the left half to move (push
 far to run), drag on the right half to look, plus Jump, Dance and a held Action button.
 
+## Chat and clans
+Press **T** or **Enter** to talk (the **Chat** button on phones). Everyone in the city
+reads it, and it shows over your head for others; start a line with **/c** to talk
+only to your clan. The server cleans every line and stops anyone talking too fast.
+
+**Menu → Clan**: make a clan (a name and a 2–4 letter tag) or join one. Members
+show the tag before their name. Gold a member stashes also counts for the clan,
+and the window ranks the city's clans by it. The leader can remove members; if
+the leader leaves, the longest-standing member takes over.
+The server keeps the clans in `user://clans.json` (a dedicated server can use
+another file with `--clans <file>`), so they survive a restart. Members are known
+by player name until online accounts arrive.
+
 ## Accounts
 Accounts are stored **on the device only** for now (passwords are salted and hashed).
 Online accounts need a backend; only `autoload/account.gd` will change when it is added.
@@ -91,7 +106,7 @@ Screenshots of every screen (needs a display):
 ```
 godot --path . res://tests/screenshots.tscn -- <output folder>
 ```
-Add `--city` after the folder for only the city shots, or `--cars` for only the cars.
+Add `--city` after the folder for only the city shots, `--cars` for only the cars, or `--social` for chat and clans.
 
 ## Exporting
 Presets for Windows, Android and iOS are in `export_presets.cfg`.

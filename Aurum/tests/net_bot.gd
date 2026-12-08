@@ -11,6 +11,7 @@ var _age: float = 0.0
 var _centre := Vector3.ZERO
 var _write: float = 0.0
 var _drive: bool = false
+var _heard: String = ""
 var _car: int = -1
 var _car_pos := Vector3.ZERO
 var _car_yaw: float = 0.0
@@ -26,6 +27,18 @@ func _ready() -> void:
 	Account.character = {"gender": "female", "base": "sophia", "height": 0.95}
 	var role := _arg(args, "--role", "")
 	_drive = args.has("--drive")
+	var social := args.has("--social")
+	Social.message.connect(func(from_id: int, from_name: String, text: String, kind: String) -> void:
+		if kind == "chat" and from_id != Net.local_id:
+			_heard = "%s: %s" % [from_name, text])
+	if social:
+		Net.joined.connect(func() -> void:
+			await get_tree().create_timer(1.0).timeout
+			Social.create_clan("Robo Crew", "ROBO"))
+		# Say hello once somebody else is here to read it.
+		Net.player_added.connect(func(_id: int) -> void:
+			await get_tree().create_timer(1.5).timeout
+			Social.send_chat("hello from the bot"), CONNECT_ONE_SHOT)
 	Net.joined.connect(func() -> void:
 		_centre = Net.players[Net.local_id].pos
 		print("BOT joined as ", Net.local_id)
@@ -77,6 +90,7 @@ func _physics_process(delta: float) -> void:
 			if id != Net.local_id:
 				var p: Dictionary = Net.players[id]
 				seen[str(id)] = {"name": p.name, "x": p.pos.x, "z": p.pos.z, "base": p.look.base}
+		seen["heard"] = _heard
 		var f := FileAccess.open(_out, FileAccess.WRITE)
 		f.store_string(JSON.stringify(seen))
 		f.close()

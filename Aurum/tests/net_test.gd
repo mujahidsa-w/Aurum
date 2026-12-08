@@ -12,6 +12,7 @@ const PORT_HOST := 24712
 
 var _failures: int = 0
 var _pids: Array[int] = []
+var _heard: Array[String] = []     ## chat lines that reached us
 
 
 func _ready() -> void:
@@ -24,6 +25,8 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	Account.reload(TEST_SAVE)
 	Account.play_as_guest()
+	Social.message.connect(func(_id: int, from: String, text: String, _kind: String) -> void:
+		_heard.append("%s: %s" % [from, text]))
 	Account.save_character({"base": "claudia", "height": 1.0})
 
 	await _dedicated_server_round()
@@ -37,11 +40,13 @@ func _run() -> void:
 
 
 func _dedicated_server_round() -> void:
-	_pids.append(_launch(["--", "--server", "--port", str(PORT_SERVER)]))
+	var clans_file := OS.get_user_data_dir().path_join("net_test_clans.json")
+	DirAccess.remove_absolute(clans_file)
+	_pids.append(_launch(["--", "--server", "--port", str(PORT_SERVER), "--clans", clans_file]))
 	await _sleep(2.0)
 	var seen_file := OS.get_user_data_dir().path_join("net_bot_a.json")
 	DirAccess.remove_absolute(seen_file)
-	var bot := _launch(["res://tests/net_bot.tscn", "--", "--port", str(PORT_SERVER), "--out", seen_file, "--seconds", "16", "--role", "robber", "--drive"])
+	var bot := _launch(["res://tests/net_bot.tscn", "--", "--port", str(PORT_SERVER), "--out", seen_file, "--seconds", "16", "--role", "robber", "--drive", "--social"])
 	_pids.append(bot)
 	await _sleep(2.0)
 
@@ -93,11 +98,21 @@ func _dedicated_server_round() -> void:
 	_check(await _until(func() -> bool: return Net.players[Net.local_id].role == "cop", 3.0), "the server lets us join the police")
 	await _sleep(0.3)
 	_check(me.global_position.distance_to(Heist.spawn_for("cop", Net.local_id)) < 1.0, "the server moved us to the police station")
-	_check((bot_node.find_children("*", "Label3D", false, false)[0] as Label3D).text == Net.players[bot_id].name,
+	_check((bot_node.find_children("*", "Label3D", false, false)[0] as Label3D).text == Social.display_name(Net.players[bot_id]),
 			"a robber who is not wanted shows only their name")
 	Game.start_action()
 	await _sleep(0.3)
 	_check(Game.my_action.is_empty(), "the server refuses an action with nothing to do")
+
+	# Chat and clans: the bot made a clan and said hello; we answer.
+	_check(await _until(func() -> bool: return Social.clans.has("ROBO") and Net.players[bot_id].clan == "ROBO", 5.0),
+			"the bot's new clan reaches us")
+	_check(bot_node.find_children("*", "Label3D", false, false)[0].text.contains("[ROBO] RoboBot"), "the bot's tag shows over its head")
+	_check(FileAccess.get_file_as_string(clans_file).contains("Robo Crew"), "the server saved the clan")
+	_check(await _until(func() -> bool: return _heard.has("[ROBO] RoboBot: hello from the bot"), 5.0), "we read the bot's chat line")
+	Social.send_chat("hi bot")
+	await _sleep(0.8)
+	_check(str(_read_json(seen_file).get("heard", "")) == "%s: hi bot" % Account.display_name, "the bot reads our chat line")
 
 	# Cars: the bot takes the getaway car and drives; we see it move.
 	_check(await _until(func() -> bool: return int(Game.cars[3].driver) == bot_id, 6.0), "the server gives the bot the getaway car")

@@ -20,6 +20,7 @@ Account="*res://autoload/account.gd"
 SceneLoader="*res://autoload/scene_loader.gd"
 Net="*res://autoload/net.gd"
 Game="*res://autoload/game.gd"
+Social="*res://autoload/social.gd"
 
 [display]
 

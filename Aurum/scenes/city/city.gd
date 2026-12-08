@@ -18,6 +18,7 @@ var _count: Label
 var _menu: Control
 var _mouse_captured: bool = false
 var heist_hud: HeistHud
+var chat: ChatBox
 var _markers := {}          ## role -> Array[Label3D] only that side sees
 var _alarm_time: float = 0.0
 var _door_open: bool = false
@@ -44,6 +45,7 @@ func _ready() -> void:
 	Game.car_changed.connect(_on_car_changed)
 	Game.cars_reset.connect(_place_cars)
 	Game.notice.connect(func(text: String) -> void: UiTheme.toast(text))
+	Social.message.connect(_on_message)
 	if not Net.dedicated and Net.players.is_empty():
 		Net.play_offline()  # opened without a connection: practice alone
 	_spawn_cars()
@@ -204,12 +206,13 @@ func _physics_process(_delta: float) -> void:
 		sprint = touch.running
 	if _menu.visible:
 		move = Vector2.ZERO
-	if _menu.visible or heist_hud.picker_open():
+	if _menu.visible or heist_hud.picker_open() or chat.typing() or _dialog_open():
 		move = Vector2.ZERO
+		sprint = false
 	if my_car:
 		my_car.throttle = move.y
 		my_car.steer_input = move.x
-		my_car.handbrake = Input.is_action_pressed("jump") and not _menu.visible
+		my_car.handbrake = Input.is_action_pressed("jump") and not _menu.visible and not chat.typing()
 		local_player.move_input = Vector2.ZERO
 		return
 	local_player.move_input = move
@@ -224,7 +227,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_menu(not _menu.visible)
 		get_viewport().set_input_as_handled()
 		return
-	if _menu.visible or local_player == null:
+	if _menu.visible or local_player == null or chat.typing() or _dialog_open():
+		return
+	if event.is_action_pressed("chat"):
+		_capture_mouse(false)
+		chat.open()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("interact"):
 		Game.start_action()
@@ -296,9 +304,14 @@ func _build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
 	if touch == null:
-		var hint := UiTheme.label("WASD move · Shift run · Space jump · E action / car · G dance · Esc menu", "SmallLabel")
+		var hint := UiTheme.label("WASD move · Shift run · Space jump · E action / car · G dance · T chat · Esc menu", "SmallLabel")
 		hint.modulate.a = 0.75
 		bar.add_child(hint)
+	if touch:
+		var chat_button := UiTheme.button("Chat", "GhostButton", func() -> void: chat.open())
+		chat_button.name = "ChatButton"
+		chat_button.focus_mode = Control.FOCUS_NONE
+		bar.add_child(chat_button)
 	var menu_button := UiTheme.button("Menu", "GhostButton", func() -> void: _toggle_menu(true))
 	menu_button.name = "MenuButton"
 	menu_button.focus_mode = Control.FOCUS_NONE
@@ -307,6 +320,10 @@ func _build_hud() -> void:
 	heist_hud = HeistHud.new()
 	heist_hud.name = "HeistHud"
 	_hud.add_child(heist_hud)
+	chat = ChatBox.new()
+	chat.name = "Chat"
+	chat.setup(touch != null)
+	_hud.add_child(chat)
 	if touch:
 		_hud.move_child(touch, -1)  # stick and buttons above the HUD labels
 
@@ -336,6 +353,7 @@ func _build_menu() -> Control:
 		["Change side", "", func() -> void:
 			_toggle_menu(false)
 			heist_hud.show_role_picker()],
+		["Clan", "", _open_clans],
 		["Settings", "", _open_settings],
 		["Leave city", "GhostButton", _leave],
 	]
@@ -352,6 +370,26 @@ func _toggle_menu(on: bool) -> void:
 	if on:
 		_capture_mouse(false)
 		(_menu.find_child("ResumeButton", true, false) as Button).grab_focus()
+
+
+func _open_clans() -> void:
+	_toggle_menu(false)
+	var d := ClanDialog.new()
+	d.name = "ClanDialog"
+	_hud.add_child(d)
+
+
+func _dialog_open() -> bool:
+	return _hud.has_node("ClanDialog") or _hud.has_node("SettingsDialog")
+
+
+## A chat line: over the speaker's head as well as in the chat box.
+func _on_message(from_id: int, _from_name: String, text: String, kind: String) -> void:
+	if kind != "chat" or from_id == Net.local_id:
+		return  # our own lines are in the chat box; over our head they would fill the screen
+	var node := _players.get_node_or_null("Player_%d" % from_id) as CityPlayer
+	if node:
+		node.say(text)
 
 
 func _open_settings() -> void:

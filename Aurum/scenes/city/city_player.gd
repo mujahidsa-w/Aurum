@@ -32,6 +32,8 @@ var car_node: CityCar
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _tag: Label3D
 var _facing: float = 0.0
+var _bubble: Label3D
+var _bubble_left: float = 0.0
 
 
 func setup(id: int, info: Dictionary, local: bool) -> void:
@@ -83,18 +85,19 @@ func setup(id: int, info: Dictionary, local: bool) -> void:
 ## red WANTED for robbers the police are after.
 func refresh_role(info: Dictionary) -> void:
 	var role: String = info.get("role", "")
-	var line: String = info.name
+	var who := Social.display_name(info)
+	var line: String = who
 	var color := Color(1, 1, 1, 0.95)
 	match role:
 		"cop":
-			line = "POLICE\n" + info.name
+			line = "POLICE\n" + who
 			color = Color(0.55, 0.72, 1.0)
 		"robber":
 			if info.get("jailed", false):
-				line = "IN JAIL\n" + info.name
+				line = "IN JAIL\n" + who
 				color = Color(0.7, 0.7, 0.7)
 			elif info.get("wanted", false):
-				line = "WANTED\n" + info.name
+				line = "WANTED\n" + who
 				color = Color(1.0, 0.3, 0.25)
 			else:
 				color = Color(1.0, 0.68, 0.3)
@@ -105,6 +108,34 @@ func refresh_role(info: Dictionary) -> void:
 	collision_layer = 0 if in_car else 2
 	if not in_car:
 		car_node = null
+
+
+## A chat line over the head for a few seconds.
+func say(text: String) -> void:
+	if _bubble == null:
+		_bubble = Label3D.new()
+		_bubble.font = UiTheme.font_bold
+		_bubble.font_size = 40
+		_bubble.pixel_size = 0.0045
+		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bubble.modulate = Color(1, 1, 1)
+		_bubble.outline_size = 14
+		_bubble.outline_modulate = Color(0.05, 0.05, 0.08, 0.85)
+		_bubble.width = 520.0
+		_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_bubble.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		_bubble.name = "ChatBubble"
+		add_child(_bubble)
+	_bubble.text = text
+	_bubble.position.y = _tag.position.y + (0.62 if _tag.text.contains("\n") else 0.38)
+	_bubble.visible = true
+	_bubble_left = 5.0 + text.length() * 0.05
+
+
+func _process(delta: float) -> void:
+	if _bubble and _bubble.visible:
+		_bubble_left -= delta
+		_bubble.visible = _bubble_left > 0.0
 
 
 ## The server moved us (new role, jail): go there at once.

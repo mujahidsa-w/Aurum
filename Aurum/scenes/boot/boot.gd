@@ -35,6 +35,9 @@ func _start_server(args: PackedStringArray) -> void:
 	var i := args.find("--port")
 	if i >= 0 and i + 1 < args.size():
 		port = int(args[i + 1])
+	var c := args.find("--clans")      # where to keep the clans (default user://clans.json)
+	if c >= 0 and c + 1 < args.size():
+		Social.save_path = args[c + 1]
 	var err := Net.start_dedicated(port)
 	if err != "":
 		printerr(err)
