@@ -20,3 +20,6 @@
 [submodule "ThirdParty/fastnoise"]
 	path = ThirdParty/fastnoise
 	url = https://github.com/electronicarts/fastnoise.git
+[submodule "ThirdParty/The-Forge"]
+	path = ThirdParty/The-Forge
+	url = https://github.com/ConfettiFX/The-Forge.git
