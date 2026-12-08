@@ -13,6 +13,15 @@ const ACTIONS := {
 	"interact": [KEY_E],
 	"menu": [KEY_ESCAPE],
 	"chat": [KEY_T, KEY_ENTER],
+	"gun": [KEY_Q],
+	"reload": [KEY_R],
+	"fire": [],
+	"aim": [],
+}
+
+const MOUSE_BUTTONS := {
+	"fire": MOUSE_BUTTON_LEFT,
+	"aim": MOUSE_BUTTON_RIGHT,
 }
 
 const PAD_AXES := {
@@ -28,6 +37,10 @@ const PAD_BUTTONS := {
 	"dance": JOY_BUTTON_Y,
 	"interact": JOY_BUTTON_X,
 	"menu": JOY_BUTTON_START,
+	"fire": JOY_BUTTON_RIGHT_SHOULDER,
+	"aim": JOY_BUTTON_LEFT_SHOULDER,
+	"gun": JOY_BUTTON_DPAD_UP,
+	"reload": JOY_BUTTON_B,
 }
 
 
@@ -45,6 +58,10 @@ static func ensure() -> void:
 			j.axis = PAD_AXES[action][0]
 			j.axis_value = PAD_AXES[action][1]
 			InputMap.action_add_event(action, j)
+		if MOUSE_BUTTONS.has(action):
+			var m := InputEventMouseButton.new()
+			m.button_index = MOUSE_BUTTONS[action]
+			InputMap.action_add_event(action, m)
 		if PAD_BUTTONS.has(action):
 			var b := InputEventJoypadButton.new()
 			b.button_index = PAD_BUTTONS[action]

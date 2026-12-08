@@ -18,6 +18,7 @@ var _count: Label
 var _menu: Control
 var _mouse_captured: bool = false
 var heist_hud: HeistHud
+var combat: CombatHud
 var chat: ChatBox
 var _markers := {}          ## role -> Array[Label3D] only that side sees
 var _alarm_time: float = 0.0
@@ -46,6 +47,9 @@ func _ready() -> void:
 	Game.cars_reset.connect(_place_cars)
 	Game.notice.connect(func(text: String) -> void: UiTheme.toast(text))
 	Social.message.connect(_on_message)
+	Game.shot.connect(_on_shot)
+	Game.hit_confirmed.connect(func(_t: int) -> void: combat.show_hit())
+	Game.hurt.connect(func(_amount: int) -> void: combat.show_hurt())
 	if not Net.dedicated and Net.players.is_empty():
 		Net.play_offline()  # opened without a connection: practice alone
 	_spawn_cars()
@@ -172,6 +176,7 @@ func _drive(car: CityCar) -> void:
 	car.add_collision_exception_with(local_player)
 	local_player.car_node = car
 	local_player.dancing = false
+	local_player.armed = false
 	cam.follow(car)
 
 
@@ -218,6 +223,9 @@ func _physics_process(_delta: float) -> void:
 	local_player.move_input = move
 	local_player.sprint = sprint
 	local_player.camera_yaw = cam.yaw
+	local_player.aim_point = _aim_point()
+	cam.aiming = local_player.armed and Input.is_action_pressed("aim") and _mouse_captured \
+			and not _menu.visible
 
 
 # --- Input -------------------------------------------------------------------
@@ -240,6 +248,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		Game.stop_action()
 	elif my_car and (event.is_action_pressed("jump") or event.is_action_pressed("dance")):
 		pass  # Space is the brake in a car
+	elif event.is_action_pressed("gun") and not my_car:
+		_toggle_gun()
+	elif event.is_action_pressed("reload") and not my_car:
+		Game.reload()
+	elif event.is_action_pressed("fire") and local_player.armed \
+			and (_mouse_captured or not event is InputEventMouseButton):
+		_fire()
 	elif event.is_action_pressed("jump"):
 		local_player.jump_requested = true
 	elif event.is_action_pressed("dance"):
@@ -253,6 +268,74 @@ func _unhandled_input(event: InputEvent) -> void:
 func _capture_mouse(on: bool) -> void:
 	_mouse_captured = on
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+# --- Guns --------------------------------------------------------------------
+
+func _toggle_gun() -> void:
+	if local_player == null or my_car:
+		return
+	var me: Dictionary = Net.players.get(Net.local_id, {})
+	if not local_player.armed and not Weapons.can_shoot(me):
+		UiTheme.toast("Choose a side first." if str(me.get("role", "")) == "" else "You can't use a gun now.")
+		return
+	local_player.armed = not local_player.armed
+	local_player.dancing = false
+
+
+## Where the middle of the screen points in the world.
+func _aim_point() -> Vector3:
+	var c := cam.camera
+	var from := c.global_position
+	var dir := -c.global_basis.z
+	var hit := _ray(from, from + dir * (Weapons.RANGE + 8.0), 1 | 2 | 4)
+	return hit if hit != Vector3.INF else from + dir * (Weapons.RANGE + 8.0)
+
+
+func _ray(from: Vector3, to: Vector3, mask: int) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
+	if local_player:
+		q.exclude = [local_player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position if not hit.is_empty() else Vector3.INF
+
+
+## Fire at the middle of the screen. We pick who we think we hit; the server
+## checks it again.
+func _fire() -> void:
+	if local_player == null or not local_player.armed or local_player.down or my_car:
+		return
+	var me: Dictionary = Net.players.get(Net.local_id, {})
+	var chest := local_player.global_position + Vector3(0, Weapons.CHEST, 0)
+	var dir := (_aim_point() - chest).normalized()
+	var end := chest + dir * Weapons.RANGE
+	var wall := _ray(chest, end, 1)
+	if wall != Vector3.INF:
+		end = wall
+	var target := 0
+	var best := INF
+	for id in Net.players:
+		if id == Net.local_id:
+			continue
+		var q: Dictionary = Net.players[id]
+		if Weapons.can_hit(me, q) != "" or not Weapons.hits(chest, dir, q.pos, 0.0):
+			continue
+		var along := Weapons.ray_to_body(chest, dir, q.pos).y
+		if along < best and along <= chest.distance_to(end):
+			best = along
+			target = id
+	if not Game.shoot(chest, dir, target):
+		return
+	if target != 0:
+		end = chest + dir * best
+	ShotFx.show(self, local_player.muzzle(), end, target != 0, true)
+	cam.kick()
+
+
+## Someone else fired: show it from their gun.
+func _on_shot(shooter: int, from: Vector3, to: Vector3, hit: bool) -> void:
+	var node := _players.get_node_or_null("Player_%d" % shooter) as CityPlayer
+	ShotFx.show(self, node.muzzle() if node else from, to, hit, false)
 
 
 # --- HUD ---------------------------------------------------------------------
@@ -274,6 +357,8 @@ func _build_hud() -> void:
 			if local_player and not my_car: local_player.dancing = not local_player.dancing)
 		touch.action_down.connect(Game.start_action)
 		touch.action_up.connect(Game.stop_action)
+		touch.gun_pressed.connect(_toggle_gun)
+		touch.fire_pressed.connect(_fire)
 
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -304,7 +389,7 @@ func _build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
 	if touch == null:
-		var hint := UiTheme.label("WASD move · Shift run · Space jump · E action / car · G dance · T chat · Esc menu", "SmallLabel")
+		var hint := UiTheme.label("WASD move · Shift run · E action / car · Q gun · Click fire · Right-click aim · R reload · T chat · Esc menu", "SmallLabel")
 		hint.modulate.a = 0.75
 		bar.add_child(hint)
 	if touch:
@@ -317,6 +402,10 @@ func _build_hud() -> void:
 	menu_button.focus_mode = Control.FOCUS_NONE
 	bar.add_child(menu_button)
 
+	combat = CombatHud.new()
+	combat.name = "CombatHud"
+	combat.setup(touch != null)
+	_hud.add_child(combat)
 	heist_hud = HeistHud.new()
 	heist_hud.name = "HeistHud"
 	_hud.add_child(heist_hud)
@@ -407,6 +496,10 @@ func _open_settings() -> void:
 func _process(delta: float) -> void:
 	if heist_hud and local_player:
 		heist_hud.update(delta, touch, my_car)
+		combat.update(delta, local_player.armed, cam.aiming, my_car != null)
+		if touch:
+			var me: Dictionary = Net.players.get(Net.local_id, {})
+			touch.set_armed(local_player.armed, my_car == null and Weapons.can_shoot(me))
 	# Spinning red lights in the vault while the alarm rings.
 	_alarm_time += delta
 	var on := Game.alarm()

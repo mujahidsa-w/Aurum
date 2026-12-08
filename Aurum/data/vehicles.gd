@@ -75,6 +75,8 @@ static func initial_state() -> Array:
 static func can_enter(p: Dictionary, car: Dictionary) -> String:
 	if p.get("jailed", false):
 		return "Not from jail."
+	if p.get("down", false):
+		return "You are down."
 	if str(p.get("role", "")) == "":
 		return "Choose a side first."
 	if int(p.get("car", -1)) >= 0:

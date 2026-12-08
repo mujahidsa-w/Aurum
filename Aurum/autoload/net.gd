@@ -14,7 +14,7 @@ signal player_added(id: int)
 signal player_removed(id: int)
 
 ## Bumped whenever messages change, so old builds are turned away politely.
-const PROTOCOL := 4
+const PROTOCOL := 5
 const DEFAULT_PORT := 24680
 const MAX_PLAYERS := 32
 const SEND_RATE := 20.0            ## state messages per second, each way
@@ -22,6 +22,7 @@ const MAX_SPEED := 9.0             ## m/s, a little above sprinting
 const CONNECT_TIMEOUT := 8.0
 
 enum Anim { IDLE, WALK, RUN, DANCE }
+const ARMED := 8                   ## added to the anim number while holding a gun
 
 ## peer id -> {"name", "look", "pos": Vector3, "yaw": float, "anim": int}
 var players: Dictionary = {}
@@ -389,8 +390,8 @@ func _state(pos: Vector3, yaw: float, anim: int) -> void:
 	if not players.has(id) or not pos.is_finite() or not is_finite(yaw):
 		return
 	var p: Dictionary = players[id]
-	if int(p.get("car", -1)) >= 0:
-		return  # driving: the car reports for us
+	if int(p.get("car", -1)) >= 0 or p.get("down", false):
+		return  # driving (the car reports for us), or shot down and can't move
 	var now := Time.get_ticks_msec()
 	var dt := maxf((now - int(_last_state_time.get(id, now - 1000))) / 1000.0, 0.05)
 	# Refuse impossible jumps: keep the last good spot. The clock only moves
@@ -401,7 +402,7 @@ func _state(pos: Vector3, yaw: float, anim: int) -> void:
 	_last_state_time[id] = now
 	p.pos = pos
 	p.yaw = wrapf(yaw, -PI, PI)
-	p.anim = clampi(anim, 0, Anim.size() - 1)
+	p.anim = clampi(anim & 7, 0, Anim.size() - 1) | (anim & ARMED)
 
 
 ## Client -> server: where the car I drive is now.
@@ -489,6 +490,8 @@ func _add_player(id: int, info: Dictionary) -> void:
 		"car": int(info.get("car", -1)),     ## car being driven, -1 on foot
 		"clan": str(info.get("clan", "")),   ## clan tag, "" for none (see Social)
 		"guest": bool(info.get("guest", false)),  ## not signed in: nothing is kept
+		"hp": int(info.get("hp", Weapons.MAX_HEALTH)),
+		"down": bool(info.get("down", false)),    ## shot down: can't move (see Weapons)
 	}
 	# The server knows the clans: a returning member gets their tag back.
 	if players[id].clan == "" and multiplayer.is_server():

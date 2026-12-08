@@ -9,6 +9,8 @@ signal jump_pressed
 signal dance_pressed
 signal action_down
 signal action_up
+signal gun_pressed
+signal fire_pressed
 
 const STICK_RADIUS := 130.0
 const RUN_AT := 0.85              ## stick pushed past this runs
@@ -16,6 +18,8 @@ const RUN_AT := 0.85              ## stick pushed past this runs
 var move := Vector2.ZERO          ## x right, y forward
 var running := false
 var action_button: Button
+var fire_button: Button
+var gun_button: Button
 
 var _stick_finger: int = -1
 var _stick_origin := Vector2.ZERO
@@ -59,6 +63,26 @@ func _ready() -> void:
 	action_button.button_down.connect(func() -> void: action_down.emit())
 	action_button.button_up.connect(func() -> void: action_up.emit())
 	buttons.add_child(action_button)
+	# Fire sits higher up, where the right thumb rests while turning.
+	fire_button = UiTheme.button("Fire", "PrimaryButton")
+	fire_button.name = "TouchFire"
+	fire_button.custom_minimum_size = Vector2(170, 170)
+	fire_button.focus_mode = Control.FOCUS_NONE
+	fire_button.visible = false
+	fire_button.add_theme_stylebox_override("normal", UiTheme.box(Color(0.75, 0.1, 0.08, 0.75), 85))
+	fire_button.add_theme_stylebox_override("pressed", UiTheme.box(Color(1.0, 0.2, 0.15, 0.9), 85))
+	fire_button.button_down.connect(func() -> void: fire_pressed.emit())
+	fire_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	fire_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	fire_button.offset_right = -300
+	fire_button.offset_top = -200
+	add_child(fire_button)
+	gun_button = UiTheme.button("Gun", "GhostButton")
+	gun_button.name = "TouchGun"
+	gun_button.custom_minimum_size = Vector2(190, 84)
+	gun_button.focus_mode = Control.FOCUS_NONE
+	gun_button.button_down.connect(func() -> void: gun_pressed.emit())
+	buttons.add_child(gun_button)
 	for item in [["Dance", dance_pressed], ["Jump", jump_pressed]]:
 		var b := UiTheme.button(item[0], "GhostButton" if item[0] == "Dance" else "PrimaryButton")
 		b.name = "Touch" + item[0]
@@ -98,6 +122,12 @@ func _gui_input(event: InputEvent) -> void:
 			look_dragged.emit(d.position - _look_last)
 			_look_last = d.position
 		accept_event()
+
+
+func set_armed(on: bool, can_arm: bool) -> void:
+	fire_button.visible = on
+	gun_button.visible = can_arm
+	gun_button.text = "Holster" if on else "Gun"
 
 
 func set_action(text: String) -> void:

@@ -103,7 +103,7 @@ static func available(id: int, players: Dictionary, vault: Dictionary, cars: Arr
 	if not players.has(id):
 		return {}
 	var p: Dictionary = players[id]
-	if p.get("jailed", false) or int(p.get("car", -1)) >= 0:
+	if p.get("jailed", false) or p.get("down", false) or int(p.get("car", -1)) >= 0:
 		return {}
 	var bags: int = p.get("bags", 0)
 	match p.get("role", ""):

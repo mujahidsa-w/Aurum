@@ -17,6 +17,10 @@ const CAR_HEIGHT := 2.3
 const CAR_DISTANCE := 7.2
 const CAR_PITCH := deg_to_rad(-10)
 const CAR_SETTLE := 1.2           ## seconds after the player turns it by hand
+## Aiming down the gun: closer over the shoulder, narrower view.
+const AIM_DISTANCE := 1.7
+const AIM_FOV := 44.0
+const FOV := 62.0
 
 var target: Node3D
 var yaw: float = 0.0              ## the direction the camera looks
@@ -27,6 +31,9 @@ var _arm: SpringArm3D
 var _car: CityCar
 var _height: float = HEIGHT
 var _last_look: int = -100000
+var aiming := false
+var _aim_blend: float = 0.0
+var _follow_ms: int = 0
 
 
 func _ready() -> void:
@@ -60,8 +67,15 @@ func follow(node: CollisionObject3D) -> void:
 	t.tween_property(_arm, "spring_length", CAR_DISTANCE if _car else DISTANCE, 0.5)
 	t.tween_property(_arm, "position:x", 0.0 if _car else SHOULDER, 0.5)
 	t.tween_property(self, "_height", CAR_HEIGHT if _car else HEIGHT, 0.5)
+	_follow_ms = Time.get_ticks_msec()
 	if first:
 		_place(1.0)
+
+
+## A little jump of the view when the gun fires.
+func kick() -> void:
+	pitch = clampf(pitch + deg_to_rad(randf_range(0.8, 1.4)), MIN_PITCH, MAX_PITCH)
+	yaw += deg_to_rad(randf_range(-0.4, 0.4))
 
 
 ## Turn by a screen-space drag (pixels).
@@ -85,6 +99,12 @@ func _process(delta: float) -> void:
 		var w := 1.0 - exp(-2.2 * delta)
 		yaw = lerp_angle(yaw, behind, w)
 		pitch = lerpf(pitch, CAR_PITCH, w)
+	var on_foot := _car == null and Time.get_ticks_msec() - _follow_ms > 550  # after follow()'s own tween
+	_aim_blend = move_toward(_aim_blend, 1.0 if aiming and _car == null else 0.0, delta * 6.0)
+	camera.fov = lerpf(FOV, AIM_FOV, _aim_blend)
+	if on_foot:
+		_arm.spring_length = lerpf(DISTANCE, AIM_DISTANCE, _aim_blend)
+		_arm.position.x = lerpf(SHOULDER, SHOULDER + 0.15, _aim_blend)
 	_place(1.0 - exp(-18.0 * delta))
 
 

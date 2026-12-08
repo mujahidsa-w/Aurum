@@ -10,6 +10,7 @@ extends Node3D
 signal built
 
 const CM_TO_M := 0.01
+const HIP_WINDOW := 1.6           ## seconds: hip movement slower than this is taken out
 
 var look: Dictionary = {}
 var skeleton: Skeleton3D
@@ -142,7 +143,9 @@ func _retarget(src_id: String, skel_path: String, target_bones: Dictionary,
 	return anim
 
 
-## Scales hip movement to the target's size; for walking, keeps it in place.
+## Scales hip movement to the target's size and keeps the body over the
+## player's feet (the captures stand a little off their own origin); for
+## walking, also removes the forward travel.
 static func _fit_hip_track(anim: Animation, t: int, ratio: float, in_place: bool) -> void:
 	var n := anim.track_get_key_count(t)
 	if n == 0:
@@ -150,12 +153,30 @@ static func _fit_hip_track(anim: Animation, t: int, ratio: float, in_place: bool
 	var first: Vector3 = anim.track_get_key_value(t, 0)
 	var last: Vector3 = anim.track_get_key_value(t, n - 1)
 	var length := maxf(anim.length, 0.001)
+	var values: Array[Vector3] = []
+	var times: Array[float] = []
 	for k in n:
 		var v: Vector3 = anim.track_get_key_value(t, k)
+		times.append(anim.track_get_key_time(t, k))
 		if in_place:
-			var drift := (last - first) * (anim.track_get_key_time(t, k) / length)
+			var drift := (last - first) * (times[k] / length)
 			v.x -= drift.x
 			v.z -= drift.z
+		values.append(v)
+	# Take out slow wandering (the average over HIP_WINDOW seconds) and keep
+	# the sway, so the body stays over the feet.
+	var sums: Array[Vector3] = [Vector3.ZERO]
+	for k in n:
+		sums.append(sums[k] + values[k])
+	var lo := 0
+	var hi := 0
+	for k in n:
+		while times[lo] < times[k] - HIP_WINDOW * 0.5:
+			lo += 1
+		while hi < n and times[hi] <= times[k] + HIP_WINDOW * 0.5:
+			hi += 1
+		var avg := (sums[hi] - sums[lo]) / float(hi - lo)
+		var v := values[k] - Vector3(avg.x, 0, avg.z)
 		anim.track_set_key_value(t, k, v * ratio)
 
 

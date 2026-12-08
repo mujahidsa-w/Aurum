@@ -37,6 +37,18 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("--guns"):
+		Account.register("Mojo", "secret123", "secret123")
+		Account.save_character({"base": "nathan", "height": 1.0})
+		Net.play_offline()
+		get_tree().change_scene_to_file(SceneLoader.CITY)
+		await _until(func() -> bool: return _scene_is("City"))
+		await _frames(30)
+		_find("Role_cop").pressed.emit()
+		await _gun_shots()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--cars"):
 		# Quickest path: only the cars.
 		Account.register("Mojo", "secret123", "secret123")
@@ -325,6 +337,48 @@ func _social_shots() -> void:
 	await _frames(20)
 	await _shot("11c_top_players")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Net.accounts_path))
+
+
+## A cop draws on a wanted robber carrying gold: aiming over the shoulder,
+## the pose from the side, the robber shot down.
+func _gun_shots() -> void:
+	var city := get_tree().current_scene
+	var me: CityPlayer = city.local_player
+	var spot := CityLayout.block_center(Vector2i(1, 3)) + Vector3(CityLayout.BLOCK * 0.5 + CityLayout.STREET * 0.5, 0.05, 0)
+	me.global_position = spot
+	me._facing = 0.0
+	city.cam.yaw = 0.0
+	city.cam.pitch = deg_to_rad(-6)
+	var robber_pos := spot + Vector3(0.6, 0, 7.0)
+	Net.players[995] = {"name": "Rami", "look": Characters.sanitize({"base": "manuel"}),
+			"pos": robber_pos, "yaw": PI, "anim": Net.Anim.IDLE | Net.ARMED, "role": "robber", "bags": 2,
+			"wanted": true, "jailed": false, "cash": 0, "car": -1, "clan": "", "hp": 100, "down": false}
+	Net.player_added.emit(995)
+	await _frames(10)
+	city._toggle_gun()
+	await _frames(40)
+	await _shot("12a_gun_aim")
+	var view := Camera3D.new()
+	city.add_child(view)
+	view.look_at_from_position(spot + Vector3(-1.9, 1.5, 1.2), spot + Vector3(0.3, 1.25, 0.3))
+	view.current = true
+	await _frames(10)
+	await _shot("12b_gun_pose")
+	view.look_at_from_position(robber_pos + Vector3(1.8, 1.5, -1.6), robber_pos + Vector3(0, 1.0, 0))
+	await _frames(10)
+	await _shot("12c_robber_bag")
+	view.queue_free()
+	city.cam.camera.current = true
+	for i in 4:
+		Game._next_shot_ms = 0
+		Game._guns.erase(Net.local_id)
+		city._fire()
+		if i == 0:
+			await _frames(1)
+			await _shot("12d_gun_fire")
+		await _frames(8)
+	await _frames(60)
+	await _shot("12e_robber_down")
 
 
 func _shot(file: String) -> void:

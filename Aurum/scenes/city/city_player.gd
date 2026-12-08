@@ -28,6 +28,19 @@ var camera_yaw: float = 0.0
 ## Driving: the body is hidden and rides along with the car.
 var in_car := false
 var car_node: CityCar
+## Holding the pistol (ours: Q; others: from their anim number).
+var armed := false
+## Where we aim (world point), set by the city from the camera.
+var aim_point := Vector3.ZERO
+## Shot down: lying on the ground until we get up (see Weapons).
+var down := false
+
+var _pose: AimPose
+var _gun: Node3D
+var _bag: Node3D
+var _down_amount: float = 0.0
+var _aim_amount: float = 0.0
+var _lean: float = 0.0
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _tag: Label3D
@@ -57,6 +70,17 @@ func setup(id: int, info: Dictionary, local: bool) -> void:
 	model.name = "Human"
 	add_child(model)
 	model.apply_look(info.look)
+	_gun = Props.pistol()
+	_gun.top_level = true
+	_gun.visible = false
+	add_child(_gun)
+	_bag = Props.fitted(Props.MONEY_BAG, 0.42)
+	_bag.name = "MoneyBag"
+	_bag.top_level = true
+	_bag.visible = false
+	add_child(_bag)
+	model.built.connect(_attach_pose)
+	_attach_pose()
 
 	_tag = Label3D.new()
 	_tag.text = info.name
@@ -104,6 +128,11 @@ func refresh_role(info: Dictionary) -> void:
 	_tag.text = line
 	_tag.modulate = UiTheme.GOLD if is_local else color
 	in_car = int(info.get("car", -1)) >= 0
+	down = bool(info.get("down", false))
+	if is_local and (down or not Weapons.can_shoot(info)):
+		armed = false
+	_bag.visible = int(info.get("bags", 0)) > 0 and not in_car
+	_bag.scale = Vector3.ONE * (1.0 + 0.12 * minf(int(info.get("bags", 0)) - 1, 3))
 	visible = not in_car
 	collision_layer = 0 if in_car else 2
 	if not in_car:
@@ -132,7 +161,28 @@ func say(text: String) -> void:
 	_bubble_left = 5.0 + text.length() * 0.05
 
 
+## Our hands and body on top of the animation (see AimPose).
+func _attach_pose() -> void:
+	if model.skeleton == null:
+		return
+	_pose = AimPose.new()
+	_pose.name = "AimPose"
+	model.skeleton.add_child(_pose)
+	_pose.setup_bones(model.skeleton, HumanModel._bone_keys(model.skeleton))
+	_pose.body = model
+	_pose.gun = _gun
+	_pose.back_item = _bag
+
+
+## Where the gun's muzzle is now (world).
+func muzzle() -> Vector3:
+	if _gun and _gun.visible:
+		return _gun.global_transform * Props.pistol_muzzle()
+	return global_position + Vector3(0, Weapons.CHEST, 0)
+
+
 func _process(delta: float) -> void:
+	_update_body(delta)
 	if _bubble and _bubble.visible:
 		_bubble_left -= delta
 		_bubble.visible = _bubble_left > 0.0
@@ -157,6 +207,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _move_local(delta: float) -> void:
+	if down:
+		move_input = Vector2.ZERO
+		jump_requested = false
+		dancing = false
 	var on_floor := is_on_floor()
 	if not on_floor:
 		velocity.y -= _gravity * delta
@@ -181,7 +235,12 @@ func _move_local(delta: float) -> void:
 	move_and_slide()
 
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
-	if ground_speed > 0.3:
+	if down:
+		pass  # lying still
+	elif armed and not sprint:
+		# Gun out: face where we aim and step sideways.
+		_facing = lerp_angle(_facing, camera_yaw, 1.0 - exp(-TURN_SPEED * 1.5 * delta))
+	elif ground_speed > 0.3:
 		_facing = lerp_angle(_facing, atan2(velocity.x, velocity.z), 1.0 - exp(-TURN_SPEED * delta))
 	model.rotation.y = _facing
 
@@ -200,7 +259,7 @@ func _move_local(delta: float) -> void:
 		var spawn := CityLayout.spawn_point(peer_id)
 		position = spawn.origin
 		velocity = Vector3.ZERO
-	Net.update_local_state(position, _facing, anim_state, delta)
+	Net.update_local_state(position, _facing, anim_state | (Net.ARMED if armed else 0), delta)
 
 
 ## A capsule stops dead at a curb. When a low ledge blocks us and there is
@@ -239,11 +298,45 @@ func _follow_network(delta: float) -> void:
 	_facing = lerp_angle(_facing, p.yaw, 1.0 - exp(-SMOOTHING * delta))
 	model.rotation.y = _facing
 	var speed := Vector2(position.x - before.x, position.z - before.z).length() / maxf(delta, 0.001)
-	anim_state = p.anim
+	anim_state = int(p.anim) & 7
+	armed = (int(p.anim) & Net.ARMED) != 0
+	down = bool(p.get("down", false))
 	_show_anim(anim_state, speed)
 
 
+## Gun, lean and lying down, eased in and out each frame.
+func _update_body(delta: float) -> void:
+	var running := anim_state == Net.Anim.RUN
+	var holding := armed and not down and not in_car
+	_gun.visible = holding
+	_aim_amount = move_toward(_aim_amount, 1.0 if holding else 0.0, delta * 5.0)
+	var lean_to := 0.0
+	if not down:
+		lean_to = 0.16 if running else (0.04 if anim_state == Net.Anim.WALK else 0.0)
+	_lean = lerpf(_lean, lean_to, 1.0 - exp(-6.0 * delta))
+	_down_amount = move_toward(_down_amount, 1.0 if down else 0.0, delta * (2.5 if down else 1.5))
+	model.rotation.x = -PI * 0.5 * ease(_down_amount, -2.0)
+	model.position.y = 0.12 * _down_amount
+	_tag.position.y = lerpf(1.75 * model.look.get("height", 1.0) + 0.3, 0.8, _down_amount)
+	if _pose == null:
+		return
+	_pose.amount = _aim_amount
+	_pose.lean = _lean
+	var forward := Vector3(sin(_facing), 0, cos(_facing))
+	if running or not is_local:
+		# Low and ready: pointing at the ground ahead.
+		_pose.aim_dir = (forward + Vector3.DOWN * (1.4 if running else 0.0)).normalized()
+	else:
+		var chest := global_position + Vector3(0, Weapons.CHEST, 0)
+		var to := aim_point - chest
+		_pose.aim_dir = to.normalized() if to.length() > 0.5 else forward
+	if down:
+		_play("idle", 0.0)
+
+
 func _show_anim(state: int, ground_speed: float) -> void:
+	if down:
+		return
 	match state:
 		Net.Anim.DANCE:
 			_play("dance", 1.0)

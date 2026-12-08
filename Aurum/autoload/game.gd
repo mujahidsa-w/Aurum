@@ -12,6 +12,9 @@ signal role_refused(reason: String)
 signal car_changed(car: int)                   ## someone got in or out
 signal cars_reset                              ## every car was replaced (joining)
 signal notice(text: String)                    ## a short message just for us
+signal shot(shooter: int, from: Vector3, to: Vector3, hit: bool)  ## someone fired (for effects)
+signal hit_confirmed(target: int)              ## our shot hit someone
+signal hurt(amount: int)                       ## we lost health
 
 ## Shared vault state: {"state": Heist.Vault, "gold": int, "cracker": peer id}
 var vault := {"state": Heist.Vault.CLOSED, "gold": Heist.GOLD_MAX, "cracker": 0}
@@ -19,12 +22,23 @@ var vault := {"state": Heist.Vault.CLOSED, "gold": Heist.GOLD_MAX, "cracker": 0}
 var my_action := {}
 ## When our jail time ends (local msec), for the countdown.
 var jail_end_ms: int = 0
+## When we get up again after going down (local msec).
+var down_end_ms: int = 0
 ## Every car: {"kind", "pos", "yaw", "speed", "steer", "driver": peer id or 0}.
 var cars: Array = Vehicles.initial_state()
 
 var _actions := {}        ## server: peer id -> {"kind", "target", "elapsed"}
 var _jail := {}           ## server: peer id -> seconds left
 var _restock: float = 0.0
+var _guns := {}           ## server: peer id -> {"ammo", "next", "reload_until"} (msec)
+var _last_hit := {}       ## server: peer id -> msec when last hurt
+var _down := {}           ## server: peer id -> seconds until they get up
+var _regen_tick: float = 0.0
+
+## Our own gun, as we see it (the server keeps the real count).
+var ammo: int = Weapons.MAG
+var reload_until_ms: int = 0
+var _next_shot_ms: int = 0
 
 
 func _ready() -> void:
@@ -45,6 +59,11 @@ func reset() -> void:
 	_actions.clear()
 	_jail.clear()
 	_restock = 0.0
+	_guns.clear()
+	_last_hit.clear()
+	_down.clear()
+	ammo = Weapons.MAG
+	reload_until_ms = 0
 	cars = Vehicles.initial_state()
 	cars_reset.emit()
 
@@ -78,6 +97,52 @@ func stop_action() -> void:
 		_rpc_stop.rpc_id(1)
 
 
+## Fire our gun from `origin` along `dir`; `target` is who we think we hit
+## (0 for nobody). We show the shot at once; the server decides the hit.
+## Returns false when the gun is not ready (still firing or reloading).
+func shoot(origin: Vector3, dir: Vector3, target: int) -> bool:
+	var now := Time.get_ticks_msec()
+	if now < _next_shot_ms or now < reload_until_ms or not Weapons.can_shoot(Net.players.get(Net.local_id, {})):
+		return false
+	_next_shot_ms = now + int(Weapons.FIRE_GAP * 1000)
+	ammo -= 1
+	if is_authority():
+		_shoot(Net.local_id, origin, dir, target)
+	elif Net.is_online():
+		_rpc_shoot.rpc_id(1, origin, dir, target)
+	if ammo <= 0:
+		reload()
+	return true
+
+
+func reload() -> void:
+	var now := Time.get_ticks_msec()
+	if now < reload_until_ms or ammo == Weapons.MAG:
+		return
+	reload_until_ms = now + int(Weapons.RELOAD_TIME * 1000)
+	ammo = Weapons.MAG
+	if is_authority():
+		_reload(Net.local_id)
+	elif Net.is_online():
+		_rpc_reload.rpc_id(1)
+
+
+func reloading() -> bool:
+	return Time.get_ticks_msec() < reload_until_ms
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_shoot(origin: Vector3, dir: Vector3, target: int) -> void:
+	if is_authority():
+		_shoot(multiplayer.get_remote_sender_id(), origin, dir, target)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_reload() -> void:
+	if is_authority():
+		_reload(multiplayer.get_remote_sender_id())
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_role(role: String) -> void:
 	if is_authority():
@@ -106,6 +171,9 @@ func _set_role(id: int, role: String) -> void:
 	_exit_car(id)
 	var p: Dictionary = Net.players[id]
 	p.role = role
+	p.hp = Weapons.MAX_HEALTH
+	p.down = false
+	_down.erase(id)
 	_sync_player(id)
 	_teleport(id, Heist.spawn_for(role, id))
 	_broadcast_event("%s joined the %s" % [p.name, "police" if role == "cop" else "robbers"], "info")
@@ -173,10 +241,13 @@ func _process(delta: float) -> void:
 		elif _jail[id] <= 0.0:
 			_jail.erase(id)
 			Net.players[id].jailed = false
+			Net.players[id].hp = Weapons.MAX_HEALTH
 			_sync_player(id)
 			_teleport(id, Heist.spawn_for("robber", id))
 		elif not Heist.in_jail(Net.players[id].pos):
 			_teleport(id, Heist.jail_center() + Vector3(0, 0.05, 0))  # no escaping
+
+	_process_health(delta)
 
 	if vault.state == Heist.Vault.EMPTY:
 		_restock -= delta
@@ -221,6 +292,9 @@ func _complete(id: int, kind: String, target: int) -> void:
 			r.bags = 0
 			r.wanted = false
 			r.jailed = true
+			r.down = false
+			r.hp = Weapons.MAX_HEALTH
+			_down.erase(target)
 			_jail[target] = Heist.JAIL_TIME
 			_actions.erase(target)
 			_sync_player(target)
@@ -238,6 +312,9 @@ func _on_player_added(id: int) -> void:
 
 func _on_player_removed(id: int) -> void:
 	_actions.erase(id)
+	_guns.erase(id)
+	_last_hit.erase(id)
+	_down.erase(id)
 	if is_authority():
 		for i in cars.size():
 			if int(cars[i].driver) == id:
@@ -247,6 +324,138 @@ func _on_player_removed(id: int) -> void:
 		vault.state = Heist.Vault.CLOSED
 		vault.cracker = 0
 		_sync_vault()
+
+
+# --- Guns and health (server) -------------------------------------------------
+
+func _gun(id: int) -> Dictionary:
+	if not _guns.has(id):
+		_guns[id] = {"ammo": Weapons.MAG, "next": 0, "reload_until": 0}
+	return _guns[id]
+
+
+func _shoot(id: int, origin: Vector3, dir: Vector3, target: int) -> void:
+	var p: Dictionary = Net.players.get(id, {})
+	if p.is_empty() or not Weapons.can_shoot(p) or not origin.is_finite() or not dir.is_finite() or dir.length() < 0.5:
+		return
+	dir = dir.normalized()
+	var gun := _gun(id)
+	var now := Time.get_ticks_msec()
+	# Some slack: shots that left on time can arrive close together.
+	if now < int(gun.next) or now < int(gun.reload_until) or int(gun.ammo) <= 0:
+		return
+	if origin.distance_to((p.pos as Vector3) + Vector3(0, Weapons.CHEST, 0)) > Weapons.MUZZLE_SLACK:
+		return
+	gun.ammo = int(gun.ammo) - 1
+	gun.next = now + int(Weapons.FIRE_GAP * 1000 * 0.7)
+
+	var end := origin + dir * Weapons.RANGE
+	var wall := _world_hit(origin, end)
+	if wall != Vector3.INF:
+		end = wall
+	var hit := 0
+	if target != 0 and Net.players.has(target):
+		var q: Dictionary = Net.players[target]
+		var r := Weapons.ray_to_body(origin, dir, q.pos)
+		if Weapons.can_hit(p, q) == "" and Weapons.hits(origin, dir, q.pos, Weapons.LAG_SLACK) \
+				and r.y <= origin.distance_to(end) + 0.4:
+			hit = target
+			end = origin + dir * r.y
+	_tell_shot(id, origin, end, hit != 0)
+	if hit != 0:
+		_damage(hit, Weapons.DAMAGE, id)
+		if id == Net.local_id:
+			hit_confirmed.emit(hit)
+		elif Net.is_online():
+			_rpc_hit_confirmed.rpc_id(id, hit)
+
+
+func _reload(id: int) -> void:
+	var gun := _gun(id)
+	var now := Time.get_ticks_msec()
+	if now < int(gun.reload_until):
+		return
+	# Allow for the trip: the player's own timer started a little earlier.
+	gun.reload_until = now + int(Weapons.RELOAD_TIME * 1000 * 0.8)
+	gun.ammo = Weapons.MAG
+
+
+## First wall or building between two points (the server's copy of the city).
+func _world_hit(from: Vector3, to: Vector3) -> Vector3:
+	var world := get_tree().root.get_world_3d()
+	if world == null:
+		return Vector3.INF
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	var hit := world.direct_space_state.intersect_ray(q)
+	return hit.position if not hit.is_empty() else Vector3.INF
+
+
+func _damage(id: int, amount: int, by: int) -> void:
+	var q: Dictionary = Net.players[id]
+	q.hp = maxi(0, int(q.get("hp", Weapons.MAX_HEALTH)) - amount)
+	_last_hit[id] = Time.get_ticks_msec()
+	if q.hp == 0:
+		q.down = true
+		_down[id] = Weapons.COP_DOWN_TIME if q.role == "cop" else Weapons.ROBBER_DOWN_TIME
+		_stop(id, false)
+		var who: String = Net.players[by].name if Net.players.has(by) else "Someone"
+		_broadcast_event("%s took down %s" % [who, q.name], "arrest" if q.role == "robber" else "alarm")
+	_sync_player(id)
+
+
+func _process_health(delta: float) -> void:
+	for id in _down.keys():
+		if not Net.players.has(id):
+			_down.erase(id)
+			continue
+		_down[id] -= delta
+		if _down[id] > 0.0:
+			continue
+		_down.erase(id)
+		var p: Dictionary = Net.players[id]
+		p.down = false
+		if p.role == "cop":
+			p.hp = Weapons.MAX_HEALTH
+			_sync_player(id)
+			_teleport(id, Heist.spawn_for("cop", id))
+		else:
+			p.hp = Weapons.GET_UP_HEALTH
+			_sync_player(id)
+	# Heal people who have not been hurt for a while, once a second.
+	_regen_tick += delta
+	if _regen_tick < 1.0:
+		return
+	var now := Time.get_ticks_msec()
+	for id in Net.players:
+		var p: Dictionary = Net.players[id]
+		var hp := int(p.get("hp", Weapons.MAX_HEALTH))
+		if hp >= Weapons.MAX_HEALTH or p.get("down", false):
+			continue
+		var since := (now - int(_last_hit.get(id, 0))) / 1000.0
+		var healed := int(Weapons.regen(hp, since, _regen_tick))
+		if healed != hp:
+			p.hp = healed
+			_sync_player(id)
+	_regen_tick = 0.0
+
+
+func _tell_shot(id: int, from: Vector3, to: Vector3, hit: bool) -> void:
+	if id != Net.local_id:
+		shot.emit(id, from, to, hit)
+	if Net.is_online():
+		for other in Net.players:
+			if other != id and other != Net.local_id:
+				_rpc_shot.rpc_id(other, id, from, to, hit)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_shot(id: int, from: Vector3, to: Vector3, hit: bool) -> void:
+	shot.emit(id, from, to, hit)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hit_confirmed(target: int) -> void:
+	hit_confirmed.emit(target)
 
 
 # --- Cars (server) -----------------------------------------------------------
@@ -292,7 +501,9 @@ func _free_car(car: int) -> void:
 func _sync_player(id: int) -> void:
 	var p: Dictionary = Net.players[id]
 	var fields := {"role": p.role, "bags": p.bags, "wanted": p.wanted, "jailed": p.jailed,
-			"cash": p.cash, "car": int(p.get("car", -1)), "jail_left": float(_jail.get(id, 0.0))}
+			"cash": p.cash, "car": int(p.get("car", -1)), "jail_left": float(_jail.get(id, 0.0)),
+			"hp": int(p.get("hp", Weapons.MAX_HEALTH)), "down": bool(p.get("down", false)),
+			"down_left": float(_down.get(id, 0.0))}
 	_apply_player(id, fields)
 	if Net.is_online():
 		_rpc_player.rpc(id, fields)
@@ -428,9 +639,14 @@ func _apply_player(id: int, fields: Dictionary) -> void:
 	if not Net.players.has(id):
 		return
 	var p: Dictionary = Net.players[id]
-	for k in ["role", "bags", "wanted", "jailed", "cash", "car"]:
+	var old_hp := int(p.get("hp", Weapons.MAX_HEALTH))
+	for k in ["role", "bags", "wanted", "jailed", "cash", "car", "hp", "down"]:
 		if fields.has(k):
 			p[k] = fields[k]
+	if id == Net.local_id:
+		if int(p.hp) < old_hp:
+			hurt.emit(old_hp - int(p.hp))
+		down_end_ms = Time.get_ticks_msec() + int(float(fields.get("down_left", 0.0)) * 1000) if p.down else 0
 	if id == Net.local_id:
 		jail_end_ms = Time.get_ticks_msec() + int(float(fields.get("jail_left", 0.0)) * 1000) if p.jailed else 0
 	player_changed.emit(id)
