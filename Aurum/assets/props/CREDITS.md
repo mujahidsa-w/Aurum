@@ -10,3 +10,6 @@ All under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from Sketch
 | trashcan.glb | [Concrete Trash Can - Low poly](https://sketchfab.com/3d-models/concrete-trash-can-low-poly-e8dd1c8bb25745c29500910c5d6ba1de) | Matej Kubicina |
 | bench.glb | [Wooden Park Bench](https://sketchfab.com/3d-models/wooden-park-bench-e53ad46c604c44e59a98bad27041cb19) | TheMadraver |
 | hydrant.glb | [Fire hydrant (Game ready)](https://sketchfab.com/3d-models/fire-hydrant-game-ready-d21894ed7af24cf2aef2752ad5026dd1) | PT34 |
+| trees.glb | [Trees (low-Poly, 4k Tris / Tree)](https://sketchfab.com/3d-models/trees-low-poly-4k-tris-tree-6fad6d1b2d7e4b2187ea6e6a721606ff) | Sereib |
+
+The two trees in `trees.glb` are separated in code (`Props.tree`); their leaves get a wind shader.

@@ -32,7 +32,7 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `data/weapons.gd` | Pistols and health: who may shoot whom, damage, going down, healing |
 | `scenes/city/aim_pose.gd` | Body movement on top of the animations: two-handed aim, running lean, the gun and money bag in place |
 | `scenes/city/shot_fx.gd`, `ui/components/combat_hud.gd` | Muzzle flash, tracer and gunshot sound; crosshair, health, ammo and hit marks |
-| `scenes/city/props.gd`, `world/grass_field.gd` | Model props (gold bars, cash, bags, benches, bins, hydrants) and wind-blown grass |
+| `scenes/city/props.gd`, `world/grass_field.gd` | Model props (gold bars, cash, bags, benches, bins, hydrants, trees) and wind-blown grass |
 | `ui/components` | Reusable pieces: background, currency icons, 3D character stage, settings, play window, touch controls |
 | `tests/` | Automated checks |
 
@@ -98,7 +98,8 @@ The body moves on top of the captured animations: arms come up into a two-handed
 stance where you aim (low and ready while running), the body leans into a run, and
 robbers carry a money bag on their back while they hold gold. The vault holds real
 gold bars, there is cash on the bank counter and at the hideout, the pavements
-have benches, bins and fire hydrants, and the park is full of grass that moves in the
+have benches, bins and fire hydrants, the streets and park are lined with real linden
+trees whose leaves stir in the wind, and the park is full of grass that moves in the
 wind (thicker on higher graphics quality).
 
 ## Chat and clans
@@ -167,6 +168,6 @@ Cars by Daniel Zhabotinsky (Sketchfab), free low-poly models, licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full list in
 `assets/vehicles/CREDITS.md`.
 
-The pistol, gold bars, cash, money bag, bench, bin and fire hydrant are free models by
+The pistol, gold bars, cash, money bag, bench, bin, fire hydrant and trees are free models by
 Sketchfab artists, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Authors in `assets/weapons/CREDITS.md` and `assets/props/CREDITS.md`.

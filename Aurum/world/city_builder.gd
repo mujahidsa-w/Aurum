@@ -194,11 +194,17 @@ func _lamp(pos: Vector3, facing: Basis) -> void:
 
 
 func _tree(pos: Vector3, size: float) -> void:
-	_instance("trunk", "bark", Transform3D(Basis().scaled(Vector3.ONE * size), pos + Vector3(0, 1.5 * size, 0)))
-	var leaves_basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(1.0, 0.85, 1.0) * size)
-	_instance("canopy", "leaves", Transform3D(leaves_basis, pos + Vector3(0, 4.0 * size, 0)))
+	# A real linden: one of two shapes, turned and sized a little differently.
+	var turn := _rng.randf() * TAU
+	var kind := int(absf(pos.x * 7.0 + pos.z * 13.0)) % Props.TREE_KINDS
+	# The model is a broad park tree: slimmer suits a city street.
+	var xf := Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(0.6, 1.0, 0.6) * size), pos)
+	var key := "tree|%d" % kind
+	if not _props.has(key):
+		_props[key] = []
+	_props[key].append(xf)
 	var s := BoxShape3D.new()
-	s.size = Vector3(0.45, 3.0, 0.45) * size
+	s.size = Vector3(0.6, 3.0, 0.6) * size
 	_add_shape(s, pos + Vector3(0, 1.5 * size, 0))
 
 
@@ -505,18 +511,46 @@ func _prop(path: String, size: float, axis: int, xf: Transform3D, shape := Vecto
 		_add_shape(s, xf.origin + Vector3(0, shape.y * 0.5, 0))
 
 
+## Props are drawn in chunks of the city, so far-off chunks can be skipped.
+const PROP_CHUNK := 64.0
+const PROP_VIEW := 90.0         ## small props fade out beyond this
+const TREE_VIEW := 220.0
+const TREE_HEIGHT := 7.5        ## a size-1 tree, metres
+
+
 func _flush_props() -> void:
 	for key in _props:
 		var parts: PackedStringArray = key.split("|")
-		var node := _prop_node(parts[0], float(parts[1]), int(parts[2]), _props[key])
-		node.name = "Props_" + parts[0].get_file().get_basename()
-		add_child(node)
+		var chunks := {}
+		for xf in _props[key]:
+			var o: Vector3 = (xf as Transform3D).origin
+			var cell := Vector2i(floori(o.x / PROP_CHUNK), floori(o.z / PROP_CHUNK))
+			if not chunks.has(cell):
+				chunks[cell] = []
+			chunks[cell].append(xf)
+		for cell in chunks:
+			var node: Node3D
+			var view := PROP_VIEW
+			if parts[0] == "tree":
+				node = _multi_node(Props.tree(int(parts[1]), TREE_HEIGHT), chunks[cell])
+				node.name = "Trees_%d_%d_%d" % [int(parts[1]), cell.x, cell.y]
+				view = TREE_VIEW
+			else:
+				node = _prop_node(parts[0], float(parts[1]), int(parts[2]), chunks[cell])
+				node.name = "Props_%s_%d_%d" % [parts[0].get_file().get_basename(), cell.x, cell.y]
+			for mmi in node.get_children():
+				(mmi as GeometryInstance3D).visibility_range_end = view
+				(mmi as GeometryInstance3D).visibility_range_end_margin = 10.0
+			add_child(node)
 	_props.clear()
 
 
 ## Copies of a model at `xfs`, one MultiMesh per mesh in it.
 func _prop_node(path: String, size: float, axis: int, xfs: Array) -> Node3D:
-	var model := Props.fitted(path, size, axis)
+	return _multi_node(Props.fitted(path, size, axis), xfs)
+
+
+func _multi_node(model: Node3D, xfs: Array) -> Node3D:
 	var out := Node3D.new()
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var rel := Transform3D()
