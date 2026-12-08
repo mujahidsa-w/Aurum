@@ -435,6 +435,7 @@ func _check_guns() -> void:
 			"the body stands over the player's feet")
 	_check(me.model.current_animation() == "pistol_idle", "standing with the gun plays the pistol stance")
 	await _frames(40)
+	await sk.skeleton_updated  # bone poses with the hands' modifier applied
 	var keys := HumanModel._bone_keys(sk)
 	var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(keys.hand_r)).origin
 	_check(me._gun.global_position.distance_to(hand) < 0.15, "the pistol is in the right hand")
@@ -459,8 +460,8 @@ func _check_guns() -> void:
 	Game.hit_confirmed.connect(func(t: int) -> void: hits.append(t))
 	var shoot := func() -> bool:
 		Game._next_shot_ms = 0
-		if Game._guns.has(Net.local_id):
-			Game._guns[Net.local_id].next = 0
+		for g in Game._guns.get(Net.local_id, {}).values():
+			g.next = 0
 		return Game.shoot(chest, dir, 997)
 	_check(shoot.call() and int(Net.players[997].hp) == 75, "a hit takes %d health" % Weapons.DAMAGE)
 	_check(hits == [997], "we are told our shot landed")
@@ -475,8 +476,12 @@ func _check_guns() -> void:
 	_check(Game.ammo == Weapons.MAG - 4, "four bullets used")
 	var down_tag := (city.find_child("Player_997", true, false) as CityPlayer)._tag.text
 	_check(down_tag.begins_with("DOWN"), "others see DOWN over a downed player")
-	await _frames(2)
-	_check((city.find_child("Player_997", true, false) as CityPlayer).model.current_animation() == "down",
+	var dana_node := city.find_child("Player_997", true, false) as CityPlayer
+	for i in 30:
+		if dana_node.model.current_animation() == "down":
+			break
+		await _frames(1)
+	_check(dana_node.model.current_animation() == "down",
 			"a downed player falls to the ground")
 	Game._process_health(Weapons.ROBBER_DOWN_TIME + 0.5)
 	_check(not dana.down and int(dana.hp) == Weapons.GET_UP_HEALTH, "a robber gets up again with %d health" % Weapons.GET_UP_HEALTH)
@@ -498,6 +503,8 @@ func _check_guns() -> void:
 	Game.reload_until_ms = 0
 	Game._guns.erase(Net.local_id)
 
+	await _check_store(city, me, mine, chest, dir, shoot)
+
 	# A cop going down gets back up at the station.
 	Game._damage(Net.local_id, 100, 997)
 	await _frames(3)
@@ -510,6 +517,87 @@ func _check_guns() -> void:
 	_check((mine.pos as Vector3).distance_to(Heist.spawn_for("cop", Net.local_id)) < 1.5, "back at the station")
 	Net._remove_player(997)
 	await _frames(3)
+
+
+## The gun store: buying the AK and armour with city cash, switching guns,
+## the AK's numbers and armour soaking damage.
+func _check_store(city: Node, me: CityPlayer, mine: Dictionary, chest: Vector3, dir: Vector3, shoot: Callable) -> void:
+	var signs := city.find_children("*", "Label3D", true, false).filter(func(l: Label3D) -> bool: return l.text == "GUN STORE")
+	_check(signs.size() == 1 and (signs[0] as Label3D).global_position.distance_to(Shop.counter()) < 16.0, "the city has a gun store")
+	_check(not CityLayout.block_kind(CityLayout.GUN_STORE) in ["park", "road"], "the store has its own block")
+	var spot: Vector3 = mine.pos
+	mine.cash = 10000
+	Game.buy("ak")
+	_check(not Weapons.owned(mine).has("ak") and int(mine.cash) == 10000, "nothing is sold away from the store")
+	mine.pos = Shop.counter()
+	Game.buy("ak")
+	_check(not Weapons.owned(mine).has("ak") and int(mine.cash) == 10000, "the AK costs more than we have")
+	mine.cash = 20000
+	Game.buy("ak")
+	_check(Weapons.owned(mine) == ["pistol", "ak"] and int(mine.cash) == 20000 - Weapons.gun("ak").price,
+			"the AK is bought for $%d" % Weapons.gun("ak").price)
+	Game.buy("ak")
+	_check(int(mine.cash) == 20000 - Weapons.gun("ak").price, "a gun is only bought once")
+	Game.buy("armor")
+	_check(int(mine.armor) == Weapons.MAX_ARMOR, "armour is bought")
+	var accounts := ServerAccounts.new()
+	accounts.load_file("user://_test_accounts.json")
+	accounts.create("Buyer", "a".repeat(64))
+	accounts.set_belongings("Buyer", 123, ["ak", "nonsense", "pistol"])
+	var again := ServerAccounts.new()
+	again.load_file("user://_test_accounts.json")
+	_check(again.get_record("Buyer").get("guns") == ["ak"] and int(again.get_record("Buyer").cash) == 123,
+			"bought guns are saved with the player")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://_test_accounts.json"))
+	mine.pos = spot
+
+	# Q: pistol (already out) -> AK -> away.
+	city._toggle_gun()
+	await _frames(10)
+	_check(me.armed and Game.current_gun() == "ak" and me.gun_kind == "ak", "Q switches to the AK")
+	_check(me._pose.kind == "ak", "the AK is held as a rifle")
+	_check(Game.ammo == int(Weapons.gun("ak").mag), "the AK has a %d round magazine" % Weapons.gun("ak").mag)
+	await _frames(30)
+	var sk := me.model.skeleton
+	var keys := HumanModel._bone_keys(sk)
+	await sk.skeleton_updated  # bone poses with the hands' modifier applied
+	var palm := func(s: String) -> Vector3:
+		var g := sk.get_bone_global_pose(sk.find_bone(keys["hand_" + s]))
+		return sk.global_transform * (g.origin + g.basis.orthonormalized() * (me._pose._hand[s][1] as Vector3))
+	var hand_r: Vector3 = palm.call("r")
+	var hand_l: Vector3 = palm.call("l")
+	var grip: Vector3 = me._gun.global_transform * Props.SOCKETS.ak.grip
+	var support: Vector3 = me._gun.global_transform * Props.SOCKETS.ak.support
+	_check(hand_r.distance_to(grip) < 0.15, "the right hand holds the AK's grip (%.2f m)" % hand_r.distance_to(grip))
+	_check(hand_l.distance_to(support) < 0.15, "the left hand holds the handguard (%.2f m)" % hand_l.distance_to(support))
+	var barrel := -me._gun.global_basis.z.normalized()
+	var body_fwd := Vector3(sin(me._facing), 0, cos(me._facing))
+	var off := Vector3(barrel.x, 0, barrel.z).normalized().angle_to(body_fwd)
+	var aim_off := Vector3(me._pose.aim_dir.x, 0, me._pose.aim_dir.z).normalized().angle_to(body_fwd)
+	_check(barrel.dot(me._pose.aim_dir.normalized()) > 0.9 or (aim_off > AimPose.AIM_YAW_MAX and absf(off - AimPose.AIM_YAW_MAX) < 0.1),
+			"the AK points where we aim, as far round as the arms allow (%.2f)" % barrel.dot(me._pose.aim_dir.normalized()))
+
+	# The AK hits for its own damage; armour soaks before health.
+	Net.players[997].merge({"armor": 0, "down": false, "hp": Weapons.MAX_HEALTH}, true)
+	Game._down.erase(997)
+	var hp_before := int(Net.players[997].hp)
+	shoot.call()
+	_check(int(Net.players[997].hp) == hp_before - int(Weapons.gun("ak").damage), "an AK hit takes %d health" % Weapons.gun("ak").damage)
+	_check(Game.ammo == int(Weapons.gun("ak").mag) - 1, "the AK uses its own magazine")
+	var hp_mine := int(mine.hp)
+	Game._damage(Net.local_id, 30, 997)
+	_check(int(mine.hp) == hp_mine and int(mine.armor) == Weapons.MAX_ARMOR - 30, "armour takes the damage first")
+	Game._damage(Net.local_id, 30, 997)
+	_check(int(mine.armor) == 0 and int(mine.hp) == hp_mine - 10, "what armour can't hold hurts")
+
+	city._toggle_gun()
+	await _frames(3)
+	_check(not me.armed, "Q again puts the gun away")
+	city._toggle_gun()
+	await _frames(3)
+	_check(me.armed and Game.current_gun() == "pistol", "and the next Q draws the pistol")
+	Game._guns.erase(Net.local_id)
+	mine.hp = Weapons.MAX_HEALTH
 
 
 ## Chat and clans in practice mode (this device is the server).

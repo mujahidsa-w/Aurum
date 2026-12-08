@@ -386,6 +386,34 @@ func _gun_shots() -> void:
 		await _frames(8)
 	await _frames(60)
 	await _shot("12e_robber_down")
+	# The AK, bought at the gun store.
+	var mine: Dictionary = Net.players[Net.local_id]
+	mine.guns = ["ak"]
+	city._toggle_gun()
+	city.cam.yaw = 0.0
+	city.cam.pitch = deg_to_rad(-6)
+	me._facing = 0.0
+	await _frames(40)
+	await _shot("12f_ak_aim")
+	var side := Camera3D.new()
+	city.add_child(side)
+	side.look_at_from_position(me.global_position + Vector3(-1.6, 1.5, 1.3), me.global_position + Vector3(0.1, 1.3, 0.4))
+	side.current = true
+	await _frames(10)
+	await _shot("12g_ak_pose")
+	side.look_at_from_position(me.global_position + Vector3(1.4, 1.45, 1.1), me.global_position + Vector3(0.0, 1.3, 0.4))
+	await _frames(10)
+	await _shot("12h_ak_pose_right")
+	# The gun store, from the street and inside.
+	var store := Shop.store_center()
+	side.look_at_from_position(store + Vector3(10, 4, -24), store + Vector3(0, 2, -6))
+	await _frames(20)
+	await _shot("12i_gun_store")
+	side.look_at_from_position(store + Vector3(-3, 2.2, -6.5), store + Vector3(0.5, 1.2, 3.5))
+	await _frames(20)
+	await _shot("12j_gun_store_inside")
+	side.queue_free()
+	city.cam.camera.current = true
 
 
 ## The things in the city: gold in the vault, cash on the bank counter,

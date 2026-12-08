@@ -29,8 +29,9 @@ Godot 4.7 game for PC (Windows), Android and iPhone.
 | `ui/components/chat_box.gd`, `clan_dialog.gd` | The chat in the city and the clans window |
 | `data/vehicles.gd` | Car kinds, where each car is parked, who may drive what |
 | `scenes/city/city_car.gd` | A drivable car: arcade physics, kerbs, turning wheels, police lights |
-| `data/weapons.gd` | Pistols and health: who may shoot whom, damage, going down, healing |
-| `scenes/city/aim_pose.gd` | Body movement on top of the animations: aiming up and down, fingers round the grip, running lean, the gun and money bag in place |
+| `data/weapons.gd` | Guns, armour and health: each gun's numbers, who may shoot whom, going down, healing |
+| `data/shop.gd`, `ui/components/shop_dialog.gd` | The gun store: what it sells, prices, the counter, the buy window |
+| `scenes/city/aim_pose.gd` | Body movement on top of the animations: places the gun first (rifle butt in the shoulder, pistol in front), then reaches both hands to its grips and closes the fingers; aiming up and down, running lean, money bag |
 | `tools/bake_animations.gd` | Moves motion captures from other skeletons onto ours (saved in `assets/animations/`) |
 | `scenes/city/shot_fx.gd`, `ui/components/combat_hud.gd` | Muzzle flash, tracer and gunshot sound; crosshair, health, ammo and hit marks |
 | `scenes/city/props.gd`, `world/grass_field.gd` | Model props (gold bars, cash, bags, benches, bins, hydrants, trees) and wind-blown grass |
@@ -82,12 +83,24 @@ R reload, mouse to look, Esc for the menu. On phones: drag on the left half to m
 far to run), drag on the right half to look, plus Jump, Dance, Gun, Fire and a held Action button.
 
 ## Guns
-Everyone carries a pistol. Press **Q** to draw it, **click** to fire at the middle of
-the screen, hold **right-click** to aim closer, **R** to reload (12 rounds). On phones:
-the Gun button, then Fire.
+Everyone carries a pistol. Press **Q** to draw it (press again to switch to the next gun
+you own, and once more to put it away), **click** to fire at the middle of the screen,
+hold **right-click** to aim closer, **R** to reload. On phones: the Gun button, then Fire.
+
+| Gun | Price | Damage | Magazine | Fire | Range |
+|---|---|---|---|---|---|
+| Pistol | everyone has one | 25 | 12 | one shot per click | 70 m |
+| AK-47 | $15,000 | 20 | 30 | automatic (hold) | 110 m |
+
+**Gun store.** Everything is bought with city cash at the gun store (the block next to the
+park, orange GUN STORE sign). Stand in the green ring at the counter and press **E**
+(Action on phones). It sells the AK-47 and body armour ($4,000, 50 points that take
+damage before health). Guns you buy are yours for good and saved by the server; armour
+is used up by hits. The lobby's Shop button shows the catalogue. Cops earn $2,500 for
+each arrest, plus $1,000 per money bag the robber was carrying.
 - Cops may shoot robbers the police are after (wanted, or carrying gold); robbers may
   shoot cops. No shooting your own side, people in cars, or people already down.
-- Each hit takes 25 of 100 health. Health comes back on its own after 8 seconds
+- Each pistol hit takes 25 of 100 health (armour first). Health comes back on its own after 8 seconds
   without being hit.
 - At 0 a player goes **down** and can't move: a downed cop is back at the station
   10 s later; a downed robber gets up after 15 s with 40 health, unless a cop
@@ -96,8 +109,10 @@ the Gun button, then Fire.
   from, the rules above, and that no wall was in the way.
 
 With the gun out, people move with real motion captures: a two-handed stance standing,
-walking forward, backward and sideways, and running with the gun low. The pistol sits in
-the right palm with the fingers closed round the grip and the left hand supporting it;
+walking forward, backward and sideways, and running with the gun low. The gun is
+placed first and the hands are then reached to it, so nothing passes through the fingers:
+the right hand closes round the grip with the trigger finger on the trigger, the left
+hand wraps the pistol or holds the AK's handguard, and the AK's butt rests in the shoulder;
 the upper body bends up or down to where you aim. Without it there is a real run, and a
 player who goes down falls onto their back. Everyone has an athletic build (thicker
 arms, shoulders, chest and neck). Robbers carry a money bag on their back while they hold gold. The vault holds real
@@ -172,7 +187,7 @@ Cars by Daniel Zhabotinsky (Sketchfab), free low-poly models, licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full list in
 `assets/vehicles/CREDITS.md`.
 
-The pistol, gold bars, cash, money bag, bench, bin, fire hydrant and trees are free models by
+The pistol, AK-47, gold bars, cash, money bag, bench, bin, fire hydrant and trees are free models by
 Sketchfab artists, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Authors in `assets/weapons/CREDITS.md` and `assets/props/CREDITS.md`.
 

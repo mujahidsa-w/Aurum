@@ -76,7 +76,7 @@ func _ready() -> void:
 	ver.add_theme_font_size_override("font_size", 18)
 	v.add_child(ver)
 
-	var credit := UiTheme.label("3D people: Renderpeople · Cars: Daniel Zhabotinsky · Pistol, gold, money, trees, street props and animations: Sketchfab artists (CC BY 4.0)", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	var credit := UiTheme.label("3D people: Renderpeople · Cars: Daniel Zhabotinsky · Pistol, AK-47, gold, money, trees, street props and animations: Sketchfab artists (CC BY 4.0)", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	credit.add_theme_font_size_override("font_size", 16)
 	v.add_child(credit)
 

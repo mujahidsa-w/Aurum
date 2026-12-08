@@ -42,6 +42,7 @@ var down := false
 
 var _pose: AimPose
 var _gun: Node3D
+var gun_kind := "pistol"          ## which gun this player holds (see Weapons.GUNS)
 var _bag: Node3D
 var _down_amount: float = 0.0
 var _aim_amount: float = 0.0
@@ -75,10 +76,7 @@ func setup(id: int, info: Dictionary, local: bool) -> void:
 	model.name = "Human"
 	add_child(model)
 	model.apply_look(info.look)
-	_gun = Props.pistol()
-	_gun.top_level = true
-	_gun.visible = false
-	add_child(_gun)
+	_set_gun_kind(str(Net.players.get(peer_id, {}).get("gun", "pistol")))
 	_bag = Props.fitted(Props.MONEY_BAG, 0.42)
 	_bag.name = "MoneyBag"
 	_bag.top_level = true
@@ -179,13 +177,30 @@ func _attach_pose() -> void:
 	_pose.setup_bones(model.skeleton, HumanModel._bone_keys(model.skeleton))
 	_pose.body = model
 	_pose.gun = _gun
+	_pose.kind = gun_kind
 	_pose.back_item = _bag
+
+
+## Show the gun of this kind in the hands.
+func _set_gun_kind(kind: String) -> void:
+	var was_visible := _gun != null and _gun.visible
+	if _gun:
+		_gun.queue_free()
+	gun_kind = kind if Props.SOCKETS.has(kind) else "pistol"
+	_gun = Props.gun(gun_kind)
+	_gun.name = "Gun"
+	_gun.top_level = true
+	_gun.visible = was_visible
+	add_child(_gun)
+	if _pose:
+		_pose.gun = _gun
+		_pose.kind = gun_kind
 
 
 ## Where the gun's muzzle is now (world).
 func muzzle() -> Vector3:
 	if _gun and _gun.visible:
-		return _gun.global_transform * Props.pistol_muzzle()
+		return _gun.global_transform * (Props.SOCKETS[gun_kind].muzzle as Vector3)
 	return global_position + Vector3(0, Weapons.CHEST, 0)
 
 
@@ -316,6 +331,9 @@ func _follow_network(delta: float) -> void:
 func _update_body(delta: float) -> void:
 	var running := anim_state == Net.Anim.RUN
 	var holding := armed and not down and not in_car
+	var kind := str(Net.players.get(peer_id, {}).get("gun", "pistol"))
+	if kind != gun_kind:
+		_set_gun_kind(kind)
 	_gun.visible = holding
 	_aim_amount = move_toward(_aim_amount, 1.0 if holding else 0.0, delta * 5.0)
 	var lean_to := 0.0

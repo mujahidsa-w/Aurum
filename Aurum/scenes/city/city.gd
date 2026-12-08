@@ -243,7 +243,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("interact"):
-		Game.start_action()
+		_action_down()
 	elif event.is_action_released("interact"):
 		Game.stop_action()
 	elif my_car and (event.is_action_pressed("jump") or event.is_action_pressed("dance")):
@@ -272,6 +272,7 @@ func _capture_mouse(on: bool) -> void:
 
 # --- Guns --------------------------------------------------------------------
 
+## Q: draw the pistol, then each bought gun in turn, then put it away.
 func _toggle_gun() -> void:
 	if local_player == null or my_car:
 		return
@@ -279,8 +280,33 @@ func _toggle_gun() -> void:
 	if not local_player.armed and not Weapons.can_shoot(me):
 		UiTheme.toast("Choose a side first." if str(me.get("role", "")) == "" else "You can't use a gun now.")
 		return
-	local_player.armed = not local_player.armed
+	var next := Weapons.next_gun(me, Game.current_gun() if local_player.armed else "")
+	if next == "":
+		local_player.armed = false
+		return
+	Game.choose_gun(next)
+	local_player.armed = true
 	local_player.dancing = false
+
+
+## E (or the Action button): the gun store at its counter, otherwise the
+## heist actions and cars.
+func _action_down() -> void:
+	var me: Dictionary = Net.players.get(Net.local_id, {})
+	if my_car == null and Game.my_action.is_empty() and Shop.at_counter(me.get("pos", Vector3.INF)) \
+			and Heist.available(Net.local_id, Net.players, Game.vault, Game.cars).is_empty():
+		_open_shop()
+		return
+	Game.start_action()
+
+
+func _open_shop() -> void:
+	if _hud.has_node("ShopDialog"):
+		return
+	_capture_mouse(false)
+	var d := ShopDialog.new()
+	d.name = "ShopDialog"
+	_hud.add_child(d)
 
 
 ## Where the middle of the screen points in the world.
@@ -288,8 +314,8 @@ func _aim_point() -> Vector3:
 	var c := cam.camera
 	var from := c.global_position
 	var dir := -c.global_basis.z
-	var hit := _ray(from, from + dir * (Weapons.RANGE + 8.0), 1 | 2 | 4)
-	return hit if hit != Vector3.INF else from + dir * (Weapons.RANGE + 8.0)
+	var hit := _ray(from, from + dir * (Weapons.MAX_RANGE + 8.0), 1 | 2 | 4)
+	return hit if hit != Vector3.INF else from + dir * (Weapons.MAX_RANGE + 8.0)
 
 
 func _ray(from: Vector3, to: Vector3, mask: int) -> Vector3:
@@ -308,7 +334,8 @@ func _fire() -> void:
 	var me: Dictionary = Net.players.get(Net.local_id, {})
 	var chest := local_player.global_position + Vector3(0, Weapons.CHEST, 0)
 	var dir := (_aim_point() - chest).normalized()
-	var end := chest + dir * Weapons.RANGE
+	var reach := float(Game.current_gun_stats().range)
+	var end := chest + dir * reach
 	var wall := _ray(chest, end, 1)
 	if wall != Vector3.INF:
 		end = wall
@@ -318,7 +345,7 @@ func _fire() -> void:
 		if id == Net.local_id:
 			continue
 		var q: Dictionary = Net.players[id]
-		if Weapons.can_hit(me, q) != "" or not Weapons.hits(chest, dir, q.pos, 0.0):
+		if Weapons.can_hit(me, q) != "" or not Weapons.hits(chest, dir, q.pos, 0.0, reach):
 			continue
 		var along := Weapons.ray_to_body(chest, dir, q.pos).y
 		if along < best and along <= chest.distance_to(end):
@@ -355,7 +382,7 @@ func _build_hud() -> void:
 			if local_player and not my_car: local_player.jump_requested = true)
 		touch.dance_pressed.connect(func() -> void:
 			if local_player and not my_car: local_player.dancing = not local_player.dancing)
-		touch.action_down.connect(Game.start_action)
+		touch.action_down.connect(_action_down)
 		touch.action_up.connect(Game.stop_action)
 		touch.gun_pressed.connect(_toggle_gun)
 		touch.fire_pressed.connect(_fire)
@@ -389,7 +416,7 @@ func _build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(spacer)
 	if touch == null:
-		var hint := UiTheme.label("WASD move · Shift run · E action / car · Q gun · Click fire · Right-click aim · R reload · T chat · Esc menu", "SmallLabel")
+		var hint := UiTheme.label("WASD move · Shift run · E action / car / shop · Q gun (again to switch) · Click fire · Right-click aim · R reload · T chat · Esc menu", "SmallLabel")
 		hint.modulate.a = 0.75
 		bar.add_child(hint)
 	if touch:
@@ -469,7 +496,7 @@ func _open_clans() -> void:
 
 
 func _dialog_open() -> bool:
-	return _hud.has_node("ClanDialog") or _hud.has_node("SettingsDialog")
+	return _hud.has_node("ClanDialog") or _hud.has_node("SettingsDialog") or _hud.has_node("ShopDialog")
 
 
 ## A chat line: over the speaker's head as well as in the chat box.
@@ -500,6 +527,12 @@ func _process(delta: float) -> void:
 		if touch:
 			var me: Dictionary = Net.players.get(Net.local_id, {})
 			touch.set_armed(local_player.armed, my_car == null and Weapons.can_shoot(me))
+		# Automatic guns keep firing while the trigger is held.
+		if local_player.armed and bool(Game.current_gun_stats().auto) and not _menu.visible and not _dialog_open():
+			var held := (Input.is_action_pressed("fire") and _mouse_captured) \
+					or (touch != null and touch.fire_button.button_pressed)
+			if held:
+				_fire()
 	# Spinning red lights in the vault while the alarm rings.
 	_alarm_time += delta
 	var on := Game.alarm()

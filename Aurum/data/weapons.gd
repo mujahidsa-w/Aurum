@@ -28,6 +28,47 @@ const GET_UP_HEALTH := 40
 ## Chest height: where shots start from and aim at.
 const CHEST := 1.35
 
+## Every gun. Everyone has the pistol; the rest are bought at the gun store
+## with city cash (see Shop). "auto": keeps firing while the trigger is held.
+const GUNS := {
+	"pistol": {"name": "Pistol", "price": 0, "damage": DAMAGE, "gap": FIRE_GAP, "mag": MAG,
+			"reload": RELOAD_TIME, "range": RANGE, "auto": false},
+	"ak": {"name": "AK-47", "price": 15000, "damage": 20, "gap": 0.11, "mag": 30,
+			"reload": 2.4, "range": 110.0, "auto": true},
+}
+const GUN_ORDER := ["pistol", "ak"]   ## the order Q goes through them
+const MAX_RANGE := 110.0                ## the longest any gun reaches
+
+## Body armour: soaks up damage before health does.
+const MAX_ARMOR := 50
+const ARMOR_PRICE := 4000
+
+
+## The stats of a gun by kind (the pistol for anything unknown).
+static func gun(kind: String) -> Dictionary:
+	return GUNS.get(kind, GUNS.pistol)
+
+
+## The guns a player owns, as a clean list (always with the pistol first).
+static func owned(p: Dictionary) -> Array:
+	var out := ["pistol"]
+	var list = p.get("guns", [])
+	if list is Array:
+		for k in GUN_ORDER:
+			if k != "pistol" and list.has(k):
+				out.append(k)
+	return out
+
+
+## After the gun `current` ("" when holstered), the next one Q gives: through the
+## owned guns, then holstered ("").
+static func next_gun(p: Dictionary, current: String) -> String:
+	var list := owned(p)
+	if current == "":
+		return list[0]
+	var i := list.find(current)
+	return list[i + 1] if i >= 0 and i + 1 < list.size() else ""
+
 
 ## May `shooter` hurt `target` (Net.players entries)? "" if yes.
 static func can_hit(shooter: Dictionary, target: Dictionary) -> String:
@@ -73,9 +114,9 @@ static func ray_to_body(origin: Vector3, dir: Vector3, feet: Vector3) -> Vector2
 
 
 ## Does a shot from `origin` along `dir` hit someone standing at `feet`?
-static func hits(origin: Vector3, dir: Vector3, feet: Vector3, slack: float = 0.0) -> bool:
+static func hits(origin: Vector3, dir: Vector3, feet: Vector3, slack: float = 0.0, reach: float = RANGE) -> bool:
 	var r := ray_to_body(origin, dir, feet)
-	return r.x <= HIT_RADIUS + slack and r.y <= RANGE
+	return r.x <= HIT_RADIUS + slack and r.y <= reach
 
 
 ## Health after resting `seconds` without being hit.

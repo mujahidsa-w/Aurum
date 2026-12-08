@@ -153,6 +153,7 @@ func _build_block(cell: Vector2i) -> void:
 		"police": _build_police(c, rng)
 		"hideout": _build_hideout(c)
 		"park": _build_park(c, rng)
+		"gunstore": _build_gun_store(c, rng)
 		_: _build_city_block(c, rng)
 
 
@@ -451,6 +452,48 @@ func _build_jail() -> void:
 		wall.size = (b * Vector3(HALF * 2 + 0.2, H, 0.2)).abs()
 		_add_shape(wall, j + b * Vector3(0, H * 0.5, HALF))
 	_sign("JAIL", j + Vector3(0, H + 0.6, HALF + 0.2), Basis(), 120, Color("dfe8ff"))
+
+
+## The gun store faces the plaza (-z): a shop with a door in the middle, a
+## counter across the room and rifles on the wall behind it. An ordinary
+## building fills the back of the block.
+func _build_gun_store(c: Vector3, rng: RandomNumberGenerator) -> void:
+	var y := CityLayout.CURB
+	const H := 4.5
+	const T := 0.3
+	var o := c + Vector3(-12, y, -20)          # front left corner
+	_box(AABB(o, Vector3(10, H, T)), "shop", "roof")
+	_box(AABB(o + Vector3(14, 0, 0), Vector3(10, H, T)), "shop", "roof")
+	_box(AABB(o + Vector3(10, 3.1, 0), Vector3(4, H - 3.1, T)), "shop", "roof")
+	_box(AABB(o, Vector3(T, H, 16)), "stone_wall", "roof")
+	_box(AABB(o + Vector3(24 - T, 0, 0), Vector3(T, H, 16)), "stone_wall", "roof")
+	_box(AABB(o + Vector3(0, 0, 16 - T), Vector3(24, H, T)), "stone_wall", "roof")
+	_box(AABB(o + Vector3(0, H, 0), Vector3(24, 0.3, 16)), "roof_edge", "roof", true, "ceiling")
+	_box(AABB(o + Vector3(T, 0, T), Vector3(24 - T * 2, 0.02, 16 - T * 2)), "marble", "", false)
+	_sign("GUN STORE", c + Vector3(0, y + 3.75, -20.2), Basis(Vector3.UP, PI), 190, Color("ff9a3c"))
+	# The counter, with pistols lying on it.
+	var counter_z := Shop.counter().z - c.z + 0.9
+	_box(AABB(c + Vector3(-6, y, counter_z), Vector3(12, 1.0, 0.8)), "wood")
+	for i in 3:
+		var p := Props.pistol()
+		p.transform = Transform3D(Basis(Vector3.FORWARD, PI * 0.5) * Basis(Vector3.UP, 0.4 + i * 0.3),
+				c + Vector3(-1.5 + i * 1.5, y + 1.03, counter_z + 0.4))
+		add_child(p)
+	# Rifles on the wall behind it.
+	for row in 2:
+		for i in 4:
+			var r := Props.rifle()
+			r.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5),
+					c + Vector3(-4.5 + i * 3.0, y + 1.9 + row * 0.75, -4 - T - 0.08))
+			add_child(r)
+	_zone_ring(Shop.counter() + Vector3(0, 0.03, 0), 1.3, Color(0.35, 0.95, 0.45))
+	var light := OmniLight3D.new()
+	light.position = c + Vector3(0, y + 4.0, -12)
+	light.omni_range = 14.0
+	light.light_energy = 1.6
+	light.light_color = Color(1.0, 0.9, 0.75)
+	add_child(light)
+	_building(AABB(c + Vector3(-20, y, 2), Vector3(40, 0, 18)), rng.randi_range(4, 8), rng)
 
 
 func _build_hideout(c: Vector3) -> void:

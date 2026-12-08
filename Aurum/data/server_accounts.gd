@@ -12,7 +12,8 @@ extends RefCounted
 const STATS := ["cash", "stashed", "heists", "arrests"]
 
 var path: String = "user://server_accounts.json"
-## lower-case name -> {"name", "key", "cash", "stashed", "heists", "arrests", "created", "seen"}
+## lower-case name -> {"name", "key", "cash", "stashed", "heists", "arrests", "guns", "created", "seen"}
+## ("guns": the guns bought at the gun store, besides the pistol)
 var players: Dictionary = {}
 
 
@@ -33,6 +34,7 @@ func load_file(from: String = "") -> void:
 				"created": str(d.get("created", "")), "seen": str(d.get("seen", ""))}
 		for s in STATS:
 			rec[s] = int(d.get(s, 0))
+		rec.guns = _clean_guns(d.get("guns", []))
 		players[str(k)] = rec
 
 
@@ -66,6 +68,7 @@ func create(player_name: String, key: String) -> Dictionary:
 	var rec := {"name": player_name, "key": key, "created": now, "seen": now}
 	for s in STATS:
 		rec[s] = 0
+	rec.guns = []
 	players[player_name.to_lower()] = rec
 	save()
 	return rec
@@ -98,6 +101,24 @@ func set_cash(player_name: String, cash: int) -> void:
 	if not rec.is_empty():
 		rec.cash = cash
 		save()
+
+
+## Keep a player's cash and bought guns (one write).
+func set_belongings(player_name: String, cash: int, guns: Array) -> void:
+	var rec := get_record(player_name)
+	if not rec.is_empty():
+		rec.cash = cash
+		rec.guns = _clean_guns(guns)
+		save()
+
+
+static func _clean_guns(list: Variant) -> Array:
+	var out := []
+	if list is Array:
+		for k in Weapons.GUN_ORDER:
+			if k != "pistol" and (list as Array).has(k):
+				out.append(k)
+	return out
 
 
 func add_stat(player_name: String, stat: String, amount: int) -> void:

@@ -19,22 +19,22 @@ const BAKED_DIR := "res://assets/animations/"
 ## Athletic build: how much thicker (across the bone) each part is made,
 ## and the line it thickens around. Women get part of it.
 const MUSCLE := {
-	"hip": [1.03, "hip", "spine_01"],
-	"spine_01": [1.05, "spine_01", "neck"],
-	"spine_02": [1.09, "spine_01", "neck"],
-	"spine_03": [1.13, "spine_01", "neck"],
-	"neck": [1.15, "neck", "head"],
-	"shoulder": [1.16, "shoulder", "upperarm"],
-	"upperarm": [1.24, "upperarm", "lowerarm"],
-	"upperarm_twist": [1.24, "upperarm", "lowerarm"],
-	"lowerarm": [1.15, "lowerarm", "hand"],
-	"lowerarm_twist": [1.15, "lowerarm", "hand"],
-	"upperleg": [1.08, "upperleg", "lowerleg"],
-	"upperleg_twist": [1.08, "upperleg", "lowerleg"],
-	"lowerleg": [1.07, "lowerleg", "foot"],
-	"lowerleg_twist": [1.07, "lowerleg", "foot"],
+	"hip": [1.05, "hip", "spine_01"],
+	"spine_01": [1.08, "spine_01", "neck"],
+	"spine_02": [1.14, "spine_01", "neck"],
+	"spine_03": [1.2, "spine_01", "neck"],
+	"neck": [1.22, "neck", "head"],
+	"shoulder": [1.25, "shoulder", "upperarm"],
+	"upperarm": [1.36, "upperarm", "lowerarm"],
+	"upperarm_twist": [1.36, "upperarm", "lowerarm"],
+	"lowerarm": [1.22, "lowerarm", "hand"],
+	"lowerarm_twist": [1.22, "lowerarm", "hand"],
+	"upperleg": [1.13, "upperleg", "lowerleg"],
+	"upperleg_twist": [1.13, "upperleg", "lowerleg"],
+	"lowerleg": [1.1, "lowerleg", "foot"],
+	"lowerleg_twist": [1.1, "lowerleg", "foot"],
 }
-const MUSCLE_FEMALE := 0.4
+const MUSCLE_FEMALE := 0.35
 
 var look: Dictionary = {}
 var skeleton: Skeleton3D

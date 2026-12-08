@@ -182,6 +182,9 @@ func update(delta: float, touch: TouchControls, car: CityCar = null) -> void:
 			prompt_text += " " + str(Net.players[can.target].name)
 		_progress.value = 0.0
 		_prompt_label.text = ("Hold Action: " if touch else "Hold E: ") + prompt_text
+	elif Shop.at_counter(me.get("pos", Vector3.INF)) and int(me.get("car", -1)) < 0:
+		prompt_text = "Shop guns"
+		_prompt_label.text = ("Tap Action: " if touch else "Press E: ") + prompt_text
 	else:
 		prompt_text = ""
 		var near := Vehicles.nearest(me, Game.cars)

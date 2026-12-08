@@ -9,8 +9,28 @@ const TRASH_CAN := "res://assets/props/trashcan.glb"
 const BENCH := "res://assets/props/bench.glb"
 const HYDRANT := "res://assets/props/hydrant.glb"
 const PISTOL := "res://assets/weapons/pistol.glb"
+const RIFLE := "res://assets/weapons/ak47.glb"
 
 const PISTOL_LENGTH := 0.21       ## metres, muzzle to the back of the slide
+const RIFLE_LENGTH := 0.88        ## metres, butt to muzzle
+
+## Where the hands go on each gun, in the gun's own space (metres, barrel
+## along -Z, top along +Y, the middle of the right-hand grip at the origin):
+## "grip" the middle of the grip, "grip_up" the grip's slant, "support"
+## where the left palm goes, "support_up" the left palm's facing, "butt"
+## the end of the stock (rifles), "muzzle".
+const SOCKETS := {
+	"pistol": {
+		"grip": Vector3(0, 0.024, 0.006), "grip_up": Vector3(0, 1, -0.25),
+		"support": Vector3(-0.034, 0.012, -0.002), "support_up": Vector3(1, 0.25, 0),
+		"muzzle": Vector3(0, 0.07, -0.18),
+	},
+	"ak": {
+		"grip": Vector3(0, 0, 0), "grip_up": Vector3(0, 1, -0.45),
+		"support": Vector3(0, 0.046, -0.33), "support_up": Vector3(0.35, 1, 0),
+		"butt": Vector3(0, 0.05, 0.3), "muzzle": Vector3(0, 0.11, -0.585),
+	},
+}
 
 ## path -> [PackedScene, AABB of the raw model]
 static var _cache := {}
@@ -43,8 +63,8 @@ static func pistol() -> Node3D:
 	var entry := _load(PISTOL)
 	var box: AABB = entry[1]
 	var s := PISTOL_LENGTH / box.size.z
-	# Grip: near the back, a little below the slide.
-	var grip := Vector3(box.get_center().x, box.position.y + box.size.y * 0.55, box.position.z + box.size.z * 0.18)
+	# The middle of the grip (measured on the model).
+	var grip := Vector3(box.get_center().x, box.position.y + box.size.y * 0.27, box.position.z + box.size.z * 0.14)
 	var mid := _scaled(entry[0], s, Basis(Vector3.UP, PI) * (-grip * s))
 	# The file points the barrel along +Z: turn it round.
 	mid.rotation.y = PI
@@ -63,9 +83,31 @@ static func _scaled(scene: PackedScene, s: float, offset: Vector3) -> Node3D:
 
 
 static func pistol_muzzle() -> Vector3:
-	var box: AABB = _load(PISTOL)[1]
-	var s := PISTOL_LENGTH / box.size.z
-	return Vector3(0, box.size.y * 0.3 * s, -box.size.z * 0.82 * s)
+	return SOCKETS.pistol.muzzle
+
+
+## A gun by kind ("pistol" or "ak"), placed as SOCKETS describes.
+static func gun(kind: String) -> Node3D:
+	if kind == "ak":
+		return rifle()
+	return pistol()
+
+
+## The AK: the file has the muzzle along +X; turn it to -Z with the middle of
+## the pistol grip on the origin.
+static func rifle() -> Node3D:
+	var entry := _load(RIFLE)
+	var box: AABB = entry[1]
+	var s := RIFLE_LENGTH / box.size.x
+	# Middle of the pistol grip, measured on the model (behind the magazine).
+	var grip := Vector3(box.position.x + box.size.x * 0.335, box.position.y + box.size.y * 0.43, box.get_center().z)
+	var turn := Basis(Vector3.UP, PI * 0.5)
+	var mid := _scaled(entry[0], s, turn * (-grip * s))
+	mid.basis = turn.scaled(Vector3.ONE * s)
+	var holder := Node3D.new()
+	holder.name = "Rifle"
+	holder.add_child(mid)
+	return holder
 
 
 ## Every mesh in the model, collected once: [scene, AABB in the model's space].

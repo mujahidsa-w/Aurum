@@ -18,6 +18,7 @@ const PLAZA := Vector2i(3, 2)
 const POLICE := Vector2i(0, 4)
 const HIDEOUT := Vector2i(5, 0)
 const PARK := Vector2i(3, 4)
+const GUN_STORE := Vector2i(3, 3)
 
 
 ## Total size of the city, outer streets included.
@@ -42,6 +43,7 @@ static func block_kind(cell: Vector2i) -> String:
 		POLICE: return "police"
 		HIDEOUT: return "hideout"
 		PARK: return "park"
+		GUN_STORE: return "gunstore"
 	return "city"
 
 

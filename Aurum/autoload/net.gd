@@ -14,7 +14,7 @@ signal player_added(id: int)
 signal player_removed(id: int)
 
 ## Bumped whenever messages change, so old builds are turned away politely.
-const PROTOCOL := 5
+const PROTOCOL := 6
 const DEFAULT_PORT := 24680
 const MAX_PLAYERS := 32
 const SEND_RATE := 20.0            ## state messages per second, each way
@@ -330,7 +330,7 @@ func _accept(id: int, pend: Dictionary) -> void:
 	var rec := {} if pend.guest else accounts.get_record(pend.name)
 	accounts.touch(pend.name)
 	_add_player(id, {"name": pend.name, "look": pend.look if pend.look is Dictionary else {},
-			"guest": pend.guest, "cash": int(rec.get("cash", 0))})
+			"guest": pend.guest, "cash": int(rec.get("cash", 0)), "guns": rec.get("guns", [])})
 	# Tell the newcomer about everyone, and everyone about the newcomer.
 	_welcome.rpc_id(id, players)
 	for other in players:
@@ -492,6 +492,9 @@ func _add_player(id: int, info: Dictionary) -> void:
 		"guest": bool(info.get("guest", false)),  ## not signed in: nothing is kept
 		"hp": int(info.get("hp", Weapons.MAX_HEALTH)),
 		"down": bool(info.get("down", false)),    ## shot down: can't move (see Weapons)
+		"guns": Weapons.owned({"guns": info.get("guns", [])}),  ## guns owned (see Shop)
+		"gun": str(info.get("gun", "pistol")) if Weapons.GUNS.has(str(info.get("gun", ""))) else "pistol",
+		"armor": clampi(int(info.get("armor", 0)), 0, Weapons.MAX_ARMOR),
 	}
 	# The server knows the clans: a returning member gets their tag back.
 	if players[id].clan == "" and multiplayer.is_server():
@@ -508,6 +511,7 @@ func _own_entry() -> Dictionary:
 		if rec.is_empty():
 			rec = accounts.create(Account.display_name, Account.online_key)
 		entry.cash = int(rec.cash)
+		entry.guns = rec.get("guns", [])
 	return entry
 
 
@@ -518,7 +522,7 @@ func save_progress(id: int, stat: String = "", amount: int = 0) -> void:
 		return
 	if stat != "":
 		accounts.add_stat(p.name, stat, amount)
-	accounts.set_cash(p.name, int(p.cash))
+	accounts.set_belongings(p.name, int(p.cash), p.get("guns", []))
 
 
 ## Ask the server for its best players (answer: top_received).

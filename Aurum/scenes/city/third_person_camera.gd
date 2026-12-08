@@ -5,8 +5,8 @@ extends Node3D
 ## gets between it and the player.
 
 const HEIGHT := 1.55
-const SHOULDER := 0.45
-const DISTANCE := 3.4
+const SHOULDER := 0.5
+const DISTANCE := 2.4
 const MIN_PITCH := deg_to_rad(-60)
 const MAX_PITCH := deg_to_rad(25)
 const MOUSE_SENS := 0.0028
@@ -18,7 +18,7 @@ const CAR_DISTANCE := 7.2
 const CAR_PITCH := deg_to_rad(-10)
 const CAR_SETTLE := 1.2           ## seconds after the player turns it by hand
 ## Aiming down the gun: closer over the shoulder, narrower view.
-const AIM_DISTANCE := 1.7
+const AIM_DISTANCE := 1.35
 const AIM_FOV := 44.0
 const FOV := 62.0
 

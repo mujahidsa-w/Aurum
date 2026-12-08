@@ -185,6 +185,8 @@ func _build_bottom_bar() -> HBoxContainer:
 	bar.add_theme_constant_override("separation", 16)
 	for item in ["Shop", "Character", "Missions", "Friends"]:
 		var action := SceneLoader.go_to_creator if item == "Character" else _coming_soon.bind(item)
+		if item == "Shop":
+			action = _open_shop
 		var b := UiTheme.button(item, "", action)
 		b.name = item + "Button"
 		b.custom_minimum_size = Vector2(170, 84)
@@ -278,6 +280,16 @@ func _on_play() -> void:
 	var d := PlayDialog.new()
 	d.name = "PlayDialog"
 	d.closed.connect(func() -> void: _play.grab_focus())
+	add_child(d)
+
+
+## The gun store's catalogue (buying happens at the store in the city).
+func _open_shop() -> void:
+	if has_node("ShopDialog"):
+		return
+	var d := ShopDialog.new()
+	d.name = "ShopDialog"
+	d.browse_only = true
 	add_child(d)
 
 

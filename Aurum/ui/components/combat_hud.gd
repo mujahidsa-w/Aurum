@@ -10,6 +10,7 @@ var _panel: PanelContainer
 var _health: ProgressBar
 var _health_label: Label
 var _ammo: Label
+var _armor: ProgressBar
 var _hurt: ColorRect
 var _down_panel: PanelContainer
 var _down_label: Label
@@ -88,6 +89,14 @@ void fragment() {
 	_health.add_theme_stylebox_override("background", UiTheme.box(Color(0, 0, 0, 0.45), 8))
 	_health.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.SUCCESS, 8))
 	hv.add_child(_health)
+	_armor = ProgressBar.new()
+	_armor.name = "ArmorBar"
+	_armor.max_value = Weapons.MAX_ARMOR
+	_armor.show_percentage = false
+	_armor.custom_minimum_size = Vector2(260, 8)
+	_armor.add_theme_stylebox_override("background", UiTheme.box(Color(0, 0, 0, 0.45), 4))
+	_armor.add_theme_stylebox_override("fill", UiTheme.box(Color(0.45, 0.7, 1.0), 4))
+	hv.add_child(_armor)
 	_ammo = UiTheme.label("", "GoldLabel")
 	_ammo.name = "AmmoLabel"
 	_ammo.custom_minimum_size.x = 150
@@ -119,13 +128,17 @@ func update(delta: float, armed: bool, aiming: bool, in_car: bool) -> void:
 	var down := bool(me.get("down", false))
 	_panel.visible = has_side and not in_car and not me.get("jailed", false)
 	_health.value = lerpf(_health.value, hp, 1.0 - exp(-10.0 * delta))
-	_health_label.text = "Health %d" % hp
+	var armor := int(me.get("armor", 0))
+	_health_label.text = "Health %d" % hp + (" · Armour %d" % armor if armor > 0 else "")
+	_armor.value = armor
+	_armor.visible = armor > 0
 	var fill := UiTheme.SUCCESS if hp > 60 else (UiTheme.GOLD if hp > 30 else UiTheme.DANGER)
 	(_health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
 	if Game.reloading():
 		_ammo.text = "Reloading…"
 	elif armed:
-		_ammo.text = "%d / %d" % [Game.ammo, Weapons.MAG]
+		var g := Game.current_gun_stats()
+		_ammo.text = "%s  %d / %d" % [g.name, Game.ammo, int(g.mag)]
 	else:
 		_ammo.text = "Q: gun" if not Controls.use_touch() else ""
 	_ammo.visible = has_side

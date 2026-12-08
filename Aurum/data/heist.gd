@@ -25,6 +25,9 @@ const VAULT_RESTOCK := 90.0
 const COINS_PER_BAG := 40
 const XP_PER_BAG := 30
 const COINS_PER_ARREST := 30
+## City cash a cop gets for an arrest (to spend at the gun store).
+const ARREST_CASH := 2500
+const ARREST_CASH_PER_BAG := 1000
 const XP_PER_ARREST := 25
 
 enum Vault { CLOSED, CRACKING, OPEN, EMPTY }
