@@ -1,3 +1,6 @@
 [submodule "PUBG_BP_Project/ThirdParty/JoltPhysics"]
 	path = PUBG_BP_Project/ThirdParty/JoltPhysics
 	url = https://github.com/jrouwe/JoltPhysics.git
+[submodule "PUBG_BP_Project/ThirdParty/Terrain3D"]
+	path = PUBG_BP_Project/ThirdParty/Terrain3D
+	url = https://github.com/TokisanGames/Terrain3D.git
