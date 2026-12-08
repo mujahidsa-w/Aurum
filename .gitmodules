@@ -11,3 +11,6 @@
 [submodule "ThirdParty/MaterialMaker"]
 	path = ThirdParty/MaterialMaker
 	url = https://github.com/RodZill4/material-maker.git
+[submodule "ThirdParty/ozz-animation"]
+	path = ThirdParty/ozz-animation
+	url = https://github.com/guillaumeblanc/ozz-animation.git
