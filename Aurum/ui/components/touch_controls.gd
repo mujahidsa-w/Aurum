@@ -80,6 +80,7 @@ func _ready() -> void:
 	fire_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	fire_button.offset_right = -300
 	fire_button.offset_top = -200
+	fire_button.offset_bottom = -30
 	add_child(fire_button)
 	gun_button = UiTheme.button("Gun", "GhostButton")
 	gun_button.name = "TouchGun"
@@ -87,7 +88,7 @@ func _ready() -> void:
 	gun_button.focus_mode = Control.FOCUS_NONE
 	gun_button.button_down.connect(func() -> void: gun_pressed.emit())
 	buttons.add_child(gun_button)
-	# Reload: just left of Fire.
+	# Reload: under Fire.
 	reload_button = UiTheme.button("Reload", "GhostButton")
 	reload_button.name = "TouchReload"
 	reload_button.custom_minimum_size = Vector2(150, 84)
@@ -96,8 +97,9 @@ func _ready() -> void:
 	reload_button.button_down.connect(func() -> void: reload_pressed.emit())
 	reload_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 	reload_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	reload_button.offset_right = -500
-	reload_button.offset_top = -160
+	reload_button.offset_right = -310
+	reload_button.offset_top = 10
+	reload_button.offset_bottom = 94
 	add_child(reload_button)
 	for item in [["Dance", dance_pressed], ["Jump", jump_pressed]]:
 		var b := UiTheme.button(item[0], "GhostButton" if item[0] == "Dance" else "PrimaryButton")
