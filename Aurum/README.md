@@ -43,7 +43,8 @@ Physics uses Godot's built-in **Jolt Physics**.
 ## Playing online
 Press **PLAY** in the lobby:
 - **Host a city**: you play and run the server. Friends on the same Wi-Fi join with the address shown at the top left of the city.
-- **Join**: type the host's or server's address.
+- **Join**: type the host's or server's address (add `:port` for another port,
+  e.g. `game.example.com:31337`). The address is remembered.
 - **Practice alone**: no network.
 
 Dedicated server (a PC or cloud machine, no player of its own), port 24680 by default (UDP):
@@ -51,8 +52,48 @@ Dedicated server (a PC or cloud machine, no player of its own), port 24680 by de
 godot --headless --path . -- --server --port 24680
 ```
 Players send their own movement 20 times a second; the server checks it (no
-impossible speeds) and sends everyone's positions back. Playing over the internet
-needs the server's UDP port open; a hosted server and online accounts come later.
+impossible speeds) and sends everyone's positions back. A city holds up to
+**8 players**.
+
+## Online server (free)
+Every change builds a ready server and puts it on the repository's
+[aurum-latest release](https://github.com/mujahidsa-w/Aurum/releases/tag/aurum-latest)
+(see `.github/workflows/aurum-builds.yml`). Two free ways to run it:
+
+**A. A free cloud machine (always on).** Oracle Cloud's *Always Free* tier
+(a card is asked for to check who you are; Always Free machines are not charged):
+1. Create an instance: image **Ubuntu**, shape **VM.Standard.A1.Flex** (ARM, 1 OCPU
+   and 6 GB are plenty) or **VM.Standard.E2.1.Micro**. Keep the SSH key it offers.
+2. Open the game port: the instance's subnet → **Security List** → *Add Ingress
+   Rule*: source `0.0.0.0/0`, protocol **UDP**, destination port **24680**.
+3. Connect with SSH and run:
+   ```
+   curl -fsSL https://raw.githubusercontent.com/mujahidsa-w/Aurum/claude/confident-ptolemy-jjush8/Aurum/server/install.sh | sudo bash
+   ```
+   It installs the server as a service (starts with the machine, restarts if it
+   stops), opens UDP 24680 in the machine's firewall and prints the address to
+   type in the game. Run the same line again to update. Logs: `journalctl -u aurum -f`.
+
+**B. Your own PC with a free tunnel (on while the PC is on).** Unzip
+`Aurum-windows.zip` and start the server with
+`Aurum.exe --headless -- --server`; then make a free UDP tunnel to local port
+24680 with [playit.gg](https://playit.gg) and give friends the address it shows
+(`name.playit.gg:12345`, port included).
+
+Players and clans are saved by the server (`server_accounts.json`, `clans.json`).
+
+## iPhone
+`Aurum-unsigned.ipa` on the release page is the iPhone app without a signature.
+Install it from a PC or Mac with [Sideloadly](https://sideloadly.io) (or AltStore):
+plug in the iPhone, drop the `.ipa` in, sign in with any Apple ID. With a free
+Apple ID the app works for 7 days, then install it again (your progress stays).
+On the iPhone: Settings → General → VPN & Device Management → trust your Apple ID,
+and turn on Settings → Privacy & Security → Developer Mode.
+
+On phones the game uses touch controls: drag on the left half to walk (push far
+to run), drag on the right half to look; buttons for Jump (Brake in a car), Dance,
+Gun (again to switch guns), Fire (hold for the AK), Reload, Action (vault, gold,
+arrests, cars, the gun store), Chat and Menu. Buttons keep clear of the notch.
 
 ## Cops and robbers
 Entering the city you choose a side (change it from the menu when you are not wanted).
@@ -174,7 +215,10 @@ godot --path . res://tests/screenshots.tscn -- <output folder>
 Add `--city` after the folder for only the city shots, `--cars` for only the cars, `--social` for chat and clans, or `--guns` for guns, gold, money, props and grass.
 
 ## Exporting
-Presets for Windows, Android and iOS are in `export_presets.cfg`.
+Presets for Windows, Android, iOS and the Linux servers (x86_64 and ARM) are in
+`export_presets.cfg`; `.github/workflows/aurum-builds.yml` exports them on every
+change. The iOS preset exports an Xcode project only (with a placeholder team ID),
+which the workflow builds on a Mac runner without signing.
 Before the first release, set the real package / bundle ID (now `com.aurum.game`),
 the Android keystore and the Apple team ID in **Project → Export**.
 

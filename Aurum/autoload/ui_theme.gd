@@ -236,25 +236,44 @@ func make_logo(size: int = 140, tagline: String = "RUN  ·  STEAL  ·  SHINE") -
 
 ## On phones, keeps UI out of notches and rounded corners.
 func apply_safe_area(m: MarginContainer, base: int = 32) -> void:
-	var left := base
-	var top := base
-	var right := base
-	var bottom := base
-	if OS.has_feature("mobile"):
-		var safe := DisplayServer.get_display_safe_area()
-		var win := DisplayServer.window_get_size()
-		var view := m.get_viewport_rect().size
-		if win.x > 0 and win.y > 0:
-			var sx := view.x / win.x
-			var sy := view.y / win.y
-			left += int(safe.position.x * sx)
-			top += int(safe.position.y * sy)
-			right += int((win.x - safe.end.x) * sx)
-			bottom += int((win.y - safe.end.y) * sy)
-	m.add_theme_constant_override("margin_left", left)
-	m.add_theme_constant_override("margin_top", top)
-	m.add_theme_constant_override("margin_right", right)
-	m.add_theme_constant_override("margin_bottom", bottom)
+	var s := safe_insets(m)
+	m.add_theme_constant_override("margin_left", base + int(s.x))
+	m.add_theme_constant_override("margin_top", base + int(s.y))
+	m.add_theme_constant_override("margin_right", base + int(s.z))
+	m.add_theme_constant_override("margin_bottom", base + int(s.w))
+
+
+## How far a phone's notch, rounded corners and home bar reach into the screen,
+## in canvas units: (left, top, right, bottom). The two sides get the same
+## inset, as a landscape phone can be turned either way round. Zero on PC.
+func safe_insets(c: CanvasItem) -> Vector4:
+	if not OS.has_feature("mobile") or not c.is_inside_tree():
+		return Vector4.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	var win := DisplayServer.window_get_size()
+	if win.x <= 0 or win.y <= 0 or safe.size.x <= 0:
+		return Vector4.ZERO
+	var view := c.get_viewport_rect().size
+	var sx := view.x / win.x
+	var sy := view.y / win.y
+	var side := maxf(safe.position.x, win.x - safe.end.x) * sx
+	return Vector4(side, safe.position.y * sy, side, (win.y - safe.end.y) * sy)
+
+
+## Keep a full-screen control inside the safe area (now, when the window
+## changes, and once more after the phone has laid out its screen).
+func keep_in_safe_area(c: Control) -> void:
+	var fit := func() -> void:
+		if not is_instance_valid(c):
+			return
+		var s := safe_insets(c)
+		c.offset_left = s.x
+		c.offset_top = s.y
+		c.offset_right = -s.z
+		c.offset_bottom = -s.w
+	fit.call()
+	c.get_viewport().size_changed.connect(fit)
+	c.get_tree().create_timer(0.6).timeout.connect(fit)
 
 
 ## Short message that fades in near the bottom of the screen.

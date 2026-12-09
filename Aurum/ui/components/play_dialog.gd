@@ -52,7 +52,7 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", 14)
 	_address = LineEdit.new()
 	_address.name = "AddressField"
-	_address.placeholder_text = "Server address, e.g. 192.168.1.20"
+	_address.placeholder_text = "Server address, e.g. 192.168.1.20 or game.example.com:24680"
 	_address.text = Settings.last_server
 	_address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_address.text_submitted.connect(func(_t: String) -> void: _on_join())

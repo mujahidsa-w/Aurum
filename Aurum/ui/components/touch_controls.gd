@@ -11,6 +11,7 @@ signal action_down
 signal action_up
 signal gun_pressed
 signal fire_pressed
+signal reload_pressed
 
 const STICK_RADIUS := 130.0
 const RUN_AT := 0.85              ## stick pushed past this runs
@@ -20,6 +21,9 @@ var running := false
 var action_button: Button
 var fire_button: Button
 var gun_button: Button
+var reload_button: Button
+var jump_button: Button           ## the brake while driving (held)
+var dance_button: Button
 
 var _stick_finger: int = -1
 var _stick_origin := Vector2.ZERO
@@ -83,6 +87,18 @@ func _ready() -> void:
 	gun_button.focus_mode = Control.FOCUS_NONE
 	gun_button.button_down.connect(func() -> void: gun_pressed.emit())
 	buttons.add_child(gun_button)
+	# Reload: just left of Fire.
+	reload_button = UiTheme.button("Reload", "GhostButton")
+	reload_button.name = "TouchReload"
+	reload_button.custom_minimum_size = Vector2(150, 84)
+	reload_button.focus_mode = Control.FOCUS_NONE
+	reload_button.visible = false
+	reload_button.button_down.connect(func() -> void: reload_pressed.emit())
+	reload_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	reload_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	reload_button.offset_right = -500
+	reload_button.offset_top = -160
+	add_child(reload_button)
 	for item in [["Dance", dance_pressed], ["Jump", jump_pressed]]:
 		var b := UiTheme.button(item[0], "GhostButton" if item[0] == "Dance" else "PrimaryButton")
 		b.name = "Touch" + item[0]
@@ -91,6 +107,10 @@ func _ready() -> void:
 		var sig: Signal = item[1]
 		b.button_down.connect(func() -> void: sig.emit())
 		buttons.add_child(b)
+		if item[0] == "Jump":
+			jump_button = b
+		else:
+			dance_button = b
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -126,8 +146,15 @@ func _gui_input(event: InputEvent) -> void:
 
 func set_armed(on: bool, can_arm: bool) -> void:
 	fire_button.visible = on
+	reload_button.visible = on
 	gun_button.visible = can_arm
 	gun_button.text = "Holster" if on else "Gun"
+
+
+## In a car the Jump button is the brake (held) and Dance is hidden.
+func set_driving(on: bool) -> void:
+	jump_button.text = "Brake" if on else "Jump"
+	dance_button.visible = not on
 
 
 func set_action(text: String) -> void:

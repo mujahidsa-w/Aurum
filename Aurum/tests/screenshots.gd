@@ -22,6 +22,7 @@ func _run() -> void:
 	Account.reload(TEST_SAVE)
 	Net.accounts_path = "user://shots_server_accounts.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Net.accounts_path))
+	Controls.force_touch = OS.get_cmdline_user_args().has("--touch")
 	if OS.get_cmdline_user_args().has("--social"):
 		Account.register("Mojo", "secret123", "secret123")
 		Account.save_character({"base": "nathan", "height": 1.0})

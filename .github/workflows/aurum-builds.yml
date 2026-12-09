@@ -1,0 +1,218 @@
+name: Aurum builds (iPhone, server, Windows)
+
+# Every change to the game builds:
+#   Aurum-unsigned.ipa                  iPhone app without signing (install with Sideloadly/AltStore)
+#   aurum-server-linux-x86_64.tar.gz    online server for a Linux machine (Intel/AMD)
+#   aurum-server-linux-arm64.tar.gz     online server for a Linux machine (ARM, e.g. Oracle Ampere)
+#   Aurum-windows.zip                   the game for Windows (also runs a server: Aurum.exe --headless -- --server)
+# and puts them on the "aurum-latest" release page of this repository.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/confident-ptolemy-jjush8]
+    paths:
+      - 'Aurum/**'
+      - '!Aurum/**/*.md'
+      - '.github/workflows/aurum-builds.yml'
+
+concurrency:
+  group: aurum-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.1
+  GODOT: ${{ github.workspace }}/godot/godot
+
+jobs:
+  export:
+    name: Export (Godot on Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Aurum
+          lfs: false
+
+      - name: List the game's large files
+        run: git lfs ls-files -l -I "Aurum/**" | cut -d' ' -f1 | sort > lfs-ids.txt
+
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: aurum-lfs-${{ hashFiles('lfs-ids.txt') }}
+          restore-keys: aurum-lfs-
+
+      - name: Fetch the game's large files
+        run: git lfs pull -I "Aurum/**"
+
+      - uses: actions/cache@v4
+        id: godot-cache
+        with:
+          path: |
+            godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-ios-linux-windows
+
+      - name: Download Godot and its export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          V=$GODOT_VERSION
+          mkdir -p godot
+          curl -fsSL -o g.zip "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_linux.x86_64.zip"
+          unzip -q g.zip -d godot && mv "godot/Godot_v$V-stable_linux.x86_64" godot/godot && rm g.zip
+          curl -fsSL -o t.tpz "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/$V.stable
+          mkdir -p "$T"
+          unzip -q -j t.tpz templates/version.txt templates/ios.zip templates/linux_release.x86_64 \
+            templates/linux_release.arm64 templates/windows_release_x86_64.exe -d "$T"
+          rm t.tpz
+
+      - name: Import the project
+        working-directory: Aurum
+        run: $GODOT --headless --path . --import 2>&1 | grep -vE "^\s*$" | tail -5
+
+      - name: Export the iPhone Xcode project, servers and Windows game
+        working-directory: Aurum
+        run: |
+          set -e
+          mkdir -p ../out/ios ../out/server-x86_64 ../out/server-arm64 ../out/windows
+          $GODOT --headless --path . --export-release "iOS" ../out/ios/Aurum.xcodeproj 2>&1 | grep -E "ERROR|WARNING|DONE" || true
+          $GODOT --headless --path . --export-release "Linux Server" ../out/server-x86_64/aurum-server 2>&1 | grep -E "ERROR|DONE" || true
+          $GODOT --headless --path . --export-release "Linux Server ARM" ../out/server-arm64/aurum-server 2>&1 | grep -E "ERROR|DONE" || true
+          $GODOT --headless --path . --export-release "Windows" ../out/windows/Aurum.exe 2>&1 | grep -E "ERROR|DONE" || true
+          test -d ../out/ios/Aurum.xcodeproj
+          test -f ../out/ios/Aurum.pck
+          test -x ../out/server-x86_64/aurum-server
+          test -x ../out/server-arm64/aurum-server
+          test -f ../out/windows/Aurum.exe
+          # Vision Pro parts the iPhone project does not use.
+          find ../out/ios -maxdepth 1 -name "*visionos*" -exec rm -rf {} +
+          du -sh ../out/*
+
+      - name: Check the server starts
+        run: |
+          set -e
+          ./out/server-x86_64/aurum-server --headless -- --server --port 24999 \
+            --accounts "$RUNNER_TEMP/a.json" --clans "$RUNNER_TEMP/c.json" > server.log 2>&1 &
+          PID=$!
+          sleep 20
+          kill -0 $PID   # still running
+          kill $PID
+
+      - name: Package the servers and Windows game
+        run: |
+          set -e
+          cp Aurum/server/install.sh out/server-x86_64/
+          cp Aurum/server/install.sh out/server-arm64/
+          tar -czf aurum-server-linux-x86_64.tar.gz -C out/server-x86_64 .
+          tar -czf aurum-server-linux-arm64.tar.gz -C out/server-arm64 .
+          (cd out/windows && zip -qr ../../Aurum-windows.zip .)
+          ls -lh *.tar.gz *.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcode-project
+          path: out/ios
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aurum-servers-windows
+          path: |
+            aurum-server-linux-x86_64.tar.gz
+            aurum-server-linux-arm64.tar.gz
+            Aurum-windows.zip
+          retention-days: 7
+
+  ipa:
+    name: iPhone app (unsigned)
+    needs: export
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xcode-project
+          path: ios
+
+      - name: Select the newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
+          xcodebuild -version
+
+      - name: Build without signing
+        working-directory: ios
+        run: |
+          if ! xcodebuild \
+            -project Aurum.xcodeproj \
+            -scheme Aurum \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            build > build.log 2>&1; then
+            grep -n "error:" build.log | head -60
+            tail -80 build.log
+            exit 1
+          fi
+          tail -5 build.log
+          test -d build/Build/Products/Release-iphoneos/Aurum.app
+
+      - name: Package Aurum-unsigned.ipa
+        working-directory: ios
+        run: |
+          set -e
+          APP=build/Build/Products/Release-iphoneos/Aurum.app
+          test -f "$APP/Aurum.pck"
+          plutil -extract CFBundleIdentifier raw "$APP/Info.plist"
+          plutil -extract UISupportedInterfaceOrientations json -o - "$APP/Info.plist"; echo
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          (cd ipa && zip -qry ../../Aurum-unsigned.ipa Payload)
+          ls -lh ../Aurum-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aurum-ipa
+          path: Aurum-unsigned.ipa
+          retention-days: 7
+
+  release:
+    name: Publish to the aurum-latest release
+    needs: [export, ipa]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aurum-servers-windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: aurum-ipa
+      - name: Replace the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          ls -lh
+          gh release delete aurum-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create aurum-latest \
+            --target "${{ github.sha }}" \
+            --prerelease \
+            --title "Aurum (latest build)" \
+            --notes "Built from ${{ github.sha }} on ${{ github.ref_name }}.
+
+          - **Aurum-unsigned.ipa**: iPhone. Install it with Sideloadly or AltStore (your Apple ID signs it).
+          - **aurum-server-linux-*.tar.gz**: the online server (see Aurum/README.md, Online server).
+          - **Aurum-windows.zip**: the game for Windows." \
+            Aurum-unsigned.ipa aurum-server-linux-x86_64.tar.gz aurum-server-linux-arm64.tar.gz Aurum-windows.zip

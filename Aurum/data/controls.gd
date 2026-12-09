@@ -68,6 +68,10 @@ static func ensure() -> void:
 			InputMap.action_add_event(action, b)
 
 
+## Tests and screenshots: show the phone controls on a PC.
+static var force_touch := false
+
+
 ## True on phones and tablets: show the on-screen stick and buttons.
 static func use_touch() -> bool:
-	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	return force_touch or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")

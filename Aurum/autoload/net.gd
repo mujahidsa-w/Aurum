@@ -16,7 +16,7 @@ signal player_removed(id: int)
 ## Bumped whenever messages change, so old builds are turned away politely.
 const PROTOCOL := 6
 const DEFAULT_PORT := 24680
-const MAX_PLAYERS := 32
+const MAX_PLAYERS := 8            ## a full city: more get "The server is full."
 const SEND_RATE := 20.0            ## state messages per second, each way
 const MAX_SPEED := 9.0             ## m/s, a little above sprinting
 const CONNECT_TIMEOUT := 8.0
@@ -124,6 +124,14 @@ func join(to_address: String, on_port: int = DEFAULT_PORT) -> String:
 	to_address = to_address.strip_edges()
 	if to_address == "":
 		return "Enter the server address."
+	# "host:port" (a tunnel or a server on another port); IPv6 needs [brackets].
+	var colon := to_address.rfind(":")
+	if colon > 0 and (to_address.count(":") == 1 or to_address.begins_with("[")):
+		var p := to_address.substr(colon + 1)
+		if not p.is_valid_int() or int(p) < 1 or int(p) > 65535:
+			return "The port after ':' must be a number."
+		on_port = int(p)
+		to_address = to_address.left(colon).trim_prefix("[").trim_suffix("]")
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_client(to_address, on_port) != OK:
 		return "Could not reach %s" % to_address

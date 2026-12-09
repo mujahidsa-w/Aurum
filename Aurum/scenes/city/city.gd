@@ -217,7 +217,8 @@ func _physics_process(_delta: float) -> void:
 	if my_car:
 		my_car.throttle = move.y
 		my_car.steer_input = move.x
-		my_car.handbrake = Input.is_action_pressed("jump") and not _menu.visible and not chat.typing()
+		my_car.handbrake = (Input.is_action_pressed("jump") or (touch != null and touch.jump_button.button_pressed)) \
+				and not _menu.visible and not chat.typing()
 		local_player.move_input = Vector2.ZERO
 		return
 	local_player.move_input = move
@@ -386,6 +387,8 @@ func _build_hud() -> void:
 		touch.action_up.connect(Game.stop_action)
 		touch.gun_pressed.connect(_toggle_gun)
 		touch.fire_pressed.connect(_fire)
+		touch.reload_pressed.connect(func() -> void:
+			if not my_car: Game.reload())
 
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -442,6 +445,10 @@ func _build_hud() -> void:
 	_hud.add_child(chat)
 	if touch:
 		_hud.move_child(touch, -1)  # stick and buttons above the HUD labels
+	# Keep buttons, health and messages clear of a phone's notch and home bar.
+	for c in [touch, combat, heist_hud, chat]:
+		if c:
+			UiTheme.keep_in_safe_area(c)
 
 	_menu = _build_menu()
 	_hud.add_child(_menu)
@@ -527,6 +534,7 @@ func _process(delta: float) -> void:
 		if touch:
 			var me: Dictionary = Net.players.get(Net.local_id, {})
 			touch.set_armed(local_player.armed, my_car == null and Weapons.can_shoot(me))
+			touch.set_driving(my_car != null)
 		# Automatic guns keep firing while the trigger is held.
 		if local_player.armed and bool(Game.current_gun_stats().auto) and not _menu.visible and not _dialog_open():
 			var held := (Input.is_action_pressed("fire") and _mouse_captured) \
