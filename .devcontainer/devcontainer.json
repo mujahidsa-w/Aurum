@@ -26,5 +26,6 @@
       "label": "VNC"
     }
   },
-  "postCreateCommand": "bash .devcontainer/install-firefox.sh"
+  "postCreateCommand": "bash .devcontainer/install-firefox.sh && bash .devcontainer/full-desktop.sh",
+  "postStartCommand": "nohup bash .devcontainer/start-desktop.sh >/dev/null 2>&1 &"
 }
