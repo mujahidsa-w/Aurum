@@ -26,5 +26,5 @@
       "label": "VNC"
     }
   },
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends firefox || true"
+  "postCreateCommand": "bash .devcontainer/install-firefox.sh"
 }
