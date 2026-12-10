@@ -12,10 +12,12 @@
       "webPort": "6080",
       "vncPort": "5901"
     },
-    "ghcr.io/devcontainers/features/git-lfs:1": {}
+    "ghcr.io/devcontainers/features/git-lfs:1": {},
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
   "forwardPorts": [
-    6080
+    6080,
+    8006
   ],
   "portsAttributes": {
     "6080": {
@@ -24,6 +26,9 @@
     },
     "5901": {
       "label": "VNC"
+    },
+    "8006": {
+      "label": "Windows (browser)"
     }
   },
   "postCreateCommand": "bash .devcontainer/install-firefox.sh && bash .devcontainer/full-desktop.sh",
