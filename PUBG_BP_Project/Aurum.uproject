@@ -1,0 +1,9 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "4.27",
+	"Category": "",
+	"Description": "Aurum - Battle royale (Blueprint project)",
+	"Plugins": [
+		{ "Name": "PhysXVehicles", "Enabled": true }
+	]
+}
