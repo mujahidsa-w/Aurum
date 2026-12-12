@@ -1,7 +1,7 @@
 // VIBE settings center: search, your profile, Premium, then Account, Privacy & Security,
 // Notifications, Appearance, Language, Accessibility and Advanced, admin tools and log out.
 // Each row opens its page; switches change the setting right here.
-import { Accessibility, BadgeCheck, Ban, Bell, ChevronLeft, ChevronRight, Crown, Gem, Globe, HardDrive, Info, Keyboard, KeyRound, LogOut, Moon, Palette, Search, ShieldAlert, ShieldCheck, Sparkles, Target, Type, UserRound, Wallet, Zap } from 'lucide-react';
+import { Accessibility, BadgeCheck, Ban, Bell, ChevronLeft, ChevronRight, Crown, Gem, Globe, HardDrive, Info, Keyboard, KeyRound, LayoutDashboard, LogOut, Moon, Palette, Search, ShieldAlert, ShieldCheck, Sparkles, Target, Type, UserRound, Wallet, Zap } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
 import { useIsAdmin } from '../components/Earnings';
@@ -148,6 +148,7 @@ export function SettingsPage() {
           {
             title: t('st.admin'),
             items: [
+              { key: 'admin', icon: <LayoutDashboard size={19} />, label: t('ad.title'), onClick: () => navigate('/channels/@me/admin') },
               { key: 'mod', icon: <ShieldAlert size={19} />, label: t('mod.title'), onClick: () => navigate('/channels/@me/moderation') },
               { key: 'payouts', icon: <Wallet size={19} />, label: t('po.admin'), onClick: () => navigate('/channels/@me/payouts') },
             ],

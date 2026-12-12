@@ -12208,3 +12208,29 @@ button.profile-avatar { padding: 0; border: 0; background: none; cursor: pointer
 .remote-win-app small {
   opacity: 0.75;
 }
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  padding: 0 16px 24px;
+}
+.admin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--bg-2, #16181c);
+  border: 1px solid rgba(255, 138, 76, 0.18);
+  color: inherit;
+  text-align: start;
+  font: inherit;
+}
+.admin-card.is-link { cursor: pointer; }
+.admin-card.is-link:hover { border-color: #ff8a4c; }
+.admin-ico { color: #ff8a4c; }
+.admin-num { font-size: 28px; font-weight: 800; line-height: 1.1; min-height: 31px; }
+.admin-label { opacity: 0.75; font-size: 14px; }
+.admin-skel { display: inline-block; width: 60px; height: 24px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -1433,6 +1433,15 @@ const en = {
   'rc.stepWin': 'If Windows Smart App Control blocks the Start file: right-click the downloaded zip › Properties › tick Unblock › OK, then unzip it again. Or open the folder, type cmd in the address bar, and run: npm install --omit=dev, then node helper.mjs',
   'rc.winApp': 'Easier: get VIBE for Windows',
   'rc.winAppSub': 'Install it once, share from the app, and control works with nothing else to run.',
+  'ad.title': 'Admin dashboard',
+  'ad.users': 'Users',
+  'ad.verified': 'Verified',
+  'ad.spaces': 'Spaces',
+  'ad.public': 'In Discover',
+  'ad.reports': 'Open reports',
+  'ad.payouts': 'Pending cash-outs',
+  'ad.refresh': 'Refresh',
+  'ad.loading': 'Loading',
 };
 
 export type Key = keyof typeof en;
@@ -2850,6 +2859,15 @@ const ar: Record<Key, string> = {
   'rc.stepWin': 'إذا ويندوز (Smart App Control) منع ملف Start: كبسة يمين على ملف الـzip اللي نزّلته › خصائص › علّم «إلغاء الحظر» › موافق، وفك الضغط من جديد. أو افتح المجلد، اكتب cmd بشريط العنوان، وشغّل: npm install --omit=dev وبعدها node helper.mjs',
   'rc.winApp': 'أسهل: نزّل VIBE للويندوز',
   'rc.winAppSub': 'ثبّته مرة وحدة، اعمل شير من التطبيق، والتحكم بيشتغل بدون أي برنامج ثاني.',
+  'ad.title': 'لوحة الإدارة',
+  'ad.users': 'المستخدمون',
+  'ad.verified': 'الموثّقون',
+  'ad.spaces': 'المساحات',
+  'ad.public': 'في الاستكشاف',
+  'ad.reports': 'بلاغات مفتوحة',
+  'ad.payouts': 'سحوبات معلّقة',
+  'ad.refresh': 'تحديث',
+  'ad.loading': 'جاري التحميل',
 };
 
 const dicts = { en, ar };

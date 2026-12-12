@@ -1,3 +1,4 @@
+import { AdminDashboard } from '../components/AdminDashboard';
 import { Bell, BellRing, Compass, Home, MessageCircle, Plus, Search, Settings, Share } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Avatar, Logo, ServerIcon, StatusDot } from '../components/Avatar';
@@ -121,6 +122,8 @@ export function Shell({ route }: { route: Route }) {
         <SettingsPage />
       ) : route.dmId === 'moderation' ? (
         <ModerationPage />
+      ) : route.dmId === 'admin' ? (
+        <AdminDashboard />
       ) : route.dmId === 'activity' ? (
         <ActivityPage />
       ) : route.dmId === 'explore' ? (
@@ -177,7 +180,7 @@ export function Shell({ route }: { route: Route }) {
 
 /** Phones: the four main places, at the bottom of top-level pages (hidden inside a conversation). */
 /** Pages under /channels/@me that are not conversations. */
-const PAGES = ['settings', 'moderation', 'activity', 'profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you', 'premium'];
+const PAGES = ['settings', 'moderation', 'admin', 'activity', 'profile', 'explore', 'reels', 'lives', 'payouts', 'mentions', 'quests', 'shop', 'saved', 'friends', 'spaces', 'messages', 'you', 'premium'];
 
 /** The space you were last in, so Home opens there. */
 const SPACE_KEY = 'vibe.lastSpace';
