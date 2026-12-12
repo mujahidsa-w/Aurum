@@ -1446,6 +1446,7 @@ const en = {
   'auth.err.domain': 'Google sign-in isn\'t allowed on this address yet. Open VIBE at vexo-3d60f.web.app, or ask the admin to add this address in Firebase (Authentication → Settings → Authorized domains).',
   'auth.err.blocked': 'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
   'auth.err.setup': 'Google sign-in isn\'t set up right now. Try email and password, or try again later.',
+  'auth.err.otherMethod': 'This email already has an account with a password. Sign in with your email and password.',
 };
 
 export type Key = keyof typeof en;
@@ -2876,6 +2877,7 @@ const ar: Record<Key, string> = {
   'auth.err.domain': 'تسجيل الدخول بجوجل لسا مش مسموح على هاد العنوان. افتح VIBE على vexo-3d60f.web.app، أو المشرف يضيف هاد العنوان بـ Firebase (Authentication ← Settings ← Authorized domains).',
   'auth.err.blocked': 'المتصفح منع نافذة جوجل. اسمح بالنوافذ المنبثقة لهاد الموقع وجرّب مرة ثانية.',
   'auth.err.setup': 'تسجيل الدخول بجوجل مش مضبوط هلأ. جرّب بالإيميل وكلمة السر، أو جرّب بعدين.',
+  'auth.err.otherMethod': 'هاد الإيميل إله حساب بكلمة سر. سجّل دخول بالإيميل وكلمة السر.',
 };
 
 const dicts = { en, ar };

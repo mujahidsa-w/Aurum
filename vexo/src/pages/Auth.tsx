@@ -19,6 +19,7 @@ function authError(e: unknown): Key {
   if (/invalid-email|missing-email/.test(code)) return 'auth.err.email';
   if (/popup-closed|cancelled-popup/.test(code)) return 'auth.err.popup';
   if (/unauthorized-domain/.test(code)) return 'auth.err.domain';
+  if (/account-exists-with-different-credential/.test(code)) return 'auth.err.otherMethod';
   if (/popup-blocked/.test(code)) return 'auth.err.blocked';
   if (/internal-error|invalid-api-key|app-not-authorized/.test(code)) return 'auth.err.setup';
   if (/network-request-failed/.test(code)) return 'auth.err.network';
