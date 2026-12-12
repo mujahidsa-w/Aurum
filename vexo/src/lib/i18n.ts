@@ -1442,6 +1442,7 @@ const en = {
   'ad.payouts': 'Pending cash-outs',
   'ad.refresh': 'Refresh',
   'ad.loading': 'Loading',
+  'ad.only': 'Only app admins can see this.',
 };
 
 export type Key = keyof typeof en;
@@ -2868,6 +2869,7 @@ const ar: Record<Key, string> = {
   'ad.payouts': 'سحوبات معلّقة',
   'ad.refresh': 'تحديث',
   'ad.loading': 'جاري التحميل',
+  'ad.only': 'هاي الصفحة للمشرفين على التطبيق بس.',
 };
 
 const dicts = { en, ar };

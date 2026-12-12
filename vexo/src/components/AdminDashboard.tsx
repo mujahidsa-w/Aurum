@@ -62,7 +62,7 @@ export function AdminDashboard() {
         ) : null}
       </header>
       {!admin ? (
-        <p className="page-empty">{t('mod.only')}</p>
+        <p className="page-empty">{t('ad.only')}</p>
       ) : (
         <div className="admin-grid">
           {STATS.map((s) => {
