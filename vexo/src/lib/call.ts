@@ -258,8 +258,10 @@ function openConn(uid: string, peerSession: string): Conn {
     /* no data channels here: no remote control */
   }
   // An offer that got lost (the other side was not ready yet): send it again until answered.
+  // This keeps running once connected too: turning on the camera, the mic or a screen share
+  // later sends a new offer, and if that one is lost the others would never see or hear it.
   conn.watchdog = setInterval(() => {
-    if (pc.connectionState === 'connected' || pc.connectionState === 'closed') {
+    if (pc.connectionState === 'closed') {
       if (conn.watchdog) clearInterval(conn.watchdog);
       conn.watchdog = null;
       return;
