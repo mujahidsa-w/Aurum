@@ -8,6 +8,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updatePassword,
 } from 'firebase/auth';
@@ -74,7 +75,16 @@ export const loginEmail = (email: string, password: string) => signInWithEmailAn
 export async function loginGoogle() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  return signInWithPopup(auth, provider);
+  try {
+    return await signInWithPopup(auth, provider);
+  } catch (e) {
+    // Popups blocked (or not possible, as in some in-app browsers): go to Google in this tab instead.
+    if (/popup-blocked|operation-not-supported-in-this-environment|web-storage-unsupported/.test((e as { code?: string })?.code ?? '')) {
+      await signInWithRedirect(auth, provider);
+      return new Promise<never>(() => {});
+    }
+    throw e;
+  }
 }
 
 export const sendReset = (email: string) => sendPasswordResetEmail(auth, email.trim());

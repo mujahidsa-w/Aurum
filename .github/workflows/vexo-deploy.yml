@@ -150,6 +150,22 @@ jobs:
             $FB deploy --only hosting --config firebase.site2.json
             echo "### Published to https://$SITE.web.app" >> "$GITHUB_STEP_SUMMARY"
           done
+          # Sign-in (Google, email links) works only on authorized domains: add ours if missing.
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/firebase-key.json" --quiet
+          TOKEN=$(gcloud auth print-access-token)
+          CFG=https://identitytoolkit.googleapis.com/admin/v2/projects/vexo-3d60f/config
+          DOMAINS=$(curl -sf -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: vexo-3d60f" "$CFG" | jq -c '.authorizedDomains // []') || DOMAINS=''
+          if [ -z "$DOMAINS" ]; then
+            echo "::warning::Could not read the sign-in domains; add $SITES web.app addresses by hand in Firebase → Authentication → Settings → Authorized domains."
+          else
+            NEW=$(echo "$DOMAINS" | jq -c --arg s "$SITES" '. + ($s | split(" ") | map(. + ".web.app", . + ".firebaseapp.com")) | unique')
+            if [ "$NEW" != "$(echo "$DOMAINS" | jq -c 'unique')" ]; then
+              curl -sf -X PATCH -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: vexo-3d60f" -H "Content-Type: application/json" \
+                "$CFG?updateMask=authorizedDomains" -d "{\"authorizedDomains\": $NEW}" >/dev/null \
+                && echo "### Sign-in allowed on: $NEW" >> "$GITHUB_STEP_SUMMARY" \
+                || echo "::warning::Could not add the sign-in domains; add them by hand in Firebase → Authentication → Settings → Authorized domains."
+            fi
+          fi
           rm -f "$RUNNER_TEMP/firebase-key.json"
 
   worker:
